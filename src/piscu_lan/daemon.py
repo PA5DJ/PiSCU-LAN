@@ -38,6 +38,10 @@ def make_audio(cfg: AudioConfig):
 def make_scope(cfg: ScopeConfig):
     if cfg.source == SIMULATE:
         return SimulatedScope(fps=cfg.max_fps)
+    if cfg.source == "esp32":
+        from .scope.acc_serial import AccSerialScope
+
+        return AccSerialScope(cfg.port, transform=cfg.transform, max_fps=cfg.max_fps)
     if cfg.source == "ft4222":
         from .scope.ft4222 import FT4222Device
 

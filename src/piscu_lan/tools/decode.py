@@ -41,7 +41,12 @@ def describe(datagram: bytes) -> str:
             a = m.parse_rx_audio(p.body)
             detail = f"frame={a.frame_seq} rate={a.sample_rate} pcm={len(a.pcm)}B"
         elif p.channel is Channel.SCOPE and p.msg_type is MsgType.DATA_RESPONSE:
-            detail = f"marker={m.find_spectrum_end(p.body)} bins={len(m.scope_bins(p.body))}"
+            main = m.scope_main_row(p.body)
+            sub = m.scope_sub_row(p.body)
+            if main:
+                detail = f"main: strongest={255 - min(main)} sub={'yes' if any(sub) else 'none'}"
+            else:
+                detail = "(empty scope frame)"
         elif p.msg_type in (MsgType.SETUP, MsgType.PORT_INIT):
             s = m.parse_session_body(p.body)
             sid = s.setup_id

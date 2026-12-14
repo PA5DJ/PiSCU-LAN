@@ -280,10 +280,12 @@ def build_scope(data: bytes) -> bytes:
 
 
 def find_spectrum_end(body: bytes) -> int:
-    """Position of the boundary marker that ends the active spectrum.
+    """The spec's boundary-marker heuristic, kept for diagnostics only.
 
-    Heuristic from the spec: first byte <= 1 between 500 and 3000, else the
-    first 64-byte block averaging above 225, else 2000.
+    First byte <= 1 between 500 and 3000, else the first 64-byte block
+    averaging above 225, else 2000. It finds 1700 on an FTdx101 (byte 1700 is
+    the always-``01`` DC point of the AF-FFT) but 850 on an FTDX10, whose
+    bytes 850-1699 are zero. Use :func:`scope_main_row` instead.
     """
     for i in range(500, min(len(body), 3000)):
         if body[i] <= 1:
@@ -295,6 +297,19 @@ def find_spectrum_end(body: bytes) -> int:
     return min(len(body), 2000)
 
 
-def scope_bins(body: bytes) -> bytes:
-    """The usable spectrum line: the first ``marker // 2`` bytes (inverted: 0 = strong)."""
-    return bytes(body[: find_spectrum_end(body) // 2])
+#: Points per receiver in a scope frame.
+SCOPE_ROW_LEN = 850
+
+
+def scope_main_row(body: bytes) -> bytes:
+    """Main receiver's scope row: bytes 0-849, low frequency first.
+
+    Inverted (0 = strongest). Same place on the FTdx101 and FTDX10, measured
+    from the ACC socket by the Yaesu_ACC_Spectrum project.
+    """
+    return bytes(body[:SCOPE_ROW_LEN])
+
+
+def scope_sub_row(body: bytes) -> bytes:
+    """Sub receiver's row: bytes 850-1699 (all zero on an FTDX10)."""
+    return bytes(body[SCOPE_ROW_LEN : 2 * SCOPE_ROW_LEN])

@@ -42,14 +42,21 @@ device = "plughw:CARD=CODEC,DEV=0"
 # wav = "/home/pi/test-16k.wav"
 
 [scope]
-# "ft4222" (the radio's USB-SPI bridge; radio menu SCU-LAN10 must be ON),
-# "simulate" or "off".
+# Where the scope comes from:
+#   "esp32"    FTDX10 / FTdx101: the ACC socket's SPI, read by an ESP32-S3
+#              running the Yaesu_ACC_Spectrum firmware, over USB.
+#              Needs the pin 11-12 heartbeat link. See docs/DESIGN.md.
+#   "ft4222"   FT-710: the radio's internal FT4222 on its USB port
+#              (menu SCU-LAN10 = ON).
+#   "simulate" or "off".
 source = "simulate"
-description = "FT4222 A"     # USB descriptor of the FT4222 interface
-library = ""                 # path to libft4222.so if not on the default path
+port = "auto"                # esp32: serial port, or auto (USB 303A:1001)
+description = "FT4222 A"     # ft4222: USB descriptor of the FT4222 interface
+library = ""                 # ft4222: path to libft4222.so if not on the default path
 max_fps = 25                 # the real unit sends about 25 frames/s
-# How a radio frame becomes a network frame. "passthrough" is a hypothesis
-# still to verify with a real SCU-LAN10; "invert" flips the amplitude.
+# How a radio frame becomes a network frame. "passthrough": the SCU-LAN10
+# appears to forward the radio's frame unchanged (the layouts match);
+# "invert" flips the amplitude in case that turns out wrong.
 transform = "passthrough"
 
 [session]

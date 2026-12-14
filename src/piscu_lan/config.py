@@ -27,7 +27,7 @@ class RadioConfig:
 
 DEFAULT_AUDIO_DEVICE = "plughw:CARD=CODEC,DEV=0"
 AUDIO_SOURCES = (SIMULATE, "alsa", "wav", "off")
-SCOPE_SOURCES = (SIMULATE, "ft4222", "off")
+SCOPE_SOURCES = (SIMULATE, "esp32", "ft4222", "off")
 SCOPE_TRANSFORMS = ("passthrough", "invert")
 
 
@@ -43,6 +43,8 @@ class AudioConfig:
 @dataclass(frozen=True, slots=True)
 class ScopeConfig:
     source: str = SIMULATE
+    #: For source = "esp32": serial port of the ACC pipe board, or "auto".
+    port: str = "auto"
     description: str = "FT4222 A"
     library: str = ""
     max_fps: float = 25.0
@@ -134,6 +136,7 @@ def parse(data: dict) -> Config:
         audio=_parse_audio(aud),
         scope=ScopeConfig(
             source=_choice(sco, "source", SCOPE_SOURCES, SIMULATE),
+            port=_get(sco, "port", str, "auto"),
             description=_get(sco, "description", str, "FT4222 A"),
             library=_get(sco, "library", str, ""),
             max_fps=float(_get(sco, "max_fps", (int, float), 25.0)),

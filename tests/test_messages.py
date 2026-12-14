@@ -170,7 +170,6 @@ def test_scope_padding():
 def test_scope_marker_and_bins():
     line = bytes([200] * 1900) + b"\x01" + bytes([233] * 2195)
     assert m.find_spectrum_end(line) == 1900
-    assert len(m.scope_bins(line)) == 950
 
 
 def test_scope_marker_ignores_strong_signal_before_500():
@@ -237,3 +236,9 @@ def test_handshake_through_codec():
     # Server replies decode on the client side too.
     reply = decode(encode(1, Channel.CTRL, MsgType.AUTH_RESPONSE, m.build_auth_response(sid)))
     assert m.parse_auth_response(reply.body).session_id == sid
+
+
+def test_scope_rows():
+    body = bytes([10] * 850) + bytes([20] * 850) + b"\x01" + bytes(4096 - 1701)
+    assert m.scope_main_row(body) == bytes([10] * 850)
+    assert m.scope_sub_row(body) == bytes([20] * 850)

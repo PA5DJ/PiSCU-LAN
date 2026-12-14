@@ -242,7 +242,7 @@ SCOPE_CHARS = " .:-=+*#%@"
 
 def scope_ascii(body: bytes, width: int = 72) -> str:
     """Render one scope line as text (inverted values: 0 = strongest)."""
-    bins = m.scope_bins(body)
+    bins = m.scope_main_row(body)
     if not bins:
         return ""
     out = []

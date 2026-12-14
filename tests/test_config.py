@@ -59,3 +59,9 @@ def test_audio_and_scope_config():
 def test_bad_audio_scope_configs(toml):
     with pytest.raises(ConfigError):
         parse(tomllib.loads(toml))
+
+
+def test_esp32_scope_config():
+    cfg = parse(tomllib.loads('[scope]\nsource = "esp32"\nport = "/dev/ttyACM0"\n'))
+    assert (cfg.scope.source, cfg.scope.port) == ("esp32", "/dev/ttyACM0")
+    assert load(None).scope.port == "auto"

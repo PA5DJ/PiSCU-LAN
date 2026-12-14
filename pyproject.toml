@@ -19,6 +19,7 @@ piscu-lan = "piscu_lan.daemon:main"
 piscu-client = "piscu_lan.client:main"
 piscu-decode = "piscu_lan.tools.decode:main"
 piscu-scope-dump = "piscu_lan.scope.ft4222:main"
+piscu-acc-dump = "piscu_lan.scope.acc_serial:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

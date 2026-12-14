@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from piscu_lan.client import scope_ascii
-from piscu_lan.protocol.messages import find_spectrum_end, scope_bins
+from piscu_lan.protocol.messages import find_spectrum_end, scope_main_row
 from piscu_lan.scope import FT4222Scope, SimulatedScope, usb_to_network
 from piscu_lan.scope.ft4222 import FT4222Device, FT4222Error, describe_frame
 from piscu_lan.scope.sources import RateLimiter
@@ -15,7 +15,7 @@ def test_simulated_frame_layout_matches_network_format():
     f = SimulatedScope(seed=1).next_frame()
     assert len(f) == 4096
     assert find_spectrum_end(f) == 1700
-    bins = scope_bins(f)
+    bins = scope_main_row(f)
     assert len(bins) == 850
     assert min(bins) < 100  # some strong signals
     assert 190 < sorted(bins)[425] < 240  # median at the noise floor

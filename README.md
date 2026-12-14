@@ -11,10 +11,13 @@ hardware, the software architecture, the phases and the open questions.
 
 ## In short
 
-- **Hardware:** Raspberry Pi 4/5, USB cable to the radio, 13.8 → 5 V power supply. Optionally an
-  ESP32 as a helper (power-on via ACC, PTT watchdog, display).
-- **Scope:** leaves the radio digitally through an FTDI FT4222 (USB-to-SPI), only visible when the
-  menu *SCU-LAN10 = ON*. The Pi reads it directly.
+- **Hardware:** Raspberry Pi 4/5, USB cable to the radio, 13.8 → 5 V power supply. For the
+  FTDX10/FTDX101 also an ESP32-S3 on the radio's 13-pin ACC socket.
+- **Scope:** on the FTDX10/FTDX101 it leaves the radio as SPI on the ACC socket, with the radio as
+  master. An ESP32-S3 running the
+  [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum) firmware reads it and passes
+  the frames to the Pi over USB. The FT-710 has an FTDI FT4222 (USB-to-SPI) inside, which the Pi
+  reads directly.
 - **Software:** Python/asyncio daemon with four UDP channels (CTRL, CAT, AUDIO, SCOPE), a web
   interface and optional `rigctld`.
 
@@ -27,7 +30,8 @@ Done so far:
 - **Phase 2:** the emulator server `piscu-lan`: login, sessions, keepalives and CAT over LAN to the
   radio's serial port, plus a simulated radio and a test client `piscu-client`.
 - **Phase 3:** RX audio (ALSA via `arecord`, 16 kHz stereo, 10 ms packets) and the spectrum scope
-  (FT4222 via LibFT4222, 25 frames/s), plus simulated sources. Scope reading is untested on hardware.
+  (ESP32 ACC bridge or FT4222, 25 frames/s), plus simulated sources. The ESP32 source is tested
+  against real FTDX10 captures; neither scope source has run on hardware here yet.
 
 ```sh
 python -m venv .venv
@@ -39,8 +43,9 @@ python -m venv .venv
 .venv/bin/piscu-client 127.0.0.1 "FA;" "MD0;" "ID;"
 .venv/bin/piscu-client 127.0.0.1 --listen 10 --record rx.wav --scope
 
-# Phase 0 on the Pi: read scope frames straight from the radio's FT4222
-.venv/bin/piscu-scope-dump --frames 100 --out frames.bin
+# Phase 0 on the Pi: check the scope source
+.venv/bin/piscu-acc-dump --frames 100 --out frames.bin     # FTDX10/FTDX101: ESP32 on ACC
+.venv/bin/piscu-scope-dump --frames 100 --out frames.bin   # FT-710: the radio's FT4222
 
 # With a real radio (CAT serial port), using a config file:
 .venv/bin/piscu-lan -c config/piscu-lan.example.toml --radio /dev/ttyUSB0

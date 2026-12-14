@@ -165,7 +165,7 @@ def test_invalid_datagrams_are_ignored():
 def test_audio_and_scope_stream_to_client():
     from piscu_lan.audio import SimulatedAudio
     from piscu_lan.scope import SimulatedScope
-    from piscu_lan.protocol.messages import scope_bins
+    from piscu_lan.protocol.messages import scope_main_row
 
     async def main():
         base = free_base_port()
@@ -190,4 +190,4 @@ def test_audio_and_scope_stream_to_client():
     assert all(len(f.pcm) == 640 and f.sample_rate == 16000 for f in audio)
     seqs = [f.frame_seq for f in audio]
     assert seqs == list(range(seqs[0], seqs[0] + len(seqs)))  # in order, none lost on localhost
-    assert all(len(b) == 4096 and len(scope_bins(b)) == 850 for b in scope)
+    assert all(len(b) == 4096 and len(scope_main_row(b)) == 850 for b in scope)
