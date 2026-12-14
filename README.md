@@ -1,4 +1,4 @@
-# Yaesu-Lan
+# PiSCU-LAN
 
 An open replacement for the Yaesu **SCU-LAN10** network interface, built on a Raspberry Pi.
 

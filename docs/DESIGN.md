@@ -1,4 +1,4 @@
-# Yaesu-Lan: design of an open SCU-LAN10 replacement
+# PiSCU-LAN: design of an open SCU-LAN10 replacement
 
 Status: draft, December 2026.
 
