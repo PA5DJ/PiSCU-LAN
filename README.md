@@ -18,6 +18,21 @@ hardware, the software architecture, the phases and the open questions.
 - **Software:** Python/asyncio daemon with four UDP channels (CTRL, CAT, AUDIO, SCOPE), a web
   interface and optional `rigctld`.
 
+## Development
+
+Phase 1 is in place: the protocol library in `src/piscu_lan/protocol` (framing, obfuscation and
+message bodies, no I/O) and a decoder for packets copied from Wireshark.
+
+```sh
+python -m venv .venv
+.venv/bin/pip install -e ".[dev]"      # Windows: .venv\Scripts\pip
+.venv/bin/pytest
+.venv/bin/piscu-decode 5a5a0e00000101a0a15e585d595a5b585956
+```
+
+The protocol implementation follows the reverse-engineered
+[sculan10-protocol](https://github.com/greenclock/sculan10-protocol) specification (MIT).
+
 ## Security
 
 The SCU-LAN10 protocol has no real encryption. Do not expose it directly to the internet; use a

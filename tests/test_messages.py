@@ -1,0 +1,239 @@
+"""Message bodies, and a full handshake played client-side through the codec."""
+
+import struct
+
+import pytest
+
+from piscu_lan.protocol import Channel, MsgType, ProtocolError, SeqCounter, decode, encode
+from piscu_lan.protocol import messages as m
+from piscu_lan.protocol.constants import (
+    AUTH_KEY,
+    AUTH_SEQ,
+    DEFAULT_CAPABILITIES,
+    INIT_PACKETS,
+    SETUP_ID_AUDIO,
+    SETUP_ID_CAT,
+    SETUP_ID_CONTINUATION,
+)
+
+# ------------------------------------------------------------------------ auth
+
+
+def test_auth_request_layout():
+    body = m.build_auth_request("defaultuser", "secret")
+    assert len(body) == 68
+    assert body[:2] == b"\x01\x00"
+    assert body[2:13] == b"defaultuser" and body[13:35] == bytes(22)
+    assert body[35:41] == b"secret" and body[41:] == bytes(27)
+
+
+def test_auth_request_roundtrip():
+    a = m.parse_auth_request(m.build_auth_request("u" * 32, "p"))
+    assert a == m.AuthRequest("u" * 32, "p")
+
+
+def test_auth_request_limits():
+    with pytest.raises(ValueError):
+        m.build_auth_request("x" * 33, "p")
+    with pytest.raises(ProtocolError):
+        m.parse_auth_request(b"\x01\x00" + bytes(10))
+    with pytest.raises(ProtocolError):
+        m.parse_auth_request(b"\x02\x00" + bytes(66))
+
+
+def test_auth_response_layout():
+    body = m.build_auth_response(0x22)
+    assert body == bytes.fromhex("22 0000000000000000 0125013f51".replace(" ", ""))
+    r = m.parse_auth_response(body)
+    assert r.session_id == 0x22 and r.capabilities == DEFAULT_CAPABILITIES
+
+
+def test_auth_response_custom_caps():
+    ftdx10_caps = bytes.fromhex("0125013fea")
+    assert m.parse_auth_response(m.build_auth_response(5, ftdx10_caps)).capabilities == ftdx10_caps
+    with pytest.raises(ValueError):
+        m.build_auth_response(5, b"\x01")
+
+
+# ----------------------------------------------------------------------- setup
+
+
+def test_setup_bodies_match_spec():
+    assert m.build_continuation(0x24) == bytes([0x24, 0, 0, 0, 0x51, 0xC3, 0x00, 0x96, 0, 0])
+    assert m.build_setup(0x24, SETUP_ID_CAT) == bytes([0x24, 0, 0, 0, 0x52, 0xC3])
+    assert m.build_setup(0x24, SETUP_ID_AUDIO) == bytes([0x24, 0, 0, 0, 0x53, 0xC3])
+    assert m.build_port_init(0x24) == bytes([0x24, 0, 0, 0])
+    with pytest.raises(ValueError):
+        m.build_setup(0x24, 0x51)
+
+
+def test_parse_session_body():
+    assert m.parse_session_body(m.build_continuation(7)).setup_id == SETUP_ID_CONTINUATION
+    assert m.parse_session_body(m.build_setup(7, SETUP_ID_AUDIO)).setup_id == SETUP_ID_AUDIO
+    s = m.parse_session_body(m.build_port_init(7))
+    assert s.session_id == 7 and s.setup_id is None
+    with pytest.raises(ProtocolError):
+        m.parse_session_body(b"\x07")
+
+
+# ------------------------------------------------------------------------- CAT
+
+
+def test_cat_command_layout():
+    body = m.build_cat_command(0x22, 3, "FA;")
+    assert body == bytes([0x22, 0, 0, 0, 3, 0, 0, 0]) + b"FA;"
+    assert m.parse_cat_command(body) == m.CatCommand(0x22, 3, "FA;")
+
+
+def test_cat_response_layout():
+    body = m.build_cat_response(9, "FA007007000;")
+    assert body == bytes([9, 0, 0, 0]) + b"FA007007000;"
+    assert m.parse_cat_response(body) == m.CatResponse(9, "FA007007000;")
+
+
+def test_cat_too_short():
+    with pytest.raises(ProtocolError):
+        m.parse_cat_command(bytes(7))
+    with pytest.raises(ProtocolError):
+        m.parse_cat_response(bytes(3))
+
+
+@pytest.mark.parametrize(
+    "text, parts",
+    [
+        ("FA;", ["FA;"]),
+        ("FA;MD0;", ["FA;", "MD0;"]),
+        ("FA;MD", ["FA;", "MD"]),
+        ("", []),
+        (";;", [";", ";"]),
+    ],
+)
+def test_split_cat(text, parts):
+    assert m.split_cat(text) == parts
+
+
+def test_cat_dedup_drops_second_copy():
+    d = m.CatDeduplicator()
+    a = m.CatCommand(1, 5, "FA;")
+    assert d.is_new(a)
+    assert not d.is_new(a)
+    assert d.is_new(m.CatCommand(1, 6, "FA;"))
+    d.reset()
+    assert d.is_new(m.CatCommand(1, 6, "FA;"))
+
+
+# ----------------------------------------------------------------------- audio
+
+
+def test_rx_audio_inner_header_matches_spec():
+    pcm = bytes(range(256)) * 2 + bytes(128)
+    body = m.build_rx_audio(m.AudioFrame(frame_seq=0x2A, pcm=pcm))
+    assert len(body) == 664
+    h = body[:24]
+    assert h[0] == 0x2A
+    assert h[1:4] == b"\x00\x01\x02"
+    assert struct.unpack_from("<I", h, 4)[0] == 16000
+    assert h[8:16] == bytes(8)
+    assert struct.unpack_from("<HH", h, 16) == (2000, 1000)
+    assert h[20:22] == b"\x64\x64"
+    assert struct.unpack_from("<H", h, 22)[0] == 640
+    assert body[24:] == pcm
+
+
+def test_rx_audio_roundtrip():
+    pcm = struct.pack("<320h", *range(-160, 160))
+    frame = m.AudioFrame(frame_seq=255, pcm=pcm)
+    assert m.parse_rx_audio(m.build_rx_audio(frame)) == frame
+
+
+def test_rx_audio_validation():
+    with pytest.raises(ValueError):
+        m.build_rx_audio(m.AudioFrame(0, bytes(100)))
+    body = m.build_rx_audio(m.AudioFrame(0, bytes(640)))
+    with pytest.raises(ProtocolError):
+        m.parse_rx_audio(body[:-1])
+    with pytest.raises(ProtocolError):
+        m.parse_rx_audio(body[:10])
+
+
+# ----------------------------------------------------------------------- scope
+
+
+def test_scope_padding():
+    body = m.build_scope(b"\x10" * 100)
+    assert len(body) == 4096
+    assert body[100:] == b"\xff" * 3996
+    with pytest.raises(ValueError):
+        m.build_scope(bytes(4097))
+
+
+def test_scope_marker_and_bins():
+    line = bytes([200] * 1900) + b"\x01" + bytes([233] * 2195)
+    assert m.find_spectrum_end(line) == 1900
+    assert len(m.scope_bins(line)) == 950
+
+
+def test_scope_marker_ignores_strong_signal_before_500():
+    line = bytearray([220] * 4096)
+    line[100] = 0  # very strong signal, not a marker
+    line[1800] = 1
+    assert m.find_spectrum_end(bytes(line)) == 1800
+
+
+def test_scope_marker_fallbacks():
+    # No marker, but a reference block (avg > 225) starting at 1524.
+    line = bytes([150] * 1524) + bytes([233] * (4096 - 1524))
+    assert m.find_spectrum_end(line) == 1524 - 100
+    # Neither marker nor reference block.
+    assert m.find_spectrum_end(bytes([150] * 4096)) == 2000
+
+
+# --------------------------------------------------- full handshake, end to end
+
+
+def test_handshake_through_codec():
+    """Play the spec's 7-phase handshake as a client; decode as the server would."""
+    sid = 0x27
+    seq = {c: SeqCounter() for c in Channel}
+    seq[Channel.CTRL] = SeqCounter(AUTH_SEQ)
+
+    wire: list[tuple[Channel, bytes]] = [(Channel.CTRL, p) for p in INIT_PACKETS]
+    wire.append(
+        (
+            Channel.CTRL,
+            encode(AUTH_SEQ, Channel.CTRL, MsgType.AUTH, m.build_auth_request("op", "pw12345678"), key=AUTH_KEY),
+        )
+    )
+    # Continuation: SETUP with channel id CAT, sent to the CTRL port.
+    wire.append((Channel.CTRL, encode(seq[Channel.CTRL].next(), Channel.CAT, MsgType.SETUP, m.build_continuation(sid))))
+    wire.append((Channel.CAT, encode(seq[Channel.CAT].next(), Channel.CAT, MsgType.PORT_INIT, m.build_port_init(sid))))
+    wire.append((Channel.CTRL, encode(seq[Channel.CTRL].next(), Channel.AUDIO, MsgType.SETUP, m.build_setup(sid, SETUP_ID_CAT))))
+    wire.append((Channel.AUDIO, encode(seq[Channel.AUDIO].next(), Channel.AUDIO, MsgType.PORT_INIT, m.build_port_init(sid))))
+    wire.append((Channel.CTRL, encode(seq[Channel.CTRL].next(), Channel.SCOPE, MsgType.SETUP, m.build_setup(sid, SETUP_ID_AUDIO))))
+    wire.append((Channel.SCOPE, encode(seq[Channel.SCOPE].next(), Channel.SCOPE, MsgType.PORT_INIT, m.build_port_init(sid))))
+    for ch in Channel:
+        wire.append((ch, encode(seq[ch].next(), ch, MsgType.KEEPALIVE, m.KEEPALIVE_BODY)))
+    cmd = m.build_cat_command(sid, 1, "FA;")
+    wire.append((Channel.CAT, encode(seq[Channel.CAT].next(), Channel.CAT, MsgType.DATA, cmd)))
+    wire.append((Channel.CAT, encode(seq[Channel.CAT].next(), Channel.CAT, MsgType.DATA, cmd)))
+
+    decoded = [(port, decode(d)) for port, d in wire]
+
+    auth = decoded[5][1]
+    assert m.parse_auth_request(auth.body) == m.AuthRequest("op", "pw12345678")
+
+    setups = [p for _, p in decoded if p.msg_type is MsgType.SETUP]
+    assert [m.parse_session_body(p.body).setup_id for p in setups] == [0x51, 0x52, 0x53]
+    assert [p.channel for p in setups] == [Channel.CAT, Channel.AUDIO, Channel.SCOPE]
+
+    ctrl_seqs = [p.seq for port, p in decoded if port is Channel.CTRL]
+    assert ctrl_seqs == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+    dedup = m.CatDeduplicator()
+    cats = [m.parse_cat_command(p.body) for _, p in decoded if p.msg_type is MsgType.DATA]
+    assert [c.text for c in cats if dedup.is_new(c)] == ["FA;"]
+    assert all(c.session_id == sid for c in cats)
+
+    # Server replies decode on the client side too.
+    reply = decode(encode(1, Channel.CTRL, MsgType.AUTH_RESPONSE, m.build_auth_response(sid)))
+    assert m.parse_auth_response(reply.body).session_id == sid

@@ -1,0 +1,118 @@
+"""Constants of the SCU-LAN10 UDP protocol.
+
+Values follow the reverse-engineered specification at
+https://github.com/greenclock/sculan10-protocol (MIT).
+"""
+
+from __future__ import annotations
+
+from enum import IntEnum
+
+MAGIC = b"\x5a\x5a"
+PACKET_TYPE = b"\x00\x01"
+
+#: Bytes before the 8-byte header: magic (2) + length (2) + type (2).
+PREFIX_LEN = 6
+HEADER_LEN = 8
+#: The length field counts type + header + body, i.e. ``body_len + 10``.
+LENGTH_OVERHEAD = 10
+
+DEFAULT_BASE_PORT = 50000
+#: Range the real unit accepts for its ports.
+PORT_RANGE = range(49990, 50010)
+
+HEADER_CONST = 0x03
+VERIFY_CONST = 0xFC
+LEN_HI_CONST = 0x07
+
+#: Largest body seen on the wire (scope). The gTable is built a bit larger.
+MAX_BODY_LEN = 8192
+
+
+class Channel(IntEnum):
+    """Logical channel, carried in header byte b2 (``b2 ^ key``)."""
+
+    CTRL = 0xFC
+    CAT = 0xFD
+    AUDIO = 0xFE
+    SCOPE = 0xFA
+
+    @property
+    def port_offset(self) -> int:
+        """Offset of this channel's UDP port from the base port."""
+        return _PORT_OFFSETS[self]
+
+
+_PORT_OFFSETS = {Channel.CTRL: 0, Channel.CAT: 1, Channel.AUDIO: 2, Channel.SCOPE: 3}
+
+
+class MsgType(IntEnum):
+    """Message type, carried in header byte b4 (``b4 ^ key``).
+
+    Bit 7 is set on server-to-client messages.
+    """
+
+    SETUP = 0x01
+    AUTH = 0x03
+    KEEPALIVE = 0x05
+    PORT_INIT = 0x06
+    DATA = 0x07
+
+    SETUP_ACK = 0x81
+    AUTH_RESPONSE = 0x83
+    KEEPALIVE_ACK = 0x85
+    PORT_INIT_ACK = 0x86
+    DATA_RESPONSE = 0x87
+
+    @property
+    def from_server(self) -> bool:
+        return bool(self & 0x80)
+
+
+#: Fixed key used by clients for the auth packet.
+AUTH_KEY = 0x3A
+#: Header sequence number of the auth packet.
+AUTH_SEQ = 0x06
+
+#: Factory credentials of a real SCU-LAN10.
+DEFAULT_USERNAME = "defaultuser"
+DEFAULT_PASSWORD = "defaultuser"
+#: Username and password fields are 33 bytes (max 32 characters + NUL).
+CREDENTIAL_FIELD_LEN = 33
+CREDENTIAL_MAX_LEN = 32
+AUTH_PREFIX = b"\x01\x00"
+
+#: Capability bytes at the end of the auth response. Meaning unknown.
+#: Seen in the spec's captures; an FTDX10 owner reported ``01 25 01 3F EA``.
+DEFAULT_CAPABILITIES = bytes.fromhex("0125013f51")
+
+#: Setup payload markers (byte 4 of a setup body, followed by 0xC3).
+SETUP_MARKER = 0xC3
+SETUP_ID_CONTINUATION = 0x51  # 'Q'
+SETUP_ID_CAT = 0x52  # 'R'
+SETUP_ID_AUDIO = 0x53  # 'S'
+
+#: Five hardcoded keepalives every client sends to CTRL before auth (seq 1-5).
+INIT_PACKETS = tuple(
+    bytes.fromhex(h)
+    for h in (
+        "5a5a0e00000101a0a15e585d595a5b585956",
+        "5a5a0e000001024042bdbbbebab9b8bbbab5",
+        "5a5a0e00000103e0e31c1a1f1b18191a1b14",
+        "5a5a0e0000010480847b7d787c7f7e7d7c73",
+        "5a5a0e000001052025dadcd9dddedfdcddd2",
+    )
+)
+
+# Audio
+AUDIO_SAMPLE_RATE = 16000
+AUDIO_CHANNELS = 2
+AUDIO_FRAMES_PER_PACKET = 160  # 10 ms at 16 kHz
+AUDIO_PCM_LEN = AUDIO_FRAMES_PER_PACKET * AUDIO_CHANNELS * 2  # 640 bytes
+AUDIO_INNER_HEADER_LEN = 24
+AUDIO_RX_BODY_LEN = AUDIO_INNER_HEADER_LEN + AUDIO_PCM_LEN  # 664
+AUDIO_TX_BODY_LEN = 668
+AUDIO_FORMAT_ID = b"\x00\x01\x02"
+
+# Scope
+SCOPE_BODY_LEN = 4096
