@@ -9,12 +9,14 @@ description = "Open Raspberry Pi replacement for the Yaesu SCU-LAN10 network int
 readme = "README.md"
 license = "GPL-3.0-or-later"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["pyserial>=3.5"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 
 [project.scripts]
+piscu-lan = "piscu_lan.daemon:main"
+piscu-client = "piscu_lan.client:main"
 piscu-decode = "piscu_lan.tools.decode:main"
 
 [tool.setuptools.packages.find]

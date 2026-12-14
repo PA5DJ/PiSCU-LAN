@@ -1,0 +1,40 @@
+# PiSCU-LAN configuration. Copy to /etc/piscu-lan.toml and make it readable
+# only by the service user (chmod 600): it contains login details.
+
+[network]
+bind = "0.0.0.0"
+# First of four UDP ports (CTRL, CAT, AUDIO, SCOPE). A real SCU-LAN10
+# allows 49990-50009; the default is 50000.
+base_port = 50000
+
+# One or more logins. Use either password or password_sha256:
+#   python -c "import hashlib; print(hashlib.sha256(b'my password').hexdigest())"
+# Note: the protocol sends the password almost in the clear. Use a VPN.
+[[account]]
+username = "defaultuser"
+password = "defaultuser"
+
+[radio]
+# The radio's CAT serial port ("Enhanced COM Port" of the CP2105), or
+# "simulate" for a built-in fake radio. On a Pi, prefer the stable name:
+#   /dev/serial/by-id/usb-Silicon_Labs_CP2105_..._-if00-port0
+port = "simulate"
+model = "FTDX10"          # FTDX10, FTDX101D, FTDX101MP, FT-710
+baudrate = 38400          # must match the radio menu CAT-1 RATE
+rtscts = false
+
+[cat]
+# Polled while a client is connected; replies go to the client like the
+# real unit's unsolicited meter frames. Which RM numbers the Yaesu software
+# needs is not known yet.
+poll_commands = ["RM1;"]
+poll_interval = 0.25
+# Sent to the radio when a session ends or times out (safety: stop transmitting).
+on_session_end = "TX0;"
+
+[session]
+# Seconds without packets from the client before the session ends.
+timeout = 5.0
+# Five bytes at the end of the login reply. Meaning unknown; the spec saw
+# 01 25 01 3f 51, an FTDX10 owner reported 01 25 01 3f ea.
+capabilities = "0125013f51"

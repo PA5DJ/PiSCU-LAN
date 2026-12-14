@@ -1,0 +1,195 @@
+"""asyncio UDP server: four sockets, the session manager and the CAT link."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+
+from ..cat.transport import CatTransport, FrameSplitter
+from ..protocol import Channel, ProtocolError, decode
+from .session import (
+    Action,
+    CatToRadio,
+    Send,
+    SessionConfig,
+    SessionEnded,
+    SessionManager,
+    SessionStarted,
+)
+
+log = logging.getLogger(__name__)
+
+PORT_ORDER = (Channel.CTRL, Channel.CAT, Channel.AUDIO, Channel.SCOPE)
+
+
+@dataclass(frozen=True, slots=True)
+class ServerConfig:
+    session: SessionConfig
+    bind: str = "0.0.0.0"
+    base_port: int = 50000
+    #: CAT commands polled while a client is connected, e.g. meters.
+    poll_commands: tuple[str, ...] = ()
+    poll_interval: float = 0.25
+    tick_interval: float = 0.5
+
+
+class _PortProtocol(asyncio.DatagramProtocol):
+    def __init__(self, server: ScuLanServer, port: Channel) -> None:
+        self.server = server
+        self.port = port
+
+    def datagram_received(self, data: bytes, addr: tuple) -> None:
+        self.server._on_datagram(self.port, data, (addr[0], addr[1]))
+
+    def error_received(self, exc: Exception) -> None:
+        # e.g. ICMP port unreachable after the client went away
+        log.debug("UDP error on %s port: %s", self.port.name, exc)
+
+
+class ScuLanServer:
+    """Serves the SCU-LAN10 protocol on ``base_port`` .. ``base_port + 3``."""
+
+    def __init__(
+        self,
+        config: ServerConfig,
+        radio: CatTransport,
+        clock: Callable[[], float] = time.monotonic,
+        first_session_id: int | None = None,
+    ) -> None:
+        self.config = config
+        self.radio = radio
+        self.clock = clock
+        self.sessions = SessionManager(config.session, first_session_id)
+        self._splitter = FrameSplitter()
+        self._transports: dict[Channel, asyncio.DatagramTransport] = {}
+        self._tasks: list[asyncio.Task] = []
+        self._poll_task: asyncio.Task | None = None
+        self._radio_writes: asyncio.Queue[str] = asyncio.Queue()
+        self.events: list[Action] = []  # session events, for tests and status
+
+    @property
+    def ports(self) -> dict[Channel, int]:
+        return {c: self.config.base_port + c.port_offset for c in PORT_ORDER}
+
+    async def start(self) -> None:
+        loop = asyncio.get_running_loop()
+        try:
+            for ch in PORT_ORDER:
+                transport, _ = await loop.create_datagram_endpoint(
+                    lambda ch=ch: _PortProtocol(self, ch),
+                    local_addr=(self.config.bind, self.config.base_port + ch.port_offset),
+                )
+                self._transports[ch] = transport
+        except OSError:
+            self._close_sockets()
+            raise
+        await self.radio.open(self._on_radio_data)
+        self._tasks.append(asyncio.create_task(self._ticker(), name="session-tick"))
+        self._tasks.append(asyncio.create_task(self._radio_writer(), name="cat-writer"))
+        log.info(
+            "listening on %s UDP %d-%d",
+            self.config.bind,
+            self.config.base_port,
+            self.config.base_port + 3,
+        )
+
+    async def stop(self) -> None:
+        self._execute(self.sessions.close())
+        # Let the safety command (TX0;) reach the radio before closing it.
+        await self._drain_radio_writes()
+        for t in [*self._tasks, *([self._poll_task] if self._poll_task else [])]:
+            t.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+        self._tasks.clear()
+        self._poll_task = None
+        self._close_sockets()
+        await self.radio.close()
+
+    async def __aenter__(self) -> ScuLanServer:
+        await self.start()
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        await self.stop()
+
+    # ---------------------------------------------------------------- inputs
+
+    def _on_datagram(self, port: Channel, data: bytes, addr: tuple[str, int]) -> None:
+        try:
+            packet = decode(data)
+        except ProtocolError as exc:
+            log.debug("dropped datagram on %s from %s: %s", port.name, addr, exc)
+            return
+        self._execute(self.sessions.handle(port, addr, packet, self.clock()))
+
+    def _on_radio_data(self, data: bytes) -> None:
+        for frame in self._splitter.feed(data):
+            self._execute(self.sessions.cat_from_radio(frame))
+
+    # --------------------------------------------------------------- actions
+
+    def _execute(self, actions: Sequence[Action]) -> None:
+        for a in actions:
+            if isinstance(a, Send):
+                t = self._transports.get(a.port)
+                if t is not None:
+                    t.sendto(a.datagram, a.addr)
+            elif isinstance(a, CatToRadio):
+                self._radio_writes.put_nowait(a.text)
+            elif isinstance(a, SessionStarted):
+                log.info("session 0x%02x started: %s@%s", a.session_id, a.username, a.client)
+                self.events.append(a)
+                self._start_polling()
+            elif isinstance(a, SessionEnded):
+                log.info("session 0x%02x ended: %s", a.session_id, a.reason)
+                self.events.append(a)
+                self._stop_polling()
+
+    # ----------------------------------------------------------------- tasks
+
+    async def _ticker(self) -> None:
+        while True:
+            await asyncio.sleep(self.config.tick_interval)
+            self._execute(self.sessions.tick(self.clock()))
+
+    async def _radio_writer(self) -> None:
+        while True:
+            text = await self._radio_writes.get()
+            try:
+                await self.radio.write(text.encode("ascii", errors="replace"))
+            except Exception:  # noqa: BLE001
+                log.exception("CAT write failed")
+            finally:
+                self._radio_writes.task_done()
+
+    async def _drain_radio_writes(self, timeout: float = 1.0) -> None:
+        try:
+            await asyncio.wait_for(self._radio_writes.join(), timeout)
+        except TimeoutError:
+            log.warning("CAT queue not drained at shutdown")
+
+    def _start_polling(self) -> None:
+        self._stop_polling()
+        if self.config.poll_commands:
+            self._poll_task = asyncio.create_task(self._poller(), name="cat-poll")
+
+    def _stop_polling(self) -> None:
+        if self._poll_task is not None:
+            self._poll_task.cancel()
+            self._poll_task = None
+
+    async def _poller(self) -> None:
+        text = "".join(self.config.poll_commands)
+        while True:
+            await asyncio.sleep(self.config.poll_interval)
+            # Don't pile up polls behind a slow radio.
+            if self._radio_writes.qsize() < 4:
+                self._radio_writes.put_nowait(text)
+
+    def _close_sockets(self) -> None:
+        for t in self._transports.values():
+            t.close()
+        self._transports.clear()

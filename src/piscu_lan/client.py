@@ -1,0 +1,257 @@
+"""A minimal SCU-LAN10 client, following the spec's 7-phase handshake.
+
+Used by the tests, and as ``piscu-client`` to try an emulator (or a real
+SCU-LAN10) from the command line::
+
+    piscu-client 192.168.49.1 FA; MD0; ID;
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+from collections.abc import Callable
+
+from .protocol import Channel, MsgType, Packet, ProtocolError, SeqCounter, decode, encode
+from .protocol import messages as m
+from .protocol.constants import (
+    AUTH_KEY,
+    AUTH_SEQ,
+    DEFAULT_BASE_PORT,
+    DEFAULT_PASSWORD,
+    DEFAULT_USERNAME,
+    INIT_PACKETS,
+    SETUP_ID_AUDIO,
+    SETUP_ID_CAT,
+)
+
+log = logging.getLogger(__name__)
+
+PORTS = (Channel.CTRL, Channel.CAT, Channel.AUDIO, Channel.SCOPE)
+
+
+class LoginError(ConnectionError):
+    pass
+
+
+class _ClientProtocol(asyncio.DatagramProtocol):
+    def __init__(self, client: ScuLanClient, port: Channel) -> None:
+        self.client = client
+        self.port = port
+
+    def datagram_received(self, data: bytes, addr: tuple) -> None:
+        try:
+            packet = decode(data)
+        except ProtocolError:
+            return
+        self.client._on_packet(self.port, packet)
+
+
+class ScuLanClient:
+    def __init__(
+        self,
+        host: str,
+        base_port: int = DEFAULT_BASE_PORT,
+        username: str = DEFAULT_USERNAME,
+        password: str = DEFAULT_PASSWORD,
+        step_delay: float = 0.15,
+        timeout: float = 3.0,
+        keepalive_interval: float = 1.0,
+    ) -> None:
+        self.host = host
+        self.base_port = base_port
+        self.username = username
+        self.password = password
+        self.step_delay = step_delay
+        self.timeout = timeout
+        self.keepalive_interval = keepalive_interval
+        self.session_id: int | None = None
+        self.capabilities: bytes | None = None
+        self.on_cat: Callable[[str], None] | None = None
+        self.cat_responses: asyncio.Queue[str] = asyncio.Queue()
+        self._transports: dict[Channel, asyncio.DatagramTransport] = {}
+        self._seq = {c: SeqCounter() for c in PORTS}
+        self._cmd_seq = SeqCounter()
+        self._waiters: dict[tuple[Channel, MsgType], asyncio.Future[Packet]] = {}
+        self._keepalive: asyncio.Task | None = None
+
+    # -------------------------------------------------------------- plumbing
+
+    def _on_packet(self, port: Channel, packet: Packet) -> None:
+        fut = self._waiters.pop((port, packet.msg_type), None)
+        if fut is not None and not fut.done():
+            fut.set_result(packet)
+            return
+        if port is Channel.CAT and packet.msg_type is MsgType.DATA_RESPONSE:
+            try:
+                text = m.parse_cat_response(packet.body).text
+            except ProtocolError:
+                return
+            self.cat_responses.put_nowait(text)
+            if self.on_cat:
+                self.on_cat(text)
+
+    def _send(self, port: Channel, channel_id: Channel, msg_type: MsgType, body: bytes) -> None:
+        self._transports[port].sendto(encode(self._seq[port].next(), channel_id, msg_type, body))
+
+    async def _request(
+        self, port: Channel, channel_id: Channel, msg_type: MsgType, body: bytes, expect: MsgType
+    ) -> Packet:
+        fut = asyncio.get_running_loop().create_future()
+        self._waiters[(port, expect)] = fut
+        self._send(port, channel_id, msg_type, body)
+        try:
+            return await asyncio.wait_for(fut, self.timeout)
+        except TimeoutError:
+            raise LoginError(f"no {expect.name} on {port.name} port") from None
+        finally:
+            self._waiters.pop((port, expect), None)
+
+    async def _pause(self) -> None:
+        if self.step_delay:
+            await asyncio.sleep(self.step_delay)
+
+    # ------------------------------------------------------------------ API
+
+    async def connect(self) -> int:
+        loop = asyncio.get_running_loop()
+        for ch in PORTS:
+            t, _ = await loop.create_datagram_endpoint(
+                lambda ch=ch: _ClientProtocol(self, ch),
+                remote_addr=(self.host, self.base_port + ch.port_offset),
+            )
+            self._transports[ch] = t
+
+        ctrl = self._transports[Channel.CTRL]
+        for pkt in INIT_PACKETS:  # phase 1
+            ctrl.sendto(pkt)
+        self._seq[Channel.CTRL] = SeqCounter(len(INIT_PACKETS))
+
+        # phase 2-3
+        fut = loop.create_future()
+        self._waiters[(Channel.CTRL, MsgType.AUTH_RESPONSE)] = fut
+        ctrl.sendto(
+            encode(
+                self._seq[Channel.CTRL].next(),
+                Channel.CTRL,
+                MsgType.AUTH,
+                m.build_auth_request(self.username, self.password),
+                key=AUTH_KEY,
+            )
+        )
+        assert self._seq[Channel.CTRL].value == AUTH_SEQ
+        try:
+            reply = await asyncio.wait_for(fut, self.timeout)
+        except TimeoutError:
+            await self.close()
+            raise LoginError("no auth response (wrong user/password, or no unit at this address)") from None
+        auth = m.parse_auth_response(reply.body)
+        sid = self.session_id = auth.session_id
+        self.capabilities = auth.capabilities
+
+        try:
+            # phase 4
+            await self._request(Channel.CTRL, Channel.CAT, MsgType.SETUP, m.build_continuation(sid), MsgType.SETUP_ACK)
+            await self._pause()
+            # phase 5 (the setup's channel id names the *next* channel)
+            await self._request(Channel.CAT, Channel.CAT, MsgType.PORT_INIT, m.build_port_init(sid), MsgType.PORT_INIT_ACK)
+            await self._request(Channel.CTRL, Channel.AUDIO, MsgType.SETUP, m.build_setup(sid, SETUP_ID_CAT), MsgType.SETUP_ACK)
+            await self._pause()
+            await self._request(Channel.AUDIO, Channel.AUDIO, MsgType.PORT_INIT, m.build_port_init(sid), MsgType.PORT_INIT_ACK)
+            await self._request(Channel.CTRL, Channel.SCOPE, MsgType.SETUP, m.build_setup(sid, SETUP_ID_AUDIO), MsgType.SETUP_ACK)
+            await self._pause()
+            await self._request(Channel.SCOPE, Channel.SCOPE, MsgType.PORT_INIT, m.build_port_init(sid), MsgType.PORT_INIT_ACK)
+        except LoginError:
+            await self.close()
+            raise
+
+        self.send_keepalives()  # phase 6
+        self._keepalive = asyncio.create_task(self._keepalive_loop())
+        return sid
+
+    def send_keepalives(self) -> None:
+        for ch in PORTS:
+            self._send(ch, ch, MsgType.KEEPALIVE, m.KEEPALIVE_BODY)
+
+    async def _keepalive_loop(self) -> None:
+        while True:
+            await asyncio.sleep(self.keepalive_interval)
+            self.send_keepalives()
+
+    def send_cat(self, text: str) -> None:
+        """Send a CAT command, twice with the same cmd_seq, like FT-Control."""
+        if self.session_id is None:
+            raise RuntimeError("not connected")
+        body = m.build_cat_command(self.session_id, self._cmd_seq.next(), text)
+        self._send(Channel.CAT, Channel.CAT, MsgType.DATA, body)
+        self._send(Channel.CAT, Channel.CAT, MsgType.DATA, body)
+
+    async def query(self, text: str, timeout: float | None = None) -> str:
+        """Send a CAT query and return the first reply with the same 2-letter prefix."""
+        self.send_cat(text)
+        prefix = text[:2]
+        deadline = asyncio.get_running_loop().time() + (timeout or self.timeout)
+        while True:
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                raise TimeoutError(f"no reply to {text!r}")
+            reply = await asyncio.wait_for(self.cat_responses.get(), remaining)
+            if reply.startswith(prefix) or reply == "?;":
+                return reply
+
+    async def stop_keepalives(self) -> None:
+        if self._keepalive is not None:
+            self._keepalive.cancel()
+            await asyncio.gather(self._keepalive, return_exceptions=True)
+            self._keepalive = None
+
+    async def close(self) -> None:
+        await self.stop_keepalives()
+        for t in self._transports.values():
+            t.close()
+        self._transports.clear()
+
+    async def __aenter__(self) -> ScuLanClient:
+        await self.connect()
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        await self.close()
+
+
+async def _run(args: argparse.Namespace) -> int:
+    client = ScuLanClient(args.host, args.port, args.user, args.password)
+    try:
+        sid = await client.connect()
+    except LoginError as exc:
+        print(f"login failed: {exc}")
+        return 1
+    print(f"connected, session 0x{sid:02x}, capabilities {client.capabilities.hex(' ')}")
+    client.on_cat = lambda t: print(f"< {t}")
+    try:
+        for cmd in args.commands:
+            cmd = cmd if cmd.endswith(";") else cmd + ";"
+            print(f"> {cmd}")
+            client.send_cat(cmd)
+            await asyncio.sleep(0.3)
+        await asyncio.sleep(args.listen)
+    finally:
+        await client.close()
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="piscu-client", description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    ap.add_argument("host")
+    ap.add_argument("commands", nargs="*", help="CAT commands, e.g. FA; MD0;")
+    ap.add_argument("-p", "--port", type=int, default=DEFAULT_BASE_PORT, help="base UDP port")
+    ap.add_argument("-u", "--user", default=DEFAULT_USERNAME)
+    ap.add_argument("-P", "--password", default=DEFAULT_PASSWORD)
+    ap.add_argument("--listen", type=float, default=1.0, help="seconds to keep printing replies")
+    args = ap.parse_args(argv)
+    return asyncio.run(_run(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

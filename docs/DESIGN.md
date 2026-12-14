@@ -176,6 +176,21 @@ port, accounts (store passwords hashed, even though they cross the wire almost i
 | 4. TX audio and safety | Pin down the TX packet format, PTT watchdog, ACC power-on (optionally ESP32 helper) | Safe remote transmitting, remote power on/off |
 | 5. Finishing | Web UI, rigctld, read-only image, install script, documentation | Flash the image and it works |
 
+Status (December 2026): phase 1 done. Phase 2 works against a simulated radio and the project's
+own test client (`piscu-client`); still to verify with a real radio and with the Yaesu software or
+FT-Control. Phase 0 still needs the radio on a Pi.
+
+Choices made in phase 2 where the spec is silent (marked `UNVERIFIED` in the code):
+
+- Setup acks echo the channel id of the request.
+- A CTRL keepalive is acked; keepalives on data ports are not.
+- The server sends each CAT reply once (clients send each command twice; duplicates are dropped
+  by `cmd_seq`).
+- Meters are polled (`cat.poll_commands`, default `RM1;`) and forwarded like the real unit's
+  unsolicited `RM` frames. Which `RM` numbers the Yaesu software needs is unknown.
+- When a session ends (timeout, new login, shutdown) the radio gets `TX0;` as a safety measure.
+- After a failed login, further logins from that IP are ignored for 1 s.
+
 ## 8. Open questions and risks
 
 1. **Do the FTDX10/FTDX101 support the USB scope (FT4222) the same way as the FT-710?**
@@ -199,7 +214,57 @@ port, accounts (store passwords hashed, even though they cross the wire almost i
 9. **Licensing**: remote transmitting falls under the rules of your licence (in the Netherlands:
    the RDI conditions for remote operation). That is the user's responsibility.
 
-## 9. Needed to get started
+## 9. Operating system on the Pi
+
+### What the software needs from Linux
+
+| Need | Why | Provided by |
+|---|---|---|
+| `cp210x` kernel driver | CAT serial port (CP2105) | standard kernel module |
+| `snd-usb-audio` + ALSA | RX/TX audio from the radio's USB codec | standard kernel module, `libasound2` |
+| libusb / FTDI `libft4222` (arm64, **glibc**) | scope via the FT4222 | FTDI's binary library; it is built for glibc |
+| Python ≥ 3.11 | the daemon (`tomllib`, asyncio) | distribution package |
+| Ethernet, DHCP or static IP | the network side | standard |
+| WireGuard | safe remote access | kernel module + `wireguard-tools` |
+| Read-only root | survive power cuts in the shack | overlayfs |
+| SSH (optional) | maintenance | `openssh-server` |
+
+Not needed: desktop, Wi-Fi, Bluetooth, HDMI/GPU, printing, a real-time kernel (the client already
+buffers 100–200 ms of audio).
+
+The glibc requirement for `libft4222` rules out musl-based systems such as Alpine, unless the scope
+is read with an own libusb implementation (or by an ESP32, see section 5).
+
+### Options
+
+| Option | Size | Pros | Cons |
+|---|---|---|---|
+| **Raspberry Pi OS Lite, 64-bit** (Debian 13 base) | ~0.5 GB | Official, all Pi hardware works, `apt`, Python 3.13, read-only overlay switch in `raspi-config`, easy for others to reproduce | Bigger than needed; services to switch off |
+| DietPi | ~0.4 GB | Debian-compatible but slimmer, good defaults | Extra layer of tooling; smaller community |
+| **Buildroot** (own image) | 50–100 MB | Small, boots in seconds, read-only by design (squashfs), only what we need, A/B updates possible | Everything has to be packaged by us (Python, pyserial, `libft4222`); no `apt`; more maintenance |
+| Yocto | small | Industrial grade | Much too heavy for this project |
+| Alpine (diskless) | ~50 MB | Small, runs from RAM | musl: `libft4222` does not work |
+
+### Advice
+
+1. **Phases 0–4: Raspberry Pi OS Lite 64-bit.** Fastest way to get going; hardware questions
+   (FT4222, audio codec, serial port) are answered on a standard system first.
+   Slim it down:
+   - disable Wi-Fi and Bluetooth (`dtoverlay=disable-wifi`, `dtoverlay=disable-bt`), HDMI and the
+     audio jack (`dtparam=audio=off`);
+   - remove or mask unneeded services (`ModemManager`, `triggerhappy`, `cups`, `avahi-daemon` if
+     not used);
+   - run `piscu-lan` as a systemd service under its own user, member of `dialout`, `audio` and
+     `plugdev`, with a udev rule for the FT4222 (`0403:601c`);
+   - turn on the overlay file system (`raspi-config` → Performance → Overlay File System) once it
+     works, so the SD card is read-only.
+2. **Phase 5 (optional): Buildroot image** for a real appliance: flash, plug in, done. Only worth
+   it once the software has settled, because every dependency then has to be packaged.
+
+Either way the configuration (`/etc/piscu-lan.toml`) should live on a small writable partition, so
+settings survive while the root stays read-only.
+
+## 10. Needed to get started
 
 - Raspberry Pi 4 or 5, SD card, 13.8 → 5 V converter
 - USB A-B cable
@@ -208,7 +273,7 @@ port, accounts (store passwords hashed, even though they cross the wire almost i
 - Wireshark
 - Ideally access to a real SCU-LAN10 for captures (borrowing one from a club member is enough)
 
-## 10. Sources
+## 11. Sources
 
 - Protocol specification (MIT): https://github.com/greenclock/sculan10-protocol
 - Rust client with scope decoder: https://github.com/greenclock/ftdx-scu-client
