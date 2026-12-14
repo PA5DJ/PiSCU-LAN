@@ -128,7 +128,7 @@ flowchart LR
     AC[USB audio codec]
     FT[FT4222 scope]
   end
-  subgraph Pi["Raspberry Pi: yaesulan daemon"]
+  subgraph Pi["Raspberry Pi: piscu-lan daemon"]
     CATB[cat_bridge<br/>serial port, queue, polling]
     AUD[audio_bridge<br/>ALSA 48k ↔ 16k, jitter buffer]
     SCO[scope_source<br/>libft4222 → frames]
@@ -162,7 +162,7 @@ Modules:
 | `web` | Status, IP/port/account settings, logs, live scope in the browser |
 | `tools/` | Packet sniffer/decoder for Wireshark captures, scope frame dumper |
 
-Configuration in one file (`/etc/yaesulan.toml`): radio type, serial port, audio device, UDP base
+Configuration in one file (`/etc/piscu-lan.toml`): radio type, serial port, audio device, UDP base
 port, accounts (store passwords hashed, even though they cross the wire almost in the clear).
 
 ## 7. Phases
