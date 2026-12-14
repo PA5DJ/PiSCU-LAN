@@ -38,3 +38,24 @@ def test_defaults_without_file():
 def test_bad_configs(toml):
     with pytest.raises(ConfigError):
         parse(tomllib.loads(toml))
+
+
+def test_audio_and_scope_config():
+    cfg = parse(
+        tomllib.loads(
+            '[audio]\nsource = "alsa"\ndevice = "hw:1"\n'
+            '[scope]\nsource = "ft4222"\nmax_fps = 20\ntransform = "invert"\n'
+        )
+    )
+    assert (cfg.audio.source, cfg.audio.device) == ("alsa", "hw:1")
+    assert (cfg.scope.source, cfg.scope.max_fps, cfg.scope.transform) == ("ft4222", 20.0, "invert")
+    assert load(None).audio.device == "plughw:CARD=CODEC,DEV=0"
+
+
+@pytest.mark.parametrize(
+    "toml",
+    ['[audio]\nsource = "pulse"', '[audio]\nsource = "wav"', '[scope]\ntransform = "flip"'],
+)
+def test_bad_audio_scope_configs(toml):
+    with pytest.raises(ConfigError):
+        parse(tomllib.loads(toml))

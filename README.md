@@ -26,15 +26,21 @@ Done so far:
   bodies, no I/O) and `piscu-decode` for packets copied from Wireshark.
 - **Phase 2:** the emulator server `piscu-lan`: login, sessions, keepalives and CAT over LAN to the
   radio's serial port, plus a simulated radio and a test client `piscu-client`.
+- **Phase 3:** RX audio (ALSA via `arecord`, 16 kHz stereo, 10 ms packets) and the spectrum scope
+  (FT4222 via LibFT4222, 25 frames/s), plus simulated sources. Scope reading is untested on hardware.
 
 ```sh
 python -m venv .venv
 .venv/bin/pip install -e ".[dev]"      # Windows: .venv\Scripts\pip
 .venv/bin/pytest
 
-# Emulator with a simulated radio, and a client talking to it:
+# Emulator with simulated radio, audio and scope, and a client talking to it:
 .venv/bin/piscu-lan --simulate
 .venv/bin/piscu-client 127.0.0.1 "FA;" "MD0;" "ID;"
+.venv/bin/piscu-client 127.0.0.1 --listen 10 --record rx.wav --scope
+
+# Phase 0 on the Pi: read scope frames straight from the radio's FT4222
+.venv/bin/piscu-scope-dump --frames 100 --out frames.bin
 
 # With a real radio (CAT serial port), using a config file:
 .venv/bin/piscu-lan -c config/piscu-lan.example.toml --radio /dev/ttyUSB0

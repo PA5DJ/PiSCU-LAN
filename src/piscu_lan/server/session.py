@@ -101,6 +101,7 @@ class Session:
     )
     cat_dedup: m.CatDeduplicator = field(default_factory=m.CatDeduplicator)
     resp_seq: SeqCounter = field(default_factory=SeqCounter)
+    audio_seq: SeqCounter = field(default_factory=lambda: SeqCounter(0xFF))
     channels_ready: set[Channel] = field(default_factory=set)
 
 
@@ -179,6 +180,21 @@ class SessionManager:
             return []
         body = m.build_cat_response(s.resp_seq.next(), text)
         return [self._send(Channel.CAT, Channel.CAT, MsgType.DATA_RESPONSE, body)]
+
+    def audio_chunk(self, pcm: bytes) -> list[Action]:
+        """Wrap 10 ms of 16 kHz stereo PCM (640 bytes) for the audio port."""
+        s = self.session
+        if s is None or Channel.AUDIO not in s.channels_ready:
+            return []
+        body = m.build_rx_audio(m.AudioFrame(frame_seq=s.audio_seq.next(), pcm=pcm))
+        return [self._send(Channel.AUDIO, Channel.AUDIO, MsgType.DATA_RESPONSE, body)]
+
+    def scope_frame(self, body: bytes) -> list[Action]:
+        """Send one 4096-byte scope body to the scope port."""
+        s = self.session
+        if s is None or Channel.SCOPE not in s.channels_ready:
+            return []
+        return [self._send(Channel.SCOPE, Channel.SCOPE, MsgType.DATA_RESPONSE, body)]
 
     def close(self) -> list[Action]:
         return self._end("server shutdown") if self.session else []

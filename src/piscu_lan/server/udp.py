@@ -8,7 +8,9 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from ..audio.sources import AudioSource
 from ..cat.transport import CatTransport, FrameSplitter
+from ..scope.sources import ScopeSource
 from ..protocol import Channel, ProtocolError, decode
 from .session import (
     Action,
@@ -56,11 +58,15 @@ class ScuLanServer:
         self,
         config: ServerConfig,
         radio: CatTransport,
+        audio: AudioSource | None = None,
+        scope: ScopeSource | None = None,
         clock: Callable[[], float] = time.monotonic,
         first_session_id: int | None = None,
     ) -> None:
         self.config = config
         self.radio = radio
+        self.audio = audio
+        self.scope = scope
         self.clock = clock
         self.sessions = SessionManager(config.session, first_session_id)
         self._splitter = FrameSplitter()
@@ -87,6 +93,11 @@ class ScuLanServer:
             self._close_sockets()
             raise
         await self.radio.open(self._on_radio_data)
+        # Sources run all the time; their output is dropped while no client is connected.
+        if self.audio is not None:
+            await self.audio.start(self._on_audio_chunk)
+        if self.scope is not None:
+            await self.scope.start(self._on_scope_frame)
         self._tasks.append(asyncio.create_task(self._ticker(), name="session-tick"))
         self._tasks.append(asyncio.create_task(self._radio_writer(), name="cat-writer"))
         log.info(
@@ -105,6 +116,9 @@ class ScuLanServer:
         await asyncio.gather(*self._tasks, return_exceptions=True)
         self._tasks.clear()
         self._poll_task = None
+        for source in (self.audio, self.scope):
+            if source is not None:
+                await source.stop()
         self._close_sockets()
         await self.radio.close()
 
@@ -128,6 +142,12 @@ class ScuLanServer:
     def _on_radio_data(self, data: bytes) -> None:
         for frame in self._splitter.feed(data):
             self._execute(self.sessions.cat_from_radio(frame))
+
+    def _on_audio_chunk(self, pcm: bytes) -> None:
+        self._execute(self.sessions.audio_chunk(pcm))
+
+    def _on_scope_frame(self, body: bytes) -> None:
+        self._execute(self.sessions.scope_frame(body))
 
     # --------------------------------------------------------------- actions
 

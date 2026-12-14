@@ -245,3 +245,35 @@ def test_garbage_bodies_do_not_crash(bad):
     for ch, mt in [(Channel.CTRL, MsgType.SETUP), (Channel.CAT, MsgType.PORT_INIT), (Channel.CAT, MsgType.DATA)]:
         assert sm.handle(ch, addr(ch), pkt(ch, mt, bad), 0) == []
     assert sm.handle(Channel.CTRL, CLIENT, pkt(Channel.CTRL, MsgType.AUTH, bad, seq=6), 5) == []
+
+
+# ---------------------------------------------------------------- audio, scope
+
+
+def test_audio_and_scope_only_after_port_init():
+    sm = mgr()
+    pcm = bytes(640)
+    assert sm.audio_chunk(pcm) == [] and sm.scope_frame(bytes(4096)) == []
+    sid = login(sm)
+    assert sm.audio_chunk(pcm) == [] and sm.scope_frame(bytes(4096)) == []
+    full_setup(sm, sid)
+
+    (port, to, pk), = decoded(sm.audio_chunk(pcm))
+    assert (port, to) == (Channel.AUDIO, addr(Channel.AUDIO))
+    assert pk.msg_type is MsgType.DATA_RESPONSE and pk.channel is Channel.AUDIO
+    frame = m.parse_rx_audio(pk.body)
+    assert frame.frame_seq == 0 and frame.sample_rate == 16000 and frame.pcm == pcm
+    assert m.parse_rx_audio(decoded(sm.audio_chunk(pcm))[0][2].body).frame_seq == 1
+
+    body = bytes(range(256)) * 16
+    (port, to, pk), = decoded(sm.scope_frame(body))
+    assert (port, to) == (Channel.SCOPE, addr(Channel.SCOPE))
+    assert pk.body == body and pk.msg_type is MsgType.DATA_RESPONSE
+
+
+def test_audio_stops_when_session_ends():
+    sm = mgr()
+    sid = login(sm)
+    full_setup(sm, sid)
+    sm.close()
+    assert sm.audio_chunk(bytes(640)) == [] and sm.scope_frame(bytes(4096)) == []

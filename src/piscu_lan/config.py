@@ -25,10 +25,36 @@ class RadioConfig:
     rtscts: bool = False
 
 
+DEFAULT_AUDIO_DEVICE = "plughw:CARD=CODEC,DEV=0"
+AUDIO_SOURCES = (SIMULATE, "alsa", "wav", "off")
+SCOPE_SOURCES = (SIMULATE, "ft4222", "off")
+SCOPE_TRANSFORMS = ("passthrough", "invert")
+
+
+@dataclass(frozen=True, slots=True)
+class AudioConfig:
+    source: str = SIMULATE
+    #: ALSA capture device of the radio's USB codec (see ``arecord -L``).
+    device: str = DEFAULT_AUDIO_DEVICE
+    #: For source = "wav": a 16 kHz 16-bit file, played in a loop.
+    wav: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class ScopeConfig:
+    source: str = SIMULATE
+    description: str = "FT4222 A"
+    library: str = ""
+    max_fps: float = 25.0
+    transform: str = "passthrough"
+
+
 @dataclass(frozen=True, slots=True)
 class Config:
     server: ServerConfig
     radio: RadioConfig = field(default_factory=RadioConfig)
+    audio: AudioConfig = field(default_factory=AudioConfig)
+    scope: ScopeConfig = field(default_factory=ScopeConfig)
 
 
 class ConfigError(ValueError):
@@ -42,11 +68,20 @@ def _get(table: dict, key: str, typ: type | tuple[type, ...], default):
     return value
 
 
+def _choice(table: dict, key: str, choices: tuple[str, ...], default: str) -> str:
+    value = _get(table, key, str, default)
+    if value not in choices:
+        raise ConfigError(f"'{key}' must be one of {', '.join(choices)}; got {value!r}")
+    return value
+
+
 def parse(data: dict) -> Config:
     net = data.get("network", {})
     radio = data.get("radio", {})
     cat = data.get("cat", {})
     sess = data.get("session", {})
+    aud = data.get("audio", {})
+    sco = data.get("scope", {})
 
     base_port = _get(net, "base_port", int, 50000)
     if base_port not in PORT_RANGE or base_port + 3 not in PORT_RANGE:
@@ -96,7 +131,26 @@ def parse(data: dict) -> Config:
             baudrate=_get(radio, "baudrate", int, 38400),
             rtscts=_get(radio, "rtscts", bool, False),
         ),
+        audio=_parse_audio(aud),
+        scope=ScopeConfig(
+            source=_choice(sco, "source", SCOPE_SOURCES, SIMULATE),
+            description=_get(sco, "description", str, "FT4222 A"),
+            library=_get(sco, "library", str, ""),
+            max_fps=float(_get(sco, "max_fps", (int, float), 25.0)),
+            transform=_choice(sco, "transform", SCOPE_TRANSFORMS, "passthrough"),
+        ),
     )
+
+
+def _parse_audio(aud: dict) -> AudioConfig:
+    cfg = AudioConfig(
+        source=_choice(aud, "source", AUDIO_SOURCES, SIMULATE),
+        device=_get(aud, "device", str, DEFAULT_AUDIO_DEVICE),
+        wav=_get(aud, "wav", str, ""),
+    )
+    if cfg.source == "wav" and not cfg.wav:
+        raise ConfigError("audio.source = 'wav' needs audio.wav = '<file>'")
+    return cfg
 
 
 def load(path: str | Path | None) -> Config:

@@ -32,6 +32,26 @@ poll_interval = 0.25
 # Sent to the radio when a session ends or times out (safety: stop transmitting).
 on_session_end = "TX0;"
 
+[audio]
+# RX audio sent to the client: "alsa" (the radio's USB codec), "wav"
+# (a 16 kHz 16-bit file in a loop), "simulate" (test tone) or "off".
+source = "simulate"
+# ALSA device; find yours with `arecord -L`. plughw converts the codec's
+# rate to the 16 kHz the protocol uses.
+device = "plughw:CARD=CODEC,DEV=0"
+# wav = "/home/pi/test-16k.wav"
+
+[scope]
+# "ft4222" (the radio's USB-SPI bridge; radio menu SCU-LAN10 must be ON),
+# "simulate" or "off".
+source = "simulate"
+description = "FT4222 A"     # USB descriptor of the FT4222 interface
+library = ""                 # path to libft4222.so if not on the default path
+max_fps = 25                 # the real unit sends about 25 frames/s
+# How a radio frame becomes a network frame. "passthrough" is a hypothesis
+# still to verify with a real SCU-LAN10; "invert" flips the amplitude.
+transform = "passthrough"
+
 [session]
 # Seconds without packets from the client before the session ends.
 timeout = 5.0

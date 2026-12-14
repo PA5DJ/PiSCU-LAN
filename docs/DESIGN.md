@@ -176,9 +176,9 @@ port, accounts (store passwords hashed, even though they cross the wire almost i
 | 4. TX audio and safety | Pin down the TX packet format, PTT watchdog, ACC power-on (optionally ESP32 helper) | Safe remote transmitting, remote power on/off |
 | 5. Finishing | Web UI, rigctld, read-only image, install script, documentation | Flash the image and it works |
 
-Status (December 2026): phase 1 done. Phase 2 works against a simulated radio and the project's
-own test client (`piscu-client`); still to verify with a real radio and with the Yaesu software or
-FT-Control. Phase 0 still needs the radio on a Pi.
+Status (December 2026): phase 1 done. Phases 2 and 3 work against simulated sources (radio, audio,
+scope) and the project's own test client (`piscu-client`); still to verify with a real radio and
+with the Yaesu software or FT-Control. Phase 0 still needs the radio on a Pi.
 
 Choices made in phase 2 where the spec is silent (marked `UNVERIFIED` in the code):
 
@@ -191,14 +191,33 @@ Choices made in phase 2 where the spec is silent (marked `UNVERIFIED` in the cod
 - When a session ends (timeout, new login, shutdown) the radio gets `TX0;` as a safety measure.
 - After a failed login, further logins from that IP are ignored for 1 s.
 
+Phase 3 (RX audio and scope):
+
+- **Audio** comes from ALSA via `arecord` on the `plughw` device, which converts the codec's rate to
+  16 kHz stereo S16LE, so no resampling in Python. The device clock paces the 10 ms packets. For
+  testing there are a test-tone source and a WAV-file source. `arecord` is restarted if it exits
+  (radio off, codec gone).
+- **Scope** is read from the FT4222 with FTDI's LibFT4222 through `ctypes`, in a thread, rate-limited
+  to 25 frames/s. This part is **untested on hardware**; `piscu-scope-dump` (phase 0 tool) reads
+  frames directly and prints what it sees.
+- **Scope conversion hypothesis** (`UNVERIFIED`): the SCU-LAN10 forwards the USB frame unchanged.
+  The USB frame has 2 x 850 bins (1700 bytes) per the FT-710 write-up; on the network the boundary
+  marker sits near byte 1700 and clients use `marker // 2 = 850` bins. Both are inverted (0 =
+  strong). `scope.transform = "invert"` exists in case the polarity differs.
+- Audio and scope sources run all the time; packets are only sent once the client has initialised
+  that port. Audio `frame_seq` starts at 0 per session.
+- Not yet: pausing the scope during TX (the FT-710 write-up says frames are garbled while
+  transmitting); the hook (`FT4222Scope.paused`) is there for phase 4.
+
 ## 8. Open questions and risks
 
 1. **Do the FTDX10/FTDX101 support the USB scope (FT4222) the same way as the FT-710?**
    Probably (the SCU-LAN10 has no other channel for scope data), but not confirmed. This is the
    first go/no-go test.
 2. **Converting the USB scope frame → network scope frame.** Both are 4096 bytes and inverted, but
-   the layout (850 bins, markers, metadata) differs between sources. Without a capture from a real
-   SCU-LAN10 this takes trial and error until the Yaesu software shows a correct scope.
+   the layout (850 bins, markers, metadata) differs between sources. Working hypothesis: the unit
+   forwards the USB frame unchanged (see phase 3 above). Check by comparing `piscu-scope-dump`
+   output on the Pi with `piscu-client --scope-dump` against a real SCU-LAN10.
 3. **Unexplained bytes in the handshake** (`01 25 01 3F 51` in the auth reply; the FTDX10 gave
    `…EA`; `51 C3 96` in the follow-up step). A server must send these back; for now hardcode the
    observed values per radio type.

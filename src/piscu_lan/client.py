@@ -4,6 +4,7 @@ Used by the tests, and as ``piscu-client`` to try an emulator (or a real
 SCU-LAN10) from the command line::
 
     piscu-client 192.168.49.1 FA; MD0; ID;
+    piscu-client 192.168.49.1 --listen 10 --record rx.wav --scope
 """
 
 from __future__ import annotations
@@ -69,7 +70,11 @@ class ScuLanClient:
         self.session_id: int | None = None
         self.capabilities: bytes | None = None
         self.on_cat: Callable[[str], None] | None = None
+        self.on_audio: Callable[[m.AudioFrame], None] | None = None
+        self.on_scope: Callable[[bytes], None] | None = None
         self.cat_responses: asyncio.Queue[str] = asyncio.Queue()
+        self.audio_frames = 0
+        self.scope_frames = 0
         self._transports: dict[Channel, asyncio.DatagramTransport] = {}
         self._seq = {c: SeqCounter() for c in PORTS}
         self._cmd_seq = SeqCounter()
@@ -91,6 +96,18 @@ class ScuLanClient:
             self.cat_responses.put_nowait(text)
             if self.on_cat:
                 self.on_cat(text)
+        elif port is Channel.AUDIO and packet.msg_type is MsgType.DATA_RESPONSE:
+            try:
+                frame = m.parse_rx_audio(packet.body)
+            except ProtocolError:
+                return
+            self.audio_frames += 1
+            if self.on_audio:
+                self.on_audio(frame)
+        elif port is Channel.SCOPE and packet.msg_type is MsgType.DATA_RESPONSE:
+            self.scope_frames += 1
+            if self.on_scope:
+                self.on_scope(packet.body)
 
     def _send(self, port: Channel, channel_id: Channel, msg_type: MsgType, body: bytes) -> None:
         self._transports[port].sendto(encode(self._seq[port].next(), channel_id, msg_type, body))
@@ -220,24 +237,79 @@ class ScuLanClient:
         await self.close()
 
 
+SCOPE_CHARS = " .:-=+*#%@"
+
+
+def scope_ascii(body: bytes, width: int = 72) -> str:
+    """Render one scope line as text (inverted values: 0 = strongest)."""
+    bins = m.scope_bins(body)
+    if not bins:
+        return ""
+    out = []
+    for col in range(width):
+        lo = col * len(bins) // width
+        hi = max(lo + 1, (col + 1) * len(bins) // width)
+        strongest = min(bins[lo:hi])
+        level = (255 - strongest) / 255  # 0 weak .. 1 strong
+        out.append(SCOPE_CHARS[min(len(SCOPE_CHARS) - 1, int(level * len(SCOPE_CHARS)))])
+    return "".join(out)
+
+
 async def _run(args: argparse.Namespace) -> int:
+    import time
+    import wave
+
     client = ScuLanClient(args.host, args.port, args.user, args.password)
+    wav = None
+    dump = None
+    if args.record:
+        wav = wave.open(args.record, "wb")
+        wav.setnchannels(2)
+        wav.setsampwidth(2)
+        wav.setframerate(16000)
+        client.on_audio = lambda f: wav.writeframes(f.pcm)
+    last_scope: list[bytes] = []
+
+    def on_scope(body: bytes) -> None:
+        last_scope[:] = [body]
+        if dump is not None:
+            dump.write(body)
+
+    client.on_scope = on_scope
     try:
         sid = await client.connect()
     except LoginError as exc:
         print(f"login failed: {exc}")
         return 1
+    if args.scope_dump:
+        dump = open(args.scope_dump, "ab")
     print(f"connected, session 0x{sid:02x}, capabilities {client.capabilities.hex(' ')}")
-    client.on_cat = lambda t: print(f"< {t}")
+    client.on_cat = None if args.quiet else (lambda t: print(f"< {t}"))
     try:
         for cmd in args.commands:
             cmd = cmd if cmd.endswith(";") else cmd + ";"
             print(f"> {cmd}")
             client.send_cat(cmd)
             await asyncio.sleep(0.3)
-        await asyncio.sleep(args.listen)
+        t_end = time.monotonic() + args.listen
+        a0, s0, t0 = client.audio_frames, client.scope_frames, time.monotonic()
+        while (left := t_end - time.monotonic()) > 0:
+            await asyncio.sleep(min(1.0, left))
+            if args.scope and last_scope:
+                print(f"|{scope_ascii(last_scope[0])}|")
+        dt = max(1e-6, time.monotonic() - t0)
+        print(
+            f"received {client.audio_frames} audio packets ({(client.audio_frames - a0) / dt:.0f}/s), "
+            f"{client.scope_frames} scope frames ({(client.scope_frames - s0) / dt:.1f}/s)"
+        )
     finally:
         await client.close()
+        if wav is not None:
+            wav.close()
+            print(f"audio written to {args.record}")
+        if dump is not None:
+            dump.close()
+            print(f"scope frames appended to {args.scope_dump}")
     return 0
 
 
@@ -248,7 +320,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-p", "--port", type=int, default=DEFAULT_BASE_PORT, help="base UDP port")
     ap.add_argument("-u", "--user", default=DEFAULT_USERNAME)
     ap.add_argument("-P", "--password", default=DEFAULT_PASSWORD)
-    ap.add_argument("--listen", type=float, default=1.0, help="seconds to keep printing replies")
+    ap.add_argument("--listen", type=float, default=1.0, help="seconds to stay connected after the commands")
+    ap.add_argument("--record", metavar="WAV", help="write received RX audio to a 16 kHz stereo WAV file")
+    ap.add_argument("--scope", action="store_true", help="print the scope as text once per second")
+    ap.add_argument("--scope-dump", metavar="FILE", help="append raw 4096-byte scope frames to FILE")
+    ap.add_argument("-q", "--quiet", action="store_true", help="do not print CAT replies")
     args = ap.parse_args(argv)
     return asyncio.run(_run(args))
 

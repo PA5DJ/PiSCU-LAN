@@ -160,3 +160,34 @@ def test_invalid_datagrams_are_ignored():
                 assert await c.query("FA;") == "FA014074000;"
 
     run(main())
+
+
+def test_audio_and_scope_stream_to_client():
+    from piscu_lan.audio import SimulatedAudio
+    from piscu_lan.scope import SimulatedScope
+    from piscu_lan.protocol.messages import scope_bins
+
+    async def main():
+        base = free_base_port()
+        cfg = ServerConfig(
+            session=SessionConfig(accounts=(Account("op", "secret123"),)),
+            bind="127.0.0.1",
+            base_port=base,
+        )
+        server = ScuLanServer(cfg, SimulatedRadio(), audio=SimulatedAudio(seed=1), scope=SimulatedScope(seed=1))
+        audio, scope = [], []
+        async with server:
+            await asyncio.sleep(0.1)  # sources run, nothing is sent without a client
+            async with client(base) as c:
+                c.on_audio = audio.append
+                c.on_scope = scope.append
+                await asyncio.sleep(1.0)
+        return audio, scope
+
+    audio, scope = run(main())
+    assert 70 <= len(audio) <= 130  # ~100 packets/s
+    assert 18 <= len(scope) <= 32  # ~25 frames/s
+    assert all(len(f.pcm) == 640 and f.sample_rate == 16000 for f in audio)
+    seqs = [f.frame_seq for f in audio]
+    assert seqs == list(range(seqs[0], seqs[0] + len(seqs)))  # in order, none lost on localhost
+    assert all(len(b) == 4096 and len(scope_bins(b)) == 850 for b in scope)
