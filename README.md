@@ -1,34 +1,34 @@
 # Yaesu-Lan
 
-Een open vervanger voor de Yaesu **SCU-LAN10** netwerkinterface, gebouwd op een Raspberry Pi.
+An open replacement for the Yaesu **SCU-LAN10** network interface, built on a Raspberry Pi.
 
-De Pi wordt met één USB-kabel op de radio aangesloten (FTDX10, FTDX101D/MP of FT-710) en spreekt
-op het netwerk hetzelfde UDP-protocol als de echte SCU-LAN10. Zo werken de bestaande Yaesu
-remote-software en FT-Control zonder aanpassingen, met CAT, RX/TX-audio en de spectrumscope.
+The Pi connects to the radio (FTDX10, FTDX101D/MP or FT-710) with a single USB cable and speaks
+the same UDP protocol on the network as the real SCU-LAN10. The existing Yaesu remote software and
+FT-Control therefore work unchanged, with CAT, RX/TX audio and the spectrum scope.
 
-Status: ontwerpfase. Zie [docs/ONTWERP.md](docs/ONTWERP.md) voor de werking van de SCU-LAN10,
-de hardware, de software-architectuur, de fasering en de open vragen.
+Status: design phase. See [docs/DESIGN.md](docs/DESIGN.md) for how the SCU-LAN10 works, the
+hardware, the software architecture, the phases and the open questions.
 
-## In het kort
+## In short
 
-- **Hardware:** Raspberry Pi 4/5, USB-kabel naar de radio, 13,8 → 5 V voeding. Optioneel een
-  ESP32 als helper (power-on via ACC, PTT-watchdog, display).
-- **Scope:** komt digitaal uit de radio via een FTDI FT4222 (USB-SPI), alleen zichtbaar als
-  menu *SCU-LAN10 = ON*. De Pi leest die zelf uit.
-- **Software:** Python/asyncio daemon met vier UDP-kanalen (CTRL, CAT, AUDIO, SCOPE), webinterface
-  en optioneel `rigctld`.
+- **Hardware:** Raspberry Pi 4/5, USB cable to the radio, 13.8 → 5 V power supply. Optionally an
+  ESP32 as a helper (power-on via ACC, PTT watchdog, display).
+- **Scope:** leaves the radio digitally through an FTDI FT4222 (USB-to-SPI), only visible when the
+  menu *SCU-LAN10 = ON*. The Pi reads it directly.
+- **Software:** Python/asyncio daemon with four UDP channels (CTRL, CAT, AUDIO, SCOPE), a web
+  interface and optional `rigctld`.
 
-## Veiligheid
+## Security
 
-Het SCU-LAN10-protocol heeft geen echte versleuteling. Zet het niet open op internet; gebruik een
-VPN (bijvoorbeeld WireGuard op de Pi).
+The SCU-LAN10 protocol has no real encryption. Do not expose it directly to the internet; use a
+VPN (for example WireGuard on the Pi).
 
 ## Disclaimer
 
-Niet verbonden aan Yaesu Musen. "Yaesu", "SCU-LAN10", "FTDX10", "FTDX101" en "FT-710" zijn merken
-van hun eigenaars en worden alleen beschrijvend gebruikt. Dit project bevat geen Yaesu-firmware of
--software.
+Not affiliated with Yaesu Musen. "Yaesu", "SCU-LAN10", "FTDX10", "FTDX101" and "FT-710" are
+trademarks of their respective owners and are used descriptively only. This project contains no
+Yaesu firmware or software.
 
-## Licentie
+## License
 
-GPL-3.0, zie [LICENSE](LICENSE).
+GPL-3.0, see [LICENSE](LICENSE).
