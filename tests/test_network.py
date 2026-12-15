@@ -134,9 +134,11 @@ def test_change_that_fails_or_is_not_confirmed(nm):
     assert "CheckpointRollback" in nm.run.calls[-1] and nm.confirm_seconds() == 0
     nm.run.fail_up = False
     nm.set_ip(WIRED, FIXED)()
+    assert not nm.undone()
     nm.now = 181  # NetworkManager has undone it by itself
     with pytest.raises(NetworkError, match="old settings are back"):
         nm.keep()
+    assert nm.undone() and not nm.undone()  # told once
     nm.set_ip(WIRED, {"method": "auto"})  # and a new change is possible
 
 

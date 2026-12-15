@@ -103,6 +103,30 @@ def test_arecord_source_reads_chunks_and_restarts():
     assert got[5] == bytes(640)
 
 
+def test_arecord_that_complains_a_lot_keeps_running(caplog):
+    """It reports every overrun, and would stop for good on a full pipe."""
+    code = (
+        "import sys\n"
+        "for i in range(4):\n"
+        "    sys.stderr.write('overrun!!! (at least 12.3 ms long)\\n' * 5000); sys.stderr.flush()\n"
+        "    sys.stdout.buffer.write(bytes([i]) * 640); sys.stdout.buffer.flush()\n"
+    )
+
+    async def main():
+        got = []
+        src = ArecordAudio(command=[sys.executable, "-c", code], retry=60)
+        await src.start(got.append)
+        for _ in range(200):
+            if len(got) >= 4:
+                break
+            await asyncio.sleep(0.05)
+        await src.stop()
+        return got
+
+    assert len(asyncio.run(main())) == 4
+    assert "was lost" in caplog.text
+
+
 def test_arecord_missing_program_does_not_crash():
     async def main():
         src = ArecordAudio(command=["/no/such/arecord-piscu"], retry=0.05)

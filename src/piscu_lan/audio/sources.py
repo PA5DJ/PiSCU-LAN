@@ -167,14 +167,16 @@ class ArecordAudio:
                 continue
             log.info("audio capture from %s started", self.device)
             assert self._proc.stdout is not None
+            messages = asyncio.create_task(_read_messages(self._proc.stderr))
             try:
                 while True:
                     on_chunk(await self._proc.stdout.readexactly(AUDIO_PCM_LEN))
             except asyncio.IncompleteReadError:
                 pass
-            err = b""
-            if self._proc.stderr is not None:
-                err = await self._proc.stderr.read()
+            except asyncio.CancelledError:
+                messages.cancel()
+                raise
+            err = await messages
             await self._proc.wait()
             log.warning(
                 "audio capture stopped (exit %s) %s", self._proc.returncode, err.decode(errors="replace").strip()
@@ -191,6 +193,16 @@ class ArecordAudio:
             self._proc.kill()
             await self._proc.wait()
         self._proc = None
+
+
+async def _read_messages(stream: asyncio.StreamReader) -> bytes:
+    """Reads along, as arecord reports every overrun and stops when nobody reads. Returns the last."""
+    last = b""
+    while data := await stream.read(4096):
+        last = data
+        if b"overrun" in data:
+            log.warning("sound from the radio was lost: the Pi was too busy to read it")
+    return last
 
 
 def command_missing(name: str) -> bool:

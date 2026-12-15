@@ -40,7 +40,7 @@ main() {
     step 5 "Packages"
     apt-get update -q
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-        python3 python3-venv alsa-utils bluez curl ca-certificates gcc libc6-dev libpio-dev
+        python3 python3-venv alsa-utils bluez iw curl ca-certificates gcc libc6-dev libpio-dev
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
         fail "Python 3.11 or newer is needed (Raspberry Pi OS 12 or later)"
 
@@ -90,6 +90,15 @@ main() {
         udevadm settle || true
     fi
     install -D -m 644 "$src/deploy/50-piscu-lan.rules" /etc/polkit-1/rules.d/50-piscu-lan.rules
+    install -D -m 644 "$src/deploy/piscu-lan-wifi.conf" /etc/NetworkManager/conf.d/piscu-lan-wifi.conf
+    if [ -z "$IMAGE" ]; then
+        nmcli general reload conf 2>/dev/null || true
+        # The setting counts from the next connection on; this does it now.
+        local wifi
+        for wifi in /sys/class/net/*/wireless; do
+            [ ! -e "$wifi" ] || iw dev "$(basename "$(dirname "$wifi")")" set power_save off || true
+        done
+    fi
     install -m 644 "$src"/deploy/piscu-lan{.service,-update.service,-update.path,-country.service,-country.path} \
         /etc/systemd/system/
     install -D -m 644 "$src/deploy/piscu-lan-watchdog.conf" /etc/systemd/system.conf.d/piscu-lan-watchdog.conf

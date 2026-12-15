@@ -244,6 +244,13 @@ class Network:
         """Seconds left to confirm the last change; 0 if there is nothing to confirm."""
         return max(0, round(self._until - self.clock())) if self._checkpoint else 0
 
+    def undone(self) -> bool:
+        """True once, when a change was not confirmed in time."""
+        if not self._checkpoint or self.confirm_seconds():
+            return False
+        self._checkpoint = ""
+        return True
+
     def _begin(self) -> None:
         if self.confirm_seconds():
             raise NetworkError("first confirm the previous change, or wait until it is undone")

@@ -13,7 +13,8 @@ from ..audio.sources import AudioSource
 from ..bluetooth import BluetoothSerial
 from ..cat.transport import CatTransport, FrameSplitter
 from ..scope.sources import ScopeSource
-from ..protocol import Channel, ProtocolError, decode
+from ..protocol import Channel, MsgType, ProtocolError, decode
+from .gaps import GapMeter
 from .session import (
     Action,
     CatTable,
@@ -33,6 +34,9 @@ log = logging.getLogger(__name__)
 
 #: Bytes waiting for a program on the serial link before it is cut off.
 MAX_SERIAL_BACKLOG = 65536
+#: Sound comes every 10 or 20 ms. Longer pauses than this are worth a line in the log.
+MAX_PAUSE = 0.06
+REPORT_INTERVAL = 60.0
 PORT_ORDER = (Channel.CTRL, Channel.CAT, Channel.AUDIO, Channel.SCOPE)
 
 
@@ -96,6 +100,8 @@ class ScuLanServer:
         self._radio_writes: asyncio.Queue[str] = asyncio.Queue()
         self.audio_chunks = self.scope_frames = 0  # from the radio, for the status page
         self.last_scope = b""
+        self._radio_gaps, self._client_gaps = GapMeter(MAX_PAUSE), GapMeter(MAX_PAUSE)
+        self._report_at = 0.0
         self.events: list[Action] = []  # session events, for tests and status
 
     @property
@@ -166,7 +172,12 @@ class ScuLanServer:
         except ProtocolError as exc:
             log.debug("dropped datagram on %s from %s: %s", port.name, addr, exc)
             return
-        self._execute(self.sessions.handle(port, addr, packet, self.clock()))
+        now = self.clock()
+        session = self.sessions.session
+        if session is not None and session.client_ip == addr[0]:
+            # Some clients send no sound: then only keepalives come, once a second.
+            self._client_gaps.packet(now, streaming=port is Channel.AUDIO and packet.msg_type is MsgType.DATA)
+        self._execute(self.sessions.handle(port, addr, packet, now))
 
     def _on_radio_data(self, data: bytes) -> None:
         for frame in self._splitter.feed(data):
@@ -174,6 +185,7 @@ class ScuLanServer:
 
     def _on_audio_chunk(self, pcm: bytes) -> None:
         self.audio_chunks += 1
+        self._radio_gaps.packet(self.clock())
         self._execute(self.sessions.audio_chunk(pcm))
 
     def _on_scope_frame(self, body: bytes) -> None:
@@ -232,10 +244,14 @@ class ScuLanServer:
             elif isinstance(a, SessionStarted):
                 log.info("session 0x%02x started: %s@%s", a.session_id, a.username, a.client)
                 self.events.append(a)
+                self._client_gaps.stop()
+                self._radio_gaps.stop()
+                self._report_at = self.clock() + REPORT_INTERVAL
                 self._start_polling()
             elif isinstance(a, SessionEnded):
                 log.info("session 0x%02x ended: %s", a.session_id, a.reason)
                 self.events.append(a)
+                self._report_gaps()
                 self._stop_polling()
 
     # ----------------------------------------------------------------- tasks
@@ -244,6 +260,15 @@ class ScuLanServer:
         while True:
             await asyncio.sleep(self.config.tick_interval)
             self._execute(self.sessions.tick(self.clock()))
+            if self.sessions.session is not None and self.clock() >= self._report_at:
+                self._report_at = self.clock() + REPORT_INTERVAL
+                self._report_gaps()
+
+    def _report_gaps(self) -> None:
+        if text := self._radio_gaps.report():
+            log.info("sound from the radio stuttered: %s", text)
+        if text := self._client_gaps.report():
+            log.info("the network to the client stuttered: %s", text)
 
     async def _radio_writer(self) -> None:
         while True:

@@ -91,6 +91,7 @@ class WebApp:
         self._checking = asyncio.Lock()
         self._networking = asyncio.Lock()
         self._applying: asyncio.Task | None = None
+        self._undoing: asyncio.Task | None = None
         self._http: asyncio.Server | None = None
 
     @property
@@ -382,7 +383,13 @@ class WebApp:
                 async with self._networking:
                     await asyncio.to_thread(apply)
 
+            async def tell_if_undone() -> None:
+                await asyncio.sleep(seconds + 1.0)
+                if self.network.undone():
+                    log.warning("network change not confirmed: the old settings are back, which ends connections")
+
             self._applying = asyncio.create_task(later())
+            self._undoing = asyncio.create_task(tell_if_undone())
         return Response.json({"confirm": seconds})
 
     async def wifi_scan(self, request: Request) -> Response:
