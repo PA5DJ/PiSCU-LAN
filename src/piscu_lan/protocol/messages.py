@@ -8,6 +8,7 @@ emulator (server) and test clients.
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 
 from .constants import (
@@ -281,22 +282,23 @@ def split_cat(text: str) -> list[str]:
 class CatDeduplicator:
     """Clients send every CAT command twice with the same ``cmd_seq``.
 
-    :meth:`is_new` returns True only for the first copy.
+    :meth:`is_new` returns True only for the first copy. A program that sends
+    from two threads mixes the copies (1, 2, 1, 2), so a few are remembered.
     """
 
-    __slots__ = ("_last",)
+    __slots__ = ("_recent",)
 
     def __init__(self) -> None:
-        self._last: int | None = None
+        self._recent: deque[CatCommand] = deque(maxlen=8)
 
     def is_new(self, cmd: CatCommand) -> bool:
-        if cmd.cmd_seq == self._last:
+        if cmd in self._recent or (self._recent and cmd.cmd_seq == self._recent[-1].cmd_seq):
             return False
-        self._last = cmd.cmd_seq
+        self._recent.append(cmd)
         return True
 
     def reset(self) -> None:
-        self._last = None
+        self._recent.clear()
 
 
 # -------------------------------------------------------------------------- audio

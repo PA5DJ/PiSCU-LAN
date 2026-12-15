@@ -122,6 +122,15 @@ def test_cat_dedup_drops_second_copy():
     assert d.is_new(m.CatCommand(1, 6, "FA;"))
 
 
+def test_cat_dedup_recognises_mixed_copies():
+    """As ShackAssistant sends them, whose panel and main window ask at the same time."""
+    d = m.CatDeduplicator()
+    a, b, c = (m.CatCommand(1, seq, text) for seq, text in ((1, "SS05;"), (3, "SS06;"), (2, "ID;")))
+    assert [x.text for x in (a, a, b, c, b, c) if d.is_new(x)] == ["SS05;", "SS06;", "ID;"]
+    for i in range(4, 300):  # the number is one byte and starts again
+        assert d.is_new(m.CatCommand(1, i & 0xFF, "FA;"))
+
+
 # ----------------------------------------------------------------------- audio
 
 
