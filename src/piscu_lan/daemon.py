@@ -13,7 +13,7 @@ import logging
 import signal
 
 from . import __version__
-from .audio import ArecordAudio, SimulatedAudio, WavFileAudio
+from .audio import AplayAudio, ArecordAudio, SimulatedAudio, WavFileAudio, WavFileSink
 from .cat import SerialTransport, SimulatedRadio
 from .config import SIMULATE, AudioConfig, Config, ConfigError, ScopeConfig, load
 from .scope import FT4222Scope, SimulatedScope
@@ -32,6 +32,14 @@ def make_audio(cfg: AudioConfig):
             raise ConfigError(f"audio.wav: {exc}") from exc
     if cfg.source == "alsa":
         return ArecordAudio(cfg.device)
+    return None
+
+
+def make_tx_audio(cfg: AudioConfig):
+    if cfg.tx == "alsa":
+        return AplayAudio(cfg.tx_device, cfg.tx_buffer_ms)
+    if cfg.tx == "wav":
+        return WavFileSink(cfg.tx_wav)
     return None
 
 
@@ -86,10 +94,11 @@ async def run(args: argparse.Namespace) -> None:
             pass  # Windows: Ctrl+C raises KeyboardInterrupt instead
 
     audio = make_audio(cfg.audio)
+    tx_audio = make_tx_audio(cfg.audio)
     scope = make_scope(cfg.scope)
-    log.info("audio: %s, scope: %s", cfg.audio.source, cfg.scope.source)
+    log.info("RX audio: %s, TX audio: %s, scope: %s", cfg.audio.source, cfg.audio.tx, cfg.scope.source)
 
-    async with ScuLanServer(cfg.server, radio, audio=audio, scope=scope):
+    async with ScuLanServer(cfg.server, radio, audio=audio, scope=scope, tx_audio=tx_audio):
         await stop.wait()
 
 

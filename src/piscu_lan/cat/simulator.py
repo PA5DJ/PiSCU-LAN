@@ -1,6 +1,6 @@
 """A small simulated Yaesu radio, for testing without hardware.
 
-Answers the common CAT commands (FA, FB, MD0, ID, PS, TX, SM0, RM, AI, IF)
+Answers the common CAT commands (FA, FB, MD0, ID, PS, TX, MX, SM0, RM, AI, IF)
 in the Yaesu format. It is not a full radio model: unknown commands get
 ``?;`` like a real radio.
 """
@@ -30,6 +30,7 @@ class SimulatedRadio:
         self.mode = "2"  # USB
         self.power = True
         self.tx = False
+        self.mox = False
         self.auto_info = False
         self.received: list[str] = []
         self._rng = random.Random(seed)
@@ -101,6 +102,12 @@ class SimulatedRadio:
                 return f"TX{int(self.tx)};"
             if arg in ("0", "1", "2"):
                 self.tx = arg != "0"
+                return None
+        elif name == "MX":
+            if arg == "":
+                return f"MX{int(self.mox)};"
+            if arg in ("0", "1"):
+                self.mox = arg == "1"
                 return None
         elif name == "AI":
             if arg == "":

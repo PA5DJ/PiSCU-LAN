@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from ..audio.sinks import AudioSink
 from ..audio.sources import AudioSource
 from ..cat.transport import CatTransport, FrameSplitter
 from ..scope.sources import ScopeSource
@@ -20,6 +21,8 @@ from .session import (
     SessionEnded,
     SessionManager,
     SessionStarted,
+    TxAudioToRadio,
+    TxState,
 )
 
 log = logging.getLogger(__name__)
@@ -62,8 +65,10 @@ class ScuLanServer:
         scope: ScopeSource | None = None,
         clock: Callable[[], float] = time.monotonic,
         first_session_id: int | None = None,
+        tx_audio: AudioSink | None = None,
     ) -> None:
         self.config = config
+        self.tx_audio = tx_audio
         self.radio = radio
         self.audio = audio
         self.scope = scope
@@ -93,6 +98,9 @@ class ScuLanServer:
             self._close_sockets()
             raise
         await self.radio.open(self._on_radio_data)
+        if self.tx_audio is not None:
+            await self.tx_audio.start()
+        self.sessions.start(self.clock())
         # Sources run all the time; their output is dropped while no client is connected.
         if self.audio is not None:
             await self.audio.start(self._on_audio_chunk)
@@ -108,7 +116,7 @@ class ScuLanServer:
         )
 
     async def stop(self) -> None:
-        self._execute(self.sessions.close())
+        self._execute(self.sessions.close(self.clock()))
         # Let the safety command (TX0;) reach the radio before closing it.
         await self._drain_radio_writes()
         for t in [*self._tasks, *([self._poll_task] if self._poll_task else [])]:
@@ -116,7 +124,7 @@ class ScuLanServer:
         await asyncio.gather(*self._tasks, return_exceptions=True)
         self._tasks.clear()
         self._poll_task = None
-        for source in (self.audio, self.scope):
+        for source in (self.audio, self.scope, self.tx_audio):
             if source is not None:
                 await source.stop()
         self._close_sockets()
@@ -159,6 +167,13 @@ class ScuLanServer:
                     t.sendto(a.datagram, a.addr)
             elif isinstance(a, CatToRadio):
                 self._radio_writes.put_nowait(a.text)
+            elif isinstance(a, TxAudioToRadio):
+                if self.tx_audio is not None:
+                    self.tx_audio.write(a.pcm)
+            elif isinstance(a, TxState):
+                log.info("transmitting" if a.on else "receiving")
+                if self.tx_audio is not None:
+                    self.tx_audio.begin() if a.on else self.tx_audio.end()
             elif isinstance(a, SessionStarted):
                 log.info("session 0x%02x started: %s@%s", a.session_id, a.username, a.client)
                 self.events.append(a)

@@ -5,6 +5,7 @@ SCU-LAN10) from the command line::
 
     piscu-client 192.168.49.1 FA; MD0; ID;
     piscu-client 192.168.49.1 --listen 10 --record rx.wav --scope
+    piscu-client 192.168.49.1 --transmit tx.wav      # keys the radio!
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 from .protocol import Channel, MsgType, Packet, ProtocolError, SeqCounter, decode, encode
 from .protocol import messages as m
@@ -78,6 +79,7 @@ class ScuLanClient:
         self._transports: dict[Channel, asyncio.DatagramTransport] = {}
         self._seq = {c: SeqCounter() for c in PORTS}
         self._cmd_seq = SeqCounter()
+        self._tx_audio_seq = SeqCounter(0xFF)
         self._waiters: dict[tuple[Channel, MsgType], asyncio.Future[Packet]] = {}
         self._keepalive: asyncio.Task | None = None
 
@@ -204,6 +206,25 @@ class ScuLanClient:
         self._send(Channel.CAT, Channel.CAT, MsgType.DATA, body)
         self._send(Channel.CAT, Channel.CAT, MsgType.DATA, body)
 
+    def send_tx_audio(self, pcm: bytes) -> None:
+        """Send 10 ms of 16 kHz stereo PCM (640 bytes) to transmit."""
+        if self.session_id is None:
+            raise RuntimeError("not connected")
+        frame = m.AudioFrame(frame_seq=self._tx_audio_seq.next(), pcm=pcm)
+        self._send(Channel.AUDIO, Channel.AUDIO, MsgType.DATA, m.build_tx_audio(self.session_id, frame))
+
+    async def transmit(self, chunks: Iterable[bytes]) -> None:
+        """Key the radio, send 10 ms chunks in real time, unkey."""
+        loop = asyncio.get_running_loop()
+        self.send_cat("TX1;")
+        try:
+            start = loop.time()
+            for i, pcm in enumerate(chunks):
+                await asyncio.sleep(max(0.0, start + i * 0.01 - loop.time()))
+                self.send_tx_audio(pcm)
+        finally:
+            self.send_cat("TX0;")
+
     async def query(self, text: str, timeout: float | None = None) -> str:
         """Send a CAT query and return the first reply with the same 2-letter prefix."""
         self.send_cat(text)
@@ -260,6 +281,15 @@ async def _run(args: argparse.Namespace) -> int:
     import wave
 
     client = ScuLanClient(args.host, args.port, args.user, args.password)
+    tx_source = None
+    if args.transmit:
+        from .audio import WavFileAudio
+
+        try:
+            tx_source = WavFileAudio(args.transmit)
+        except (OSError, EOFError, ValueError, wave.Error) as exc:
+            print(f"--transmit: {exc}")
+            return 2
     wav = None
     dump = None
     if args.record:
@@ -291,6 +321,10 @@ async def _run(args: argparse.Namespace) -> int:
             print(f"> {cmd}")
             client.send_cat(cmd)
             await asyncio.sleep(0.3)
+        if tx_source is not None:
+            print(f"transmitting {args.transmit}")
+            await client.transmit(tx_source.chunks())
+            print("receiving")
         t_end = time.monotonic() + args.listen
         a0, s0, t0 = client.audio_frames, client.scope_frames, time.monotonic()
         while (left := t_end - time.monotonic()) > 0:
@@ -322,6 +356,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-P", "--password", default=DEFAULT_PASSWORD)
     ap.add_argument("--listen", type=float, default=1.0, help="seconds to stay connected after the commands")
     ap.add_argument("--record", metavar="WAV", help="write received RX audio to a 16 kHz stereo WAV file")
+    ap.add_argument("--transmit", metavar="WAV", help="key the radio and transmit a 16 kHz 16-bit WAV file once")
     ap.add_argument("--scope", action="store_true", help="print the scope as text once per second")
     ap.add_argument("--scope-dump", metavar="FILE", help="append raw 4096-byte scope frames to FILE")
     ap.add_argument("-q", "--quiet", action="store_true", help="do not print CAT replies")

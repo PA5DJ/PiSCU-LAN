@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .protocol.constants import DEFAULT_CAPABILITIES, DEFAULT_PASSWORD, DEFAULT_USERNAME, PORT_RANGE
+from .server.ptt import PttConfig
 from .server.session import Account, SessionConfig
 from .server.udp import ServerConfig
 
@@ -27,6 +28,7 @@ class RadioConfig:
 
 DEFAULT_AUDIO_DEVICE = "plughw:CARD=CODEC,DEV=0"
 AUDIO_SOURCES = (SIMULATE, "alsa", "wav", "off")
+TX_AUDIO_SINKS = ("alsa", "wav", "off")
 SCOPE_SOURCES = (SIMULATE, "esp32", "ft4222", "off")
 SCOPE_TRANSFORMS = ("passthrough", "invert")
 
@@ -38,6 +40,14 @@ class AudioConfig:
     device: str = DEFAULT_AUDIO_DEVICE
     #: For source = "wav": a 16 kHz 16-bit file, played in a loop.
     wav: str = ""
+    #: Where the client's TX audio goes. Off unless configured.
+    tx: str = "off"
+    #: ALSA playback device of the radio's USB codec (see ``aplay -L``).
+    tx_device: str = DEFAULT_AUDIO_DEVICE
+    #: Jitter buffer for TX audio.
+    tx_buffer_ms: int = 100
+    #: For tx = "wav": file to record to.
+    tx_wav: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +92,7 @@ def parse(data: dict) -> Config:
     radio = data.get("radio", {})
     cat = data.get("cat", {})
     sess = data.get("session", {})
+    safety = data.get("safety", {})
     aud = data.get("audio", {})
     sco = data.get("scope", {})
 
@@ -109,11 +120,19 @@ def parse(data: dict) -> Config:
     if len(caps) != 5:
         raise ConfigError("session.capabilities must be 5 bytes of hex")
 
+    ptt = PttConfig(
+        max_tx=float(_get(safety, "max_tx_seconds", (int, float), 180.0)),
+        link_timeout=float(_get(safety, "link_timeout", (int, float), 2.5)),
+    )
+    if ptt.max_tx < 0 or ptt.link_timeout < 0:
+        raise ConfigError("safety: times must be 0 (off) or more")
+
     session = SessionConfig(
         accounts=tuple(accounts),
         capabilities=caps,
         timeout=float(_get(sess, "timeout", (int, float), 5.0)),
         on_session_end=_get(cat, "on_session_end", str, "TX0;"),
+        ptt=ptt,
     )
     polls = _get(cat, "poll_commands", list, ["RM1;"])
     if not all(isinstance(p, str) and p.endswith(";") for p in polls):
@@ -150,7 +169,15 @@ def _parse_audio(aud: dict) -> AudioConfig:
         source=_choice(aud, "source", AUDIO_SOURCES, SIMULATE),
         device=_get(aud, "device", str, DEFAULT_AUDIO_DEVICE),
         wav=_get(aud, "wav", str, ""),
+        tx=_choice(aud, "tx", TX_AUDIO_SINKS, "off"),
+        tx_device=_get(aud, "tx_device", str, DEFAULT_AUDIO_DEVICE),
+        tx_buffer_ms=_get(aud, "tx_buffer_ms", int, 100),
+        tx_wav=_get(aud, "tx_wav", str, ""),
     )
+    if cfg.tx == "wav" and not cfg.tx_wav:
+        raise ConfigError("audio.tx = 'wav' needs audio.tx_wav = '<file>'")
+    if not 20 <= cfg.tx_buffer_ms <= 1000:
+        raise ConfigError("audio.tx_buffer_ms must be between 20 and 1000")
     if cfg.source == "wav" and not cfg.wav:
         raise ConfigError("audio.source = 'wav' needs audio.wav = '<file>'")
     return cfg

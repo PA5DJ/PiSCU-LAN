@@ -9,6 +9,7 @@ import pytest
 from piscu_lan.cat import SimulatedRadio
 from piscu_lan.client import LoginError, ScuLanClient
 from piscu_lan.protocol import Channel, MsgType, encode
+from piscu_lan.server.ptt import PttConfig
 from piscu_lan.server.session import Account, SessionConfig, SessionEnded, SessionStarted
 from piscu_lan.server.udp import ScuLanServer, ServerConfig
 
@@ -34,7 +35,8 @@ def free_base_port() -> int:
 
 
 def make_server(base: int, **kw) -> tuple[ScuLanServer, SimulatedRadio]:
-    session_kw = {k: kw.pop(k) for k in ("timeout",) if k in kw}
+    session_kw = {k: kw.pop(k) for k in ("timeout", "ptt") if k in kw}
+    tx_audio = kw.pop("tx_audio", None)
     cfg = ServerConfig(
         session=SessionConfig(accounts=(Account("op", "secret123"),), **session_kw),
         bind="127.0.0.1",
@@ -43,7 +45,7 @@ def make_server(base: int, **kw) -> tuple[ScuLanServer, SimulatedRadio]:
         **kw,
     )
     radio = SimulatedRadio(latency=0.002)
-    return ScuLanServer(cfg, radio, first_session_id=0x30), radio
+    return ScuLanServer(cfg, radio, first_session_id=0x30, tx_audio=tx_audio), radio
 
 
 def client(base: int, **kw) -> ScuLanClient:
@@ -74,7 +76,9 @@ def test_login_and_cat_roundtrip():
 
     server, radio = run(main())
     # Each command reached the radio once, although the client sent it twice.
-    assert radio.received[:4] == ["FA;", "FA007074000;", "FA;", "ID;"]
+    # (TX0/MX0/TX are the server's own startup safety check.)
+    from_client = [c for c in radio.received if c[:2] not in ("TX", "MX")]
+    assert from_client[:4] == ["FA;", "FA007074000;", "FA;", "ID;"]
     assert radio.received.count("FA007074000;") == 1
     # Closing the server ends the session and unkeys the radio.
     assert isinstance(server.events[0], SessionStarted)
@@ -191,3 +195,64 @@ def test_audio_and_scope_stream_to_client():
     seqs = [f.frame_seq for f in audio]
     assert seqs == list(range(seqs[0], seqs[0] + len(seqs)))  # in order, none lost on localhost
     assert all(len(b) == 4096 and len(scope_main_row(b)) == 850 for b in scope)
+
+
+# ------------------------------------------------------------------- transmit
+
+
+def test_transmit_audio_reaches_the_sink(tmp_path):
+    import wave
+
+    from piscu_lan.audio import WavFileSink
+
+    path = tmp_path / "tx.wav"
+    chunks = [bytes([i]) * 640 for i in range(30)]
+
+    async def main():
+        base = free_base_port()
+        server, radio = make_server(base, tx_audio=WavFileSink(path))
+        async with server:
+            async with client(base) as c:
+                c.send_tx_audio(b"\xee" * 640)  # not keyed: must not be played
+                await asyncio.sleep(0.05)
+                await c.transmit(chunks)
+                await asyncio.sleep(0.05)
+                assert not radio.tx
+        return radio
+
+    assert "TX1;" in run(main()).received
+    with wave.open(str(path)) as w:
+        assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (16000, 2, 2)
+        assert w.readframes(10**6) == b"".join(chunks)
+
+
+def test_radio_is_unkeyed_when_client_disappears():
+    async def main():
+        base = free_base_port()
+        server, radio = make_server(base, ptt=PttConfig(link_timeout=0.3))
+        async with server:
+            c = client(base, keepalive_interval=0.1)
+            await c.connect()
+            c.send_cat("TX1;")
+            await asyncio.sleep(0.5)
+            assert radio.tx  # keepalives keep the transmission going
+            await c.stop_keepalives()
+            await asyncio.sleep(0.5)
+            assert not radio.tx
+            assert server.sessions.session is not None  # only the transmission ended
+            await c.close()
+
+    run(main())
+
+
+def test_radio_left_keyed_is_unkeyed_at_startup():
+    async def main():
+        server, radio = make_server(free_base_port())
+        radio.tx = True
+        async with server:
+            await asyncio.sleep(0.2)
+            assert not radio.tx
+        return radio
+
+    # Confirmed by the radio, so sent once (and not again at shutdown: no session).
+    assert run(main()).received == ["TX0;", "MX0;", "TX;"]

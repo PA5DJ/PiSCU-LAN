@@ -65,3 +65,21 @@ def test_esp32_scope_config():
     cfg = parse(tomllib.loads('[scope]\nsource = "esp32"\nport = "/dev/ttyACM0"\n'))
     assert (cfg.scope.source, cfg.scope.port) == ("esp32", "/dev/ttyACM0")
     assert load(None).scope.port == "auto"
+
+
+def test_tx_audio_and_safety_config():
+    cfg = parse(tomllib.loads('[audio]\ntx = "alsa"\ntx_device = "hw:2"\n[safety]\nmax_tx_seconds = 60\nlink_timeout = 0\n'))
+    assert (cfg.audio.tx, cfg.audio.tx_device, cfg.audio.tx_buffer_ms) == ("alsa", "hw:2", 100)
+    assert (cfg.server.session.ptt.max_tx, cfg.server.session.ptt.link_timeout) == (60.0, 0.0)
+    default = load(None)
+    assert default.audio.tx == "off"
+    assert (default.server.session.ptt.max_tx, default.server.session.ptt.link_timeout) == (180.0, 2.5)
+
+
+@pytest.mark.parametrize(
+    "toml",
+    ['[audio]\ntx = "wav"', '[audio]\ntx = "simulate"', "[audio]\ntx_buffer_ms = 5", "[safety]\nmax_tx_seconds = -1"],
+)
+def test_bad_tx_configs(toml):
+    with pytest.raises(ConfigError):
+        parse(tomllib.loads(toml))

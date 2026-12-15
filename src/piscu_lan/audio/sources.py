@@ -9,7 +9,7 @@ import random
 import shutil
 import struct
 import wave
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Protocol
 
@@ -100,6 +100,11 @@ class WavFileAudio(_PacedSource):
             raise ValueError(f"{path}: shorter than 10 ms")
         self._pcm = pcm[: len(pcm) - len(pcm) % AUDIO_PCM_LEN]
         self._pos = 0
+
+    def chunks(self) -> Iterator[bytes]:
+        """The file once, without looping."""
+        for i in range(0, len(self._pcm), AUDIO_PCM_LEN):
+            yield self._pcm[i : i + AUDIO_PCM_LEN]
 
     def next_chunk(self) -> bytes:
         chunk = self._pcm[self._pos : self._pos + AUDIO_PCM_LEN]

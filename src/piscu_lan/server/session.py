@@ -25,6 +25,7 @@ from ..protocol.constants import (
     SETUP_ID_CAT,
     SETUP_ID_CONTINUATION,
 )
+from .ptt import PttConfig, PttGuard
 
 log = logging.getLogger(__name__)
 
@@ -61,7 +62,21 @@ class SessionEnded:
     reason: str
 
 
-Action = Send | CatToRadio | SessionStarted | SessionEnded
+@dataclass(frozen=True, slots=True)
+class TxState:
+    """The client keyed (``on``) or the radio was unkeyed, by anyone."""
+
+    on: bool
+
+
+@dataclass(frozen=True, slots=True)
+class TxAudioToRadio:
+    """10 ms of 16 kHz stereo PCM to transmit."""
+
+    pcm: bytes
+
+
+Action = Send | CatToRadio | SessionStarted | SessionEnded | TxState | TxAudioToRadio
 
 
 # --------------------------------------------------------------------- accounts
@@ -103,6 +118,8 @@ class Session:
     resp_seq: SeqCounter = field(default_factory=SeqCounter)
     audio_seq: SeqCounter = field(default_factory=lambda: SeqCounter(0xFF))
     channels_ready: set[Channel] = field(default_factory=set)
+    tx_audio_seq: int | None = None
+    tx_audio_dropped: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +132,7 @@ class SessionConfig:
     auth_backoff: float = 1.0
     #: CAT text sent to the radio when a session ends (safety: unkey).
     on_session_end: str = "TX0;"
+    ptt: PttConfig = PttConfig()
 
 
 class SessionManager:
@@ -127,6 +145,11 @@ class SessionManager:
         self._next_sid = first_session_id & 0xFF
         self.session: Session | None = None
         self._auth_blocked_until: dict[str, float] = {}
+        self.ptt = PttGuard(config.ptt)
+
+    def start(self, now: float) -> None:
+        """Unkey the radio at startup: a crashed predecessor may have left it keyed."""
+        self.ptt.arm_confirm(now)
 
     # ------------------------------------------------------------------ input
 
@@ -161,8 +184,10 @@ class SessionManager:
 
         if packet.msg_type is MsgType.DATA:
             if port is Channel.CAT:
-                return self._on_cat(packet)
-            return []  # TX audio: phase 4
+                return self._on_cat(packet, now)
+            if port is Channel.AUDIO:
+                return self._on_tx_audio(packet)
+            return []
 
         return []
 
@@ -170,11 +195,14 @@ class SessionManager:
         """Call regularly. Ends a session whose client went quiet."""
         s = self.session
         if s is not None and now - s.last_seen > self.config.timeout:
-            return self._end("timeout")
-        return []
+            return self._end("timeout", now)
+        was_keyed = self.ptt.keyed
+        text = self.ptt.tick(now, s.last_seen if s is not None else None)
+        return self._cat_actions(text, was_keyed)
 
     def cat_from_radio(self, text: str) -> list[Action]:
         """Forward one CAT frame from the radio to the client, if any."""
+        self.ptt.from_radio(text)
         s = self.session
         if s is None or Channel.CAT not in s.channels_ready:
             return []
@@ -196,8 +224,8 @@ class SessionManager:
             return []
         return [self._send(Channel.SCOPE, Channel.SCOPE, MsgType.DATA_RESPONSE, body)]
 
-    def close(self) -> list[Action]:
-        return self._end("server shutdown") if self.session else []
+    def close(self, now: float = 0.0) -> list[Action]:
+        return self._end("server shutdown", now) if self.session else []
 
     # -------------------------------------------------------------- internals
 
@@ -223,12 +251,13 @@ class SessionManager:
 
         actions: list[Action] = []
         if self.session is not None:
-            actions += self._end("replaced by new login")
+            actions += self._end("replaced by new login", now)
 
         sid = self._next_sid
         self._next_sid = (self._next_sid + 1) & 0xFF or 1
         self.session = Session(session_id=sid, client_ip=ip, username=req.username, last_seen=now)
         self.session.addrs[Channel.CTRL] = addr
+        self.ptt.new_session()
         actions.append(SessionStarted(sid, ip, req.username))
         actions.append(
             self._send(
@@ -267,7 +296,7 @@ class SessionManager:
         self.session.channels_ready.add(port)
         return [self._send(port, port, MsgType.PORT_INIT_ACK, m.PORT_INIT_ACK_BODY)]
 
-    def _on_cat(self, packet: Packet) -> list[Action]:
+    def _on_cat(self, packet: Packet, now: float) -> list[Action]:
         s = self.session
         assert s is not None
         try:
@@ -277,14 +306,50 @@ class SessionManager:
         if cmd.session_id != s.session_id or not s.cat_dedup.is_new(cmd):
             return []
         s.channels_ready.add(Channel.CAT)
-        return [CatToRadio(cmd.text)] if cmd.text else []
+        was_keyed = self.ptt.keyed
+        return self._cat_actions(self.ptt.from_client(cmd.text, now), was_keyed)
 
-    def _end(self, reason: str) -> list[Action]:
+    def _cat_actions(self, text: str, was_keyed: bool) -> list[Action]:
+        """CAT text for the radio, plus a TxState if the guard's state changed."""
+        actions: list[Action] = [CatToRadio(text)] if text else []
+        if self.ptt.keyed != was_keyed:
+            actions.append(TxState(self.ptt.keyed))
+            if self.ptt.keyed and self.session is not None:
+                self.session.tx_audio_seq = None
+        return actions
+
+    def _on_tx_audio(self, packet: Packet) -> list[Action]:
+        s = self.session
+        assert s is not None
+        try:
+            audio = m.parse_tx_audio(packet.body)
+        except ProtocolError as exc:
+            log.debug("dropped TX audio: %s", exc)
+            return []
+        if audio.session_id != s.session_id:
+            return []
+        if not self.ptt.keyed:
+            # Never feed the radio while it should receive: its VOX might key it.
+            if not s.tx_audio_dropped:
+                s.tx_audio_dropped = True
+                log.info("client sends audio while not transmitting: ignored")
+            return []
+        # Drop duplicates and late packets. Uses the packet's own sequence
+        # number: the one in the TX inner header is not verified.
+        if s.tx_audio_seq is not None and (s.tx_audio_seq - packet.seq) & 0xFF < 16:
+            return []
+        s.tx_audio_seq = packet.seq
+        return [TxAudioToRadio(audio.pcm)]
+
+    def _end(self, reason: str, now: float) -> list[Action]:
         s = self.session
         if s is None:
             return []
         self.session = None
         actions: list[Action] = [SessionEnded(s.session_id, reason)]
-        if self.config.on_session_end:
+        was_keyed = self.ptt.keyed
+        text = self.ptt.release(f"session ended ({reason})", now)
+        actions += self._cat_actions(text, was_keyed)
+        if self.config.on_session_end and self.config.on_session_end != text:
             actions.append(CatToRadio(self.config.on_session_end))
         return actions

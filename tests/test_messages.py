@@ -242,3 +242,12 @@ def test_scope_rows():
     body = bytes([10] * 850) + bytes([20] * 850) + b"\x01" + bytes(4096 - 1701)
     assert m.scope_main_row(body) == bytes([10] * 850)
     assert m.scope_sub_row(body) == bytes([20] * 850)
+
+
+def test_tx_audio_is_prefix_plus_rx_shape():
+    frame = m.AudioFrame(5, bytes(range(256)) * 2 + bytes(128))
+    body = m.build_tx_audio(0x22, frame)
+    assert len(body) == 668 and body[:4] == b"\x22\0\0\0" and body[4:] == m.build_rx_audio(frame)
+    assert m.parse_tx_audio(body) == m.TxAudio(0x22, frame.pcm)
+    with pytest.raises(ProtocolError):
+        m.parse_tx_audio(body[:-1])

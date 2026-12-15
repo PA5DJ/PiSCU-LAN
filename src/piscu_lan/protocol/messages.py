@@ -15,6 +15,7 @@ from .constants import (
     AUDIO_INNER_HEADER_LEN,
     AUDIO_PCM_LEN,
     AUDIO_SAMPLE_RATE,
+    AUDIO_TX_BODY_LEN,
     AUTH_PREFIX,
     CREDENTIAL_FIELD_LEN,
     CREDENTIAL_MAX_LEN,
@@ -267,6 +268,31 @@ def parse_rx_audio(body: bytes) -> AudioFrame:
         param_b=int.from_bytes(body[18:20], "little"),
         levels=(body[20], body[21]),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class TxAudio:
+    """One TX audio packet from the client."""
+
+    session_id: int
+    pcm: bytes
+
+
+def build_tx_audio(session_id: int, frame: AudioFrame) -> bytes:
+    """668-byte body: the usual ``[sid, 0,0,0]`` prefix + an RX-shaped body."""
+    return _session_prefix(session_id) + build_rx_audio(frame)
+
+
+def parse_tx_audio(body: bytes) -> TxAudio:
+    """Split a TX audio body.
+
+    UNVERIFIED: the 24-byte inner header is assumed to have the RX layout, as
+    in ftdx-scu-client. Its contents are therefore not checked; only the
+    total length is, which is known from captures.
+    """
+    if len(body) != AUDIO_TX_BODY_LEN:
+        raise ProtocolError(f"TX audio body must be {AUDIO_TX_BODY_LEN} bytes, got {len(body)}")
+    return TxAudio(session_id=body[0], pcm=bytes(body[-AUDIO_PCM_LEN:]))
 
 
 # -------------------------------------------------------------------------- scope

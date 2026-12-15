@@ -6,7 +6,7 @@ The Pi connects to the radio (FTDX10, FTDX101D/MP or FT-710) with a single USB c
 the same UDP protocol on the network as the real SCU-LAN10. The existing Yaesu remote software and
 FT-Control therefore work unchanged, with CAT, RX/TX audio and the spectrum scope.
 
-Status: design phase. See [docs/DESIGN.md](docs/DESIGN.md) for how the SCU-LAN10 works, the
+Status: in development, tested with simulated hardware only. See [docs/DESIGN.md](docs/DESIGN.md) for how the SCU-LAN10 works, the
 hardware, the software architecture, the phases and the open questions.
 
 ## In short
@@ -32,6 +32,9 @@ Done so far:
 - **Phase 3:** RX audio (ALSA via `arecord`, 16 kHz stereo, 10 ms packets) and the spectrum scope
   (ESP32 ACC bridge or FT4222, 25 frames/s), plus simulated sources. The ESP32 source is tested
   against real FTDX10 captures; neither scope source has run on hardware here yet.
+- **Phase 4, software part:** PTT safety (maximum transmit time, unkey on link loss, stop repeated
+  until the radio confirms) and TX audio (ALSA via `aplay`, off by default). Not yet tried on a
+  radio: test into a dummy load first. Remote power-on and a hardware watchdog are still to do.
 
 ```sh
 python -m venv .venv
@@ -42,6 +45,9 @@ python -m venv .venv
 .venv/bin/piscu-lan --simulate
 .venv/bin/piscu-client 127.0.0.1 "FA;" "MD0;" "ID;"
 .venv/bin/piscu-client 127.0.0.1 --listen 10 --record rx.wav --scope
+
+# Transmit a 16 kHz 16-bit WAV file. With a real radio this puts it on the air!
+.venv/bin/piscu-client 127.0.0.1 --transmit tx.wav
 
 # Phase 0 on the Pi: check the scope source
 .venv/bin/piscu-acc-dump --frames 100 --out frames.bin     # FTDX10/FTDX101: ESP32 on ACC

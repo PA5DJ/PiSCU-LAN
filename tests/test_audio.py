@@ -7,7 +7,7 @@ import wave
 
 import pytest
 
-from piscu_lan.audio import ArecordAudio, SimulatedAudio, WavFileAudio
+from piscu_lan.audio import AplayAudio, ArecordAudio, SimulatedAudio, WavFileAudio
 from piscu_lan.audio.sources import mono_to_stereo
 from piscu_lan.pacing import run_paced
 
@@ -109,5 +109,57 @@ def test_arecord_missing_program_does_not_crash():
         await src.start(lambda c: None)
         await asyncio.sleep(0.15)
         await src.stop()
+
+    asyncio.run(main())
+
+
+# ------------------------------------------------------------------- TX sinks
+
+
+def test_aplay_sink_one_process_per_transmission(tmp_path):
+    """A stand-in for aplay that stores what it gets on stdin."""
+    out = tmp_path / "out.bin"
+    script = tmp_path / "fake_aplay.py"
+    script.write_text(
+        "import sys\n"
+        "f = open(sys.argv[1], 'ab', buffering=0)\n"
+        "f.write(b'<')\n"
+        "while b := sys.stdin.buffer.read(640):\n"
+        "    f.write(b)\n"
+    )
+
+    async def wait_size(n):
+        for _ in range(500):
+            if out.exists() and out.stat().st_size >= n:
+                return
+            await asyncio.sleep(0.01)
+        raise AssertionError("no data")
+
+    async def main():
+        sink = AplayAudio(command=[sys.executable, str(script), str(out)])
+        await sink.start()
+        sink.write(b"x" * 640)  # not begun: dropped
+        for i, fill in enumerate((b"a", b"b"), 1):
+            sink.begin()
+            sink.write(fill * 640)
+            await wait_size(i * 641)
+            sink.end()
+        await sink.stop()
+
+    asyncio.run(main())
+    assert out.read_bytes() == b"<" + b"a" * 640 + b"<" + b"b" * 640
+
+
+def test_aplay_sink_survives_missing_or_failing_player():
+    async def main():
+        for command in (["no-such-aplay-piscu"], [sys.executable, "-c", "raise SystemExit('no device')"]):
+            sink = AplayAudio(command=command)
+            await sink.start()
+            sink.begin()
+            for _ in range(200):  # more than the queue holds
+                sink.write(bytes(640))
+                await asyncio.sleep(0.002)
+            sink.end()
+            await sink.stop()
 
     asyncio.run(main())

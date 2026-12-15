@@ -40,6 +40,21 @@ source = "simulate"
 # rate to the 16 kHz the protocol uses.
 device = "plughw:CARD=CODEC,DEV=0"
 # wav = "/home/pi/test-16k.wav"
+# TX audio from the client to the radio: "alsa" (the radio's USB codec),
+# "wav" (record to tx_wav, for testing) or "off". Only played while the
+# client has the radio keyed.
+tx = "off"
+tx_device = "plughw:CARD=CODEC,DEV=0"   # see `aplay -L`
+tx_buffer_ms = 100                      # jitter buffer, 20-1000
+# tx_wav = "/home/pi/tx.wav"
+
+[safety]
+# Longest transmission in seconds; 0 = no limit. After a forced stop the
+# client has to release PTT before it can transmit again.
+max_tx_seconds = 180
+# Stop transmitting after this many seconds without packets from the client
+# (it sends keepalives every second); 0 = wait for the session timeout.
+link_timeout = 2.5
 
 [scope]
 # Where the scope comes from:

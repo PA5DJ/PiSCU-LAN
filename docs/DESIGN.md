@@ -110,7 +110,7 @@ this repo's GPL-3.0). Everything is UDP, no TCP.
 |---|---|---|---|
 | 50000 | CTRL | 0xFC | login, setup, keepalives |
 | 50001 | CAT | 0xFD | Yaesu CAT text (`FA;` → `FA007074000;`), plus unsolicited meters `RM1…RM6` |
-| 50002 | AUDIO | 0xFE | RX: 16 kHz, 16-bit, stereo PCM, 10 ms per packet (~100/s). TX: format still unknown |
+| 50002 | AUDIO | 0xFE | RX: 16 kHz, 16-bit, stereo PCM, 10 ms per packet (~100/s). TX: 4-byte session prefix + the same shape (inner header unverified) |
 | 50003 | SCOPE | 0xFA | 4096 bytes per packet, ~25/s, one sweep line per packet |
 
 Framing: `5A 5A` + length (LE) + `00 01` + 8-byte header (XORed with a per-packet key) + body
@@ -276,7 +276,28 @@ Phase 3 (RX audio and scope):
   confirm against a real SCU-LAN10. `scope.transform = "invert"` exists in case it is wrong.
 - Audio and scope sources run all the time; packets are only sent once the client has initialised
   that port. Audio `frame_seq` starts at 0 per session.
-- Not yet: pausing the scope during TX (the FT-710 write-up says frames are garbled while
+
+Phase 4, software part (PTT safety and TX audio; tested with the simulated radio only):
+
+- **PTT safety** (`server/ptt.py`) tracks `TX1;` and `MX1;` from the client. It unkeys after
+  `safety.max_tx_seconds` (180 s), after `safety.link_timeout` (2.5 s) without packets, and when the
+  session ends. After a forced stop the client must unkey before it can key again.
+- **Confirmation**: every stop, also the client's own `TX0;`, is repeated each second with a `TX;`
+  query until the radio answers `TX0` or `TX2`. This covers a USB cable that drops out during TX.
+  The same runs at startup, in case a crashed daemon left the radio keyed.
+- Client CAT text is passed on in whole commands only, so a half command cannot hide a `TX1;` or
+  corrupt a safety `TX0;`.
+- **Not covered**: transmissions started another way (CW keyer `KY`, voice memory, tuner, the
+  radio's own VOX), and a Pi that hangs completely. The latter needs the hardware watchdog.
+- **TX audio** is played with `aplay`, one process per transmission, with ALSA's buffer as jitter
+  buffer (`audio.tx_buffer_ms`, 100 ms). It is only played while the client has the radio keyed.
+  At key-up the audio still in the buffer is cut off rather than delaying `TX0;`.
+- **TX packet format** (`UNVERIFIED`): `[sid, 0,0,0]` + the 664-byte RX layout, as ftdx-scu-client
+  sends it. The server only relies on the total length and uses the last 640 bytes as PCM.
+
+Still open:
+
+- Pausing the scope during TX (the FT-710 write-up says frames are garbled while
   transmitting; what the ACC stream does during TX is not known yet); both sources have a `paused`
   hook for phase 4.
 
@@ -291,7 +312,10 @@ Phase 3 (RX audio and scope):
 3. **Unexplained bytes in the handshake** (`01 25 01 3F 51` in the auth reply; the FTDX10 gave
    `…EA`; `51 C3 96` in the follow-up step). A server must send these back; for now hardcode the
    observed values per radio type.
-4. **TX audio**: the format (668-byte body) is not documented yet. Needs a capture with PTT active.
+4. **TX audio**: the 668-byte body is the session prefix plus an RX-shaped body according to
+   ftdx-scu-client, whose authors have not verified the inner header either. Confirm with a capture
+   of the Yaesu software with PTT active (`piscu-decode` shows the inner header). Also check that
+   it keys with `TX1;`/`MX1;`: audio is ignored otherwise.
 5. **Power-on**: probably ACC pin 1 (POWER ON); what level or pulse it needs is not measured yet.
    Alternative: the CAT route (`PS1;` preceded by a wake-up byte). Whether the real SCU-LAN10
    answers the heartbeat with `alive\0` or something else is unknown; the echo works.
