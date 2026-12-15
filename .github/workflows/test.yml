@@ -71,6 +71,16 @@ jobs:
           grep -q '"running": true' status.json
           /opt/piscu-lan/bin/piscu-client 127.0.0.1 "ID;" --user oper --password only-a-test | tee id.txt
           grep -q 'ID0761;' id.txt
+      - name: Bluetooth, on a computer without it
+        run: |
+          set -x
+          post() { curl -fsS -b jar -c jar -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1/api/$1"; }
+          post settings '{"bluetooth": true}'
+          curl -fsS -b jar http://127.0.0.1/api/bluetooth | tee bt.json
+          # The service's user can talk to D-Bus; there is just no Bluetooth.
+          grep -Eq 'service of the Pi is not running|no Bluetooth found' bt.json
+          /opt/piscu-lan/bin/piscu-client 127.0.0.1 "ID;" --user oper --password only-a-test | grep 'ID0761;'
+          post settings '{"bluetooth": false}'
       - name: Change the network, as the service's own user
         run: |
           set -x
@@ -134,6 +144,8 @@ jobs:
           grep -E '^[0-9a-f]{40}$' /opt/piscu-lan/COMMIT
           [ "$(systemctl show -p Result --value piscu-lan-update)" = success ]
           [ ! -e /run/piscu-lan/update ]
+          curl -fsS http://127.0.0.1/api/update/progress | tee progress.json # also without login
+          grep '"failed": false' progress.json
           /opt/piscu-lan/bin/piscu-client 127.0.0.1 "ID;" --user oper --password only-a-test | grep 'ID0761;'
       - name: Log
         if: always()

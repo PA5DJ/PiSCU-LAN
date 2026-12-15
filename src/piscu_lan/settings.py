@@ -88,6 +88,7 @@ def current(data: dict) -> dict:
         "gpio": cfg.scope.gpio,
         "base_port": cfg.server.base_port,
         "max_tx_seconds": cfg.server.session.ptt.max_tx,
+        "bluetooth": cfg.bluetooth.enabled,
         "username": accounts[0]["username"] if accounts else "",
     }
 
@@ -176,6 +177,8 @@ def update(data: dict, form: dict) -> dict:
     if "max_tx_seconds" in form:
         _need(_whole(form["max_tx_seconds"], 0, 3600), "the longest transmission must be 0 to 3600 seconds")
         safety["max_tx_seconds"] = form["max_tx_seconds"]
+    if "bluetooth" in form:
+        new["bluetooth"] = {"enabled": form["bluetooth"] is True}
 
     if "username" in form or form.get("password"):
         accounts = [dict(a) for a in new.get("account", [])] or [{}]

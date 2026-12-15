@@ -25,12 +25,12 @@ small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); m
 h3 { font-size: 17px; margin: 24px 0 8px; }
 fieldset { border: 0; border-left: 3px solid var(--line); margin: 0; padding: 0 0 0 16px; }
 summary { cursor: pointer; min-height: 44px; padding: 10px 0; font-weight: 600; }
-#confirm { border: 2px solid var(--warn); border-radius: 6px; padding: 12px 16px; margin-bottom: 24px; }
-#confirm p { margin: 0 0 10px; }
-#wifi-list, #user-list { padding: 0; margin: 0; list-style: none; max-width: 560px; }
-#wifi-list li, #user-list li { border-bottom: 1px solid var(--line); padding: 8px 0; }
-#wifi-list .row > span, #user-list .row > span { margin-right: auto; font-weight: 600; overflow-wrap: anywhere; }
-#wifi-list .plain, #user-list .plain { padding: 8px 12px; }
+#confirm, .question { border: 2px solid var(--warn); border-radius: 6px; padding: 12px 16px; margin-bottom: 24px; }
+#confirm p, .question p { margin: 0 0 10px; }
+#wifi-list, #user-list, #bt-list { padding: 0; margin: 0; list-style: none; max-width: 560px; }
+#wifi-list li, #user-list li, #bt-list li { border-bottom: 1px solid var(--line); padding: 8px 0; }
+#wifi-list .row > span, #user-list .row > span, #bt-list .row > span { margin-right: auto; font-weight: 600; overflow-wrap: anywhere; }
+#wifi-list .plain, #user-list .plain, #bt-list .plain { padding: 8px 12px; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .check input { width: 22px; min-height: 22px; margin: 0; accent-color: var(--brand); }
 button, .button { display: inline-block; min-height: 44px; padding: 10px 20px; font: inherit; font-weight: 600; border: 1px solid var(--brand); border-radius: 6px; background: var(--brand); color: #fff; text-decoration: none; cursor: pointer; }
@@ -54,6 +54,7 @@ dt, dd { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
 dt { color: var(--soft); }
 dd { font-weight: 600; overflow-wrap: anywhere; }
 pre { margin: 0; height: 280px; overflow: auto; padding: 12px; border: 1px solid var(--line); border-radius: 6px; font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+progress { display: block; width: 100%; max-width: 560px; height: 14px; margin: 16px 0; accent-color: var(--brand); }
 canvas { display: block; width: 100%; background: #04141a; }
 #spectrum { height: 180px; }
 #waterfall { height: 280px; }

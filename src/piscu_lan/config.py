@@ -74,12 +74,19 @@ class WebConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class BluetoothConfig:
+    #: Offer the CAT port as a Bluetooth serial port (SPP).
+    enabled: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class Config:
     server: ServerConfig
     radio: RadioConfig = field(default_factory=RadioConfig)
     audio: AudioConfig = field(default_factory=AudioConfig)
     scope: ScopeConfig = field(default_factory=ScopeConfig)
     web: WebConfig = field(default_factory=WebConfig)
+    bluetooth: BluetoothConfig = field(default_factory=BluetoothConfig)
 
 
 class ConfigError(ValueError):
@@ -186,6 +193,7 @@ def parse(data: dict) -> Config:
             setup_code=_get(web, "setup_code", str, ""),
             setup_minutes=_get(web, "setup_minutes", int, 0),
         ),
+        bluetooth=BluetoothConfig(enabled=_get(data.get("bluetooth", {}), "enabled", bool, False)),
     )
 
 

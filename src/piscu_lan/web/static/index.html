@@ -15,6 +15,7 @@
     <a href="#scope">Scope</a>
     <a href="#settings">Settings</a>
     <a href="#network">Network</a>
+    <a href="#bluetooth">Bluetooth</a>
     <a href="#users">Users</a>
     <a href="#update">Update</a>
     <button id="logout" type="button">Log out</button>
@@ -194,6 +195,39 @@
     </div>
   </section>
 
+  <section id="bluetooth" hidden>
+    <h1>Bluetooth</h1>
+    <p>Gives a program on a computer or Android device the radio's CAT port as a serial port. For sound and the scope, use the network. One can be connected at a time: the network or Bluetooth.</p>
+    <form id="bt-form">
+      <label class="check"><input type="checkbox" id="bt-on" name="bluetooth"> Allow CAT over Bluetooth</label>
+      <footer><button>Save</button></footer>
+      <p class="hint">Saving ends a running connection.</p>
+    </form>
+    <div id="bt-ready" hidden>
+      <p id="bt-problem" class="warning"></p>
+      <div id="bt-question" class="question" role="alert" hidden>
+        <p id="bt-text"></p>
+        <div class="row"><button type="button" id="bt-yes">Pair</button><button type="button" id="bt-no" class="plain">Refuse</button></div>
+      </div>
+      <h2>Paired devices</h2>
+      <p id="bt-none" class="hint">None yet.</p>
+      <ul id="bt-list"></ul>
+      <h2>Pair a device</h2>
+      <p id="bt-state" role="status"></p>
+      <button type="button" id="bt-pair"></button>
+      <details>
+        <summary>Use it as a COM port in Windows</summary>
+        <ol>
+          <li>Choose "Pair a new device" here, then add the Pi in the Bluetooth settings of Windows.</li>
+          <li>Compare the code on both screens. Choose Pair here and in Windows.</li>
+          <li>In Windows, open "More Bluetooth settings", tab COM Ports. Use the port marked Outgoing. If there is none, choose Add, Outgoing, and select the Pi.</li>
+          <li>Choose that COM port in your program. Any baud rate works. Set PTT to CAT: RTS and DTR do nothing.</li>
+        </ol>
+      </details>
+      <p class="warning">If the Bluetooth link drops while transmitting, it can take about 20 seconds before the Pi notices and stops the transmission. Use the network if that is too long.</p>
+    </div>
+  </section>
+
   <section id="users" hidden>
     <h1>Users</h1>
     <p>Each user can connect with the remote software and open this page. One can be connected at a time.</p>
@@ -218,7 +252,8 @@
 
   <section id="update" hidden>
     <h1>Update</h1>
-    <p id="update-text"></p>
+    <p id="update-text" role="status"></p>
+    <progress id="update-bar" max="100" aria-label="Progress of the update" hidden></progress>
     <button type="button" id="start-update" hidden>Install the newest version</button>
   </section>
 </main>

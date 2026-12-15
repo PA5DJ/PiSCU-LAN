@@ -19,6 +19,12 @@ fail() {
     exit 1
 }
 
+# Shows a step, and tells the web interface how far an update is.
+step() { # percent, text
+    echo "== $2"
+    [ -z "${PISCU_PROGRESS:-}" ] || echo "$1 $2" > "$PISCU_PROGRESS"
+}
+
 # Everything is in a function, so a download that breaks off runs nothing.
 main() {
     [ "$(id -u)" -eq 0 ] || fail "Run as root (with sudo)"
@@ -31,10 +37,10 @@ main() {
         *) fail "PiSCU-LAN needs a Raspberry Pi 5 (this is: $model)" ;;
     esac
 
-    echo "== Packages"
+    step 5 "Packages"
     apt-get update -q
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-        python3 python3-venv alsa-utils curl ca-certificates gcc libc6-dev libpio-dev
+        python3 python3-venv alsa-utils bluez curl ca-certificates gcc libc6-dev libpio-dev
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
         fail "Python 3.11 or newer is needed (Raspberry Pi OS 12 or later)"
 
@@ -48,7 +54,7 @@ main() {
         here=$(cd "$(dirname "$here")/.." && pwd)
         cp -r "$here"/{pyproject.toml,README.md,LICENSE,src,native,deploy} "$src/"
     else
-        echo "== Download from GitHub"
+        step 35 "Download from GitHub"
         commit=$(curl -fsSL -H "Accept: application/vnd.github.sha" \
             "https://api.github.com/repos/$REPO/commits/main")
         [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "GitHub gave no version"
@@ -56,16 +62,18 @@ main() {
             tar -xz -C "$src" --strip-components=1
     fi
 
-    echo "== Program"
+    step 45 "Program"
     id -u piscu >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin piscu
+    getent group bluetooth >/dev/null || groupadd --system bluetooth # the service needs it to exist
     [ -x "$APP/bin/python" ] || python3 -m venv "$APP"
     "$APP/bin/pip" install --quiet "$src"
     "$APP/bin/pip" install --quiet --force-reinstall --no-deps "$src"
+    step 70 "Scope reader"
     gcc -O2 -Wall -I/usr/include/piolib -o "$WORK/piscu-acc-pio" "$src/native/piscu-acc-pio.c" -lpio
     install -m 755 "$WORK/piscu-acc-pio" "$APP/bin/"
     install -m 755 "$src/deploy/install.sh" "$APP/install.sh"
 
-    echo "== Configuration"
+    step 80 "Configuration"
     install -d -m 750 -o piscu -g piscu "$CONFIG_DIR"
     if [ ! -e "$CONFIG" ]; then
         local code
@@ -92,6 +100,7 @@ main() {
         echo "PiSCU-LAN is in the image."
         return
     fi
+    step 90 "Restart"
     systemctl restart piscu-lan
     systemctl restart piscu-lan-update.path piscu-lan-country.path
 
@@ -103,6 +112,7 @@ main() {
     fi
     sleep 2
     systemctl is-active --quiet piscu-lan || fail "PiSCU-LAN does not start, see: journalctl -u piscu-lan"
+    step 100 "Finished"
     local code
     code=$(sed -n 's/^setup_code = "\(.*\)"$/\1/p' "$CONFIG")
     echo "PiSCU-LAN is installed. Open in a browser on your network:"

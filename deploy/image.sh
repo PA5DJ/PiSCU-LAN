@@ -139,6 +139,9 @@ try() {
     pi ldd /opt/piscu-lan/bin/piscu-acc-pio
     pi test -e /usr/share/zoneinfo/iso3166.tab
 
+    pi /opt/piscu-lan/bin/python -c 'from piscu_lan.bluetooth import BluetoothSerial; from dbus_fast.aio import MessageBus'
+    pi test -x /usr/bin/bluetoothctl
+
     echo "== Wizard without a code"
     answer=$(pi curl -fsS http://127.0.0.1/api/state)
     echo "$answer"

@@ -21,7 +21,7 @@ const FT710_MENU = [
   ["OPERATION SETTING, GENERAL: SCU-LAN10", "ON"],
 ];
 const BAUDS = [4800, 9600, 19200, 38400];
-const PAGES = ["status", "scope", "settings", "network", "users", "update"];
+const PAGES = ["status", "scope", "settings", "network", "bluetooth", "users", "update"];
 // GPIO number to pin on the 40-pin header.
 const HEADER = { 2: 3, 3: 5, 4: 7, 14: 8, 15: 10, 17: 11, 18: 12, 27: 13, 22: 15, 23: 16, 24: 18, 10: 19, 9: 21, 25: 22,
   11: 23, 8: 24, 7: 26, 5: 29, 6: 31, 12: 32, 13: 33, 19: 35, 16: 36, 26: 37, 20: 38, 21: 40 };
@@ -492,6 +492,63 @@ onSubmit($("wifi-add"), async () => {
   }
 });
 
+// ------------------------------------------------------------- bluetooth
+
+let bt = {};
+
+async function bluetooth() {
+  clearTimeout(timer);
+  try {
+    bt = await api("bluetooth");
+    showBluetooth();
+  } finally {
+    clearTimeout(timer);
+    if (!$("bluetooth").hidden) timer = setTimeout(() => bluetooth().catch(showError), 2000);
+  }
+}
+
+function showBluetooth() {
+  const ready = bt.enabled && "devices" in bt, q = bt.question;
+  $("bt-ready").hidden = !ready;
+  if (!ready) return;
+  $("bt-problem").textContent = bt.problem;
+  $("bt-problem").hidden = !bt.problem;
+  $("bt-question").hidden = !q;
+  const text = !q ? "" : q.code ? `${q.name} wants to pair. Does it show the code ${q.code}?` :
+    `${q.name} wants to pair. It shows no code. Choose Pair only if you are pairing it right now.`;
+  if ($("bt-text").textContent !== text) $("bt-text").textContent = text;
+  $("bt-none").hidden = bt.devices.length > 0;
+  const key = JSON.stringify(bt.devices);
+  if ($("bt-list").dataset.shown !== key) { // only after a change, so a button keeps the focus
+    $("bt-list").dataset.shown = key;
+    $("bt-list").replaceChildren(...bt.devices.map((d) => item(d.name + (d.connected ? " (connected)" : ""),
+      button("Remove", `Remove ${d.name}`, async () => {
+        if (!confirm(`Remove ${d.name}? It must pair again to connect.`)) return;
+        await api("bluetooth/forget", { address: d.address });
+        await bluetooth();
+      }))));
+  }
+  $("bt-state").textContent = bt.pairing ? `Search for ${bt.name} on the device. Pairing stays open for ${bt.pairing} seconds.` :
+    "The Pi cannot be found by other devices now.";
+  $("bt-pair").textContent = bt.pairing ? "Stop pairing" : "Pair a new device";
+  $("bt-pair").className = bt.pairing ? "plain" : "";
+}
+
+onSubmit($("bt-form"), async () => {
+  await api("settings", read($("bt-form")));
+  settings = await api("settings");
+  await bluetooth();
+});
+$("bt-pair").addEventListener("click", () => run($("bt-pair"), async () => {
+  await api("bluetooth/pair", { on: !bt.pairing });
+  await bluetooth();
+}));
+for (const [id, yes] of [["bt-yes", true], ["bt-no", false]])
+  $(id).addEventListener("click", () => run($(id), async () => {
+    await api("bluetooth/answer", { yes });
+    await bluetooth();
+  }));
+
 // ----------------------------------------------------------------- users
 
 async function users() {
@@ -529,8 +586,44 @@ onSubmit($("user-add"), async () => {
   await users();
 });
 
+const UPDATE_STEPS = { Start: "Starting", Packages: "Installing system packages", "Download from GitHub": "Downloading PiSCU-LAN",
+  Program: "Installing PiSCU-LAN", "Scope reader": "Building the scope reader", Configuration: "Saving the configuration",
+  Restart: "Restarting PiSCU-LAN" };
+
+// Follows a running update until it ends. PiSCU-LAN itself restarts meanwhile.
+async function followUpdate() {
+  clearTimeout(timer);
+  let p = null;
+  try {
+    p = await api("update/progress");
+  } catch { /* restarting right now */ }
+  if ($("update").hidden) return;
+  if (p && p.failed) {
+    $("update-bar").hidden = true;
+    $("update-text").textContent = "";
+    $("start-update").hidden = false;
+    showError(new Error("The update failed. Try again, or look on the Pi: sudo journalctl -u piscu-lan-update"));
+    return;
+  }
+  $("start-update").hidden = true;
+  $("update-bar").hidden = false;
+  if (p) {
+    $("update-bar").value = p.percent;
+    $("update-text").textContent = p.percent === 100 ? "The update is finished. Log in again." :
+      `${UPDATE_STEPS[p.step] || p.step || "Starting"}… (${p.percent}%)`;
+    if (p.percent === 100) { // load the new version of this page
+      setTimeout(() => location.reload(), 2500);
+      return;
+    }
+  }
+  timer = setTimeout(followUpdate, 1000);
+}
+
 async function update() {
   const text = $("update-text"), button = $("start-update");
+  const running = await api("update/progress");
+  if (!running.failed && running.percent < 100) return followUpdate();
+  $("update-bar").hidden = true;
   text.textContent = "Asking GitHub…";
   button.hidden = true;
   let u;
@@ -564,6 +657,9 @@ async function openPage() {
   } else if (page === "network") {
     $("network-page").append($("network-panel"));
     await network();
+  } else if (page === "bluetooth") {
+    fill($("bt-form"));
+    await bluetooth();
   } else if (page === "users") {
     await users();
   } else {
@@ -582,8 +678,7 @@ onSubmit($("settings").querySelector("form"), async () => {
 $("restart").addEventListener("click", () => run($("restart"), () => api("restart", {})));
 $("start-update").addEventListener("click", () => run($("start-update"), async () => {
   await api("update", {});
-  $("start-update").hidden = true;
-  $("update-text").textContent = "Updating. This takes a few minutes; PiSCU-LAN restarts by itself. Then open this page again and log in.";
+  await followUpdate();
 }));
 $("logout").addEventListener("click", () => run($("logout"), async () => {
   await api("logout", {});

@@ -9,7 +9,7 @@ description = "Open Raspberry Pi replacement for the Yaesu SCU-LAN10 network int
 readme = "README.md"
 license = "GPL-3.0-or-later"
 requires-python = ">=3.11"
-dependencies = ["pyserial>=3.5"]
+dependencies = ["pyserial>=3.5", "dbus-fast>=2.20"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

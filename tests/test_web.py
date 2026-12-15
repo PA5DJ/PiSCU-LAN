@@ -3,6 +3,8 @@
 import asyncio
 import json
 import logging
+import os
+import re
 import socket
 import tomllib
 from pathlib import Path
@@ -370,3 +372,45 @@ class FakeSerial:
 def test_probe_finds_baud_rate_and_model():
     expected = {"port": "/dev/x", "baudrate": 4800, "id": "0761", "model": "FTDX10"}
     assert probe_radio("/dev/x", FakeSerial, wait=0.02) == expected
+
+
+def test_update_progress_outlives_the_login_and_old_files(tmp_path, monkeypatch):
+    request, progress = tmp_path / "update", tmp_path / "progress"
+    monkeypatch.setattr(web_app, "UPDATE_REQUEST", request)
+    monkeypatch.setattr(web_app, "UPDATE_PROGRESS", progress)
+
+    async def test(app, browser, path):
+        async def state():  # no login needed
+            status, answer = await browser("/api/update/progress")
+            assert status == 200
+            return answer["percent"], answer["step"], answer["failed"]
+
+        assert await state() == (100, "", False)  # no update
+        progress.write_text("failed\n")
+        os.utime(progress, (1000, 1000))
+        assert (await browser("/api/update", {}))[0] == 401
+        await browser("/api/login", {"code": "123456"})
+        assert (await browser("/api/update", {}))[0] == 200 and request.exists()
+        assert await state() == (0, "", False)  # the file is about an earlier update
+        progress.write_text("35 Download from GitHub\n")
+        assert await state() == (35, "Download from GitHub", False)
+        app._update_asked = 0.0  # as after the restart
+        assert await state() == (35, "Download from GitHub", False)
+        progress.write_text("")  # just being written
+        assert await state() == (1, "", False)
+        progress.write_text("failed\n")
+        assert await state() == (0, "", True)
+        progress.unlink()
+        app._update_asked = 1000.0  # systemd never started it
+        assert await state() == (0, "", True)
+
+    with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n')
+
+
+def test_page_knows_every_step_of_the_installer():
+    steps = re.findall(r'^ +step (\d+) "(.+)"$', (ROOT / "deploy/install.sh").read_text("utf-8"), re.M)
+    percents = [int(n) for n, _ in steps]
+    assert percents == sorted(percents) and percents[-1] == 100
+    script = (ROOT / "src/piscu_lan/web/static/app.js").read_text("utf-8")
+    known = script.partition("UPDATE_STEPS = {")[2].partition("}")[0]
+    assert all(name in known for _, name in steps[:-1])

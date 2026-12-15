@@ -504,3 +504,21 @@ settings survive while the root stays read-only.
 - The first ESP32-S3 ACC reader for the FTDX10 (MIT): https://github.com/SLTPLAN/FTDX10_WF_HUB
 - FTDX10 network remote on an ESP32-S3: https://github.com/Eugen68/FTDX10_FTX-1_Network_Remote
 - Pi 5 RP1 as SPI slave, status: https://forums.raspberrypi.com/viewtopic.php?t=393684
+
+## CAT over Bluetooth
+
+`bluetooth.py` registers a Serial Port Profile (SPP) with BlueZ over D-Bus, with the
+library dbus-fast. BlueZ hands over every connection as a socket; `ScuLanServer.serve_serial` connects it
+to the CAT port through the same PTT guard as the network.
+
+- One client at a time. A login from the network is not answered while Bluetooth is connected, and a
+  Bluetooth connection is closed at once while the network is in use.
+- Answers to the guard's own `TX;` are not passed on: such a program expects only its own answers.
+- `link_timeout` does not apply, as there are no keepalives. The end of the link is what BlueZ reports,
+  by default 20 seconds after the radio contact is lost. `max_tx_seconds` does apply.
+- Only a device that is paired *and* trusted may connect. PiSCU-LAN makes it trusted after a "yes" in the
+  web interface, where the code is shown. Outside the three minutes of pairing the Pi is invisible and
+  every pairing request is refused. Devices without a screen pair without a code.
+- The service's user is in the group `bluetooth`, which some D-Bus policies for BlueZ ask for.
+- Tested with a fake BlueZ only. Still to try on a real Pi: pairing, the COM port in Windows and the time
+  that a lost link takes.

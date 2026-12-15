@@ -16,6 +16,7 @@ In development. Tried in December 2026 on a Raspberry Pi 5 with an FTDX10:
 | ShackAssistant | CAT works and RX audio arrives |
 | FT-Control | Not tried yet |
 | Transmitting, TX audio | Not confirmed on a radio yet: use a dummy load |
+| CAT over Bluetooth | Tested with a simulated Bluetooth service only |
 | Spectrum scope | Tested in simulation only, the ACC cable has not been tried yet |
 | FTDX101D/MP, FT-710 | Not tried yet |
 
@@ -208,6 +209,20 @@ Settings are in [config/piscu-lan.example.toml](config/piscu-lan.example.toml).
 The protocol implementation follows the reverse-engineered
 [sculan10-protocol](https://github.com/greenclock/sculan10-protocol) specification (MIT), completed
 with captures of Yaesu's own software and a real SCU-LAN10.
+
+## CAT over Bluetooth
+
+The Pi can also give a program the radio's CAT port as a Bluetooth serial port (SPP), for a computer or
+Android device without a network. It carries CAT only, no sound or scope. One client can be connected at a
+time, on the network or on Bluetooth; the other has to wait. iPhones and iPads do not support SPP.
+
+1. In the web interface, open **Bluetooth**, switch it on and choose **Pair a new device**.
+2. Add the Pi in the Bluetooth settings of the computer, compare the codes and choose **Pair** on both.
+3. In the program, choose the outgoing COM port that Windows made for the Pi. Any baud rate works. Set PTT
+   to CAT, as RTS and DTR do nothing.
+
+The PTT safety works here too, but Bluetooth has no keepalives: when the link drops, it can take about
+20 seconds before the Pi notices and stops a transmission.
 
 ## Security
 

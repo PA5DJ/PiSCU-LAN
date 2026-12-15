@@ -55,6 +55,13 @@ class CatToRadio:
 
 
 @dataclass(frozen=True, slots=True)
+class CatToSerial:
+    """A CAT answer for the client on the serial link (Bluetooth)."""
+
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
 class SessionStarted:
     session_id: int
     client: str
@@ -88,7 +95,7 @@ class CatTable:
     lengths: dict[str, int]
 
 
-Action = Send | CatToRadio | SessionStarted | SessionEnded | TxState | TxAudioToRadio | CatTable
+Action = Send | CatToRadio | CatToSerial | SessionStarted | SessionEnded | TxState | TxAudioToRadio | CatTable
 
 
 # --------------------------------------------------------------------- accounts
@@ -155,7 +162,11 @@ class SessionConfig:
 
 
 class SessionManager:
-    """One client at a time, like the real unit. A new login replaces the old."""
+    """One client at a time, like the real unit. A new login replaces the old.
+
+    The client can also be a program on a serial link (Bluetooth), with CAT
+    only. Then the network has to wait, and the other way around.
+    """
 
     def __init__(self, config: SessionConfig, first_session_id: int | None = None) -> None:
         self.config = config
@@ -163,6 +174,7 @@ class SessionManager:
             first_session_id = 0x20 + secrets.randbelow(0x60)
         self._next_sid = first_session_id & 0xFF
         self.session: Session | None = None
+        self.serial = ""  # name of the client on the serial link
         self._auth_blocked_until: dict[str, float] = {}
         self.ptt = PttGuard(config.ptt)
 
@@ -226,7 +238,10 @@ class SessionManager:
 
     def cat_from_radio(self, text: str) -> list[Action]:
         """Forward one CAT frame from the radio to the client, if any."""
-        self.ptt.from_radio(text)
+        own = self.ptt.from_radio(text)
+        if self.serial:
+            # Such a program expects only the answers to its own questions.
+            return [] if own else [CatToSerial(text)]
         s = self.session
         if s is None or Channel.CAT not in s.channels_ready:
             return []
@@ -256,7 +271,25 @@ class SessionManager:
         return [self._send(Channel.SCOPE, Channel.SCOPE, MsgType.DATA_RESPONSE, body)]
 
     def close(self, now: float = 0.0) -> list[Action]:
-        return self._end("server shutdown", now) if self.session else []
+        return self.serial_close(now) if self.serial else self._end("server shutdown", now)
+
+    # ------------------------------------------------------------ serial link
+
+    def serial_open(self, name: str) -> bool:
+        """A program connected on the serial link. False: the radio is in use."""
+        if self.session is not None or self.serial:
+            return False
+        self.serial = name
+        self.ptt.new_session()
+        return True
+
+    def serial_data(self, data: bytes, now: float) -> list[Action]:
+        was_keyed = self.ptt.keyed
+        return self._cat_actions(self.ptt.from_client(data.decode("latin-1"), now), was_keyed)
+
+    def serial_close(self, now: float) -> list[Action]:
+        self.serial = ""
+        return self._unkey("the serial link closed", now)
 
     # -------------------------------------------------------------- internals
 
@@ -327,6 +360,9 @@ class SessionManager:
             log.warning("login failed for user %r from %s", req.username, ip)
             self._auth_blocked_until[ip] = now + self.config.auth_backoff
             return []  # the real unit stays silent on bad credentials
+        if self.serial:
+            log.warning("login from %s refused: the radio is in use by %s", ip, self.serial)
+            return []
 
         actions: list[Action] = []
         if self.session is not None:
@@ -447,10 +483,13 @@ class SessionManager:
         if s is None:
             return []
         self.session = None
-        actions: list[Action] = [SessionEnded(s.session_id, reason)]
+        return [SessionEnded(s.session_id, reason), *self._unkey(f"session ended ({reason})", now)]
+
+    def _unkey(self, reason: str, now: float) -> list[Action]:
+        """The client is gone: make sure the radio does not transmit."""
         was_keyed = self.ptt.keyed
-        text = self.ptt.release(f"session ended ({reason})", now)
-        actions += self._cat_actions(text, was_keyed)
+        text = self.ptt.release(reason, now)
+        actions = self._cat_actions(text, was_keyed)
         if self.config.on_session_end and self.config.on_session_end != text:
             actions.append(CatToRadio(self.config.on_session_end))
         return actions

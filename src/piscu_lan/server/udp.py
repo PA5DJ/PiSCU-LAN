@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from ..audio.sinks import AudioSink
 from ..audio.sources import AudioSource
+from ..bluetooth import BluetoothSerial
 from ..cat.transport import CatTransport, FrameSplitter
 from ..scope.sources import ScopeSource
 from ..protocol import Channel, ProtocolError, decode
@@ -17,6 +18,7 @@ from .session import (
     Action,
     CatTable,
     CatToRadio,
+    CatToSerial,
     Send,
     SessionConfig,
     SessionEnded,
@@ -28,6 +30,8 @@ from .session import (
 
 log = logging.getLogger(__name__)
 
+#: Bytes waiting for a program on the serial link before it is cut off.
+MAX_SERIAL_BACKLOG = 65536
 PORT_ORDER = (Channel.CTRL, Channel.CAT, Channel.AUDIO, Channel.SCOPE)
 
 
@@ -72,9 +76,12 @@ class ScuLanServer:
         clock: Callable[[], float] = time.monotonic,
         first_session_id: int | None = None,
         tx_audio: AudioSink | None = None,
+        bluetooth: BluetoothSerial | None = None,
     ) -> None:
         self.config = config
         self.tx_audio = tx_audio
+        self.bluetooth = bluetooth
+        self._serial_writer: asyncio.StreamWriter | None = None
         self.radio = radio
         self.audio = audio
         self.scope = scope
@@ -118,6 +125,8 @@ class ScuLanServer:
             await self.scope.start(self._on_scope_frame)
         self._tasks.append(asyncio.create_task(self._ticker(), name="session-tick"))
         self._tasks.append(asyncio.create_task(self._radio_writer(), name="cat-writer"))
+        if self.bluetooth is not None:
+            await self.bluetooth.start(self.serve_serial)
         log.info(
             "listening on %s UDP %d-%d",
             self.config.bind,
@@ -126,6 +135,8 @@ class ScuLanServer:
         )
 
     async def stop(self) -> None:
+        if self.bluetooth is not None:
+            await self.bluetooth.stop()
         self._execute(self.sessions.close(self.clock()))
         # Let the safety command (TX0;) reach the radio before closing it.
         await self._drain_radio_writes()
@@ -170,6 +181,35 @@ class ScuLanServer:
         self.last_scope = body
         self._execute(self.sessions.scope_frame(body))
 
+    # ----------------------------------------------------------- serial link
+
+    async def serve_serial(self, name: str, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        """Lets a program on a serial link use the CAT port, until it disconnects."""
+        if not self.sessions.serial_open(name):
+            log.warning("%s refused on Bluetooth: the radio is in use", name)
+            return
+        log.info("%s connected on Bluetooth", name)
+        self._serial_writer = writer
+        try:
+            while data := await reader.read(1024):
+                self._execute(self.sessions.serial_data(data, self.clock()))
+        except OSError as exc:
+            log.debug("Bluetooth: %s", exc)
+        finally:
+            self._serial_writer = None
+            self._execute(self.sessions.serial_close(self.clock()))
+            log.info("%s disconnected from Bluetooth", name)
+
+    def _to_serial(self, text: str) -> None:
+        writer = self._serial_writer
+        if writer is None or writer.is_closing():
+            return
+        if writer.transport.get_write_buffer_size() > MAX_SERIAL_BACKLOG:
+            log.warning("the program on Bluetooth does not read: ending the connection")
+            writer.transport.abort()
+            return
+        writer.write(text.encode("latin-1"))
+
     # --------------------------------------------------------------- actions
 
     def _execute(self, actions: Sequence[Action]) -> None:
@@ -180,6 +220,8 @@ class ScuLanServer:
                     t.sendto(a.datagram, a.addr)
             elif isinstance(a, CatToRadio):
                 self._radio_writes.put_nowait(a.text)
+            elif isinstance(a, CatToSerial):
+                self._to_serial(a.text)
             elif isinstance(a, TxAudioToRadio):
                 if self.tx_audio is not None:
                     self.tx_audio.write(a.pcm)

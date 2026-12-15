@@ -20,6 +20,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from .. import __version__, detect, settings
+from ..bluetooth import BluetoothError
 from ..config import Config, ConfigError, parse
 from ..network import Network, NetworkError
 from ..protocol.messages import scope_main_row
@@ -37,6 +38,10 @@ REPO = "PA5DJ/PiSCU-LAN"
 COMMIT_FILE = Path("/opt/piscu-lan/COMMIT")
 #: systemd (piscu-lan-update.path) starts the installer when this file appears.
 UPDATE_REQUEST = Path("/run/piscu-lan/update")
+#: The installer's progress: "<percent> <step>", or "failed". Gone after a restart of the Pi.
+UPDATE_PROGRESS = Path("/run/piscu-lan-progress")
+#: An update that did not start this many seconds after the request, will not.
+UPDATE_START_TIME = 30
 #: Where a scope frame holds the VFO frequency, in Hz.
 VFO_OFFSETS = {"FTDX10": 3038, "FTDX101D": 3068, "FTDX101MP": 3068}
 STATIC = {
@@ -81,6 +86,7 @@ class WebApp:
         self.log = RecentLog()
         self.logins: dict[str, tuple[float, str]] = {}  # until when, and who
         self.code = self.config.web.setup_code or f"{secrets.randbelow(10**6):06d}"
+        self._update_asked = 0.0  # time.time(); 0 = not since this program started
         self._changing = asyncio.Lock()
         self._checking = asyncio.Lock()
         self._networking = asyncio.Lock()
@@ -214,7 +220,6 @@ class WebApp:
 
     async def status(self, request: Request) -> Response:
         server = self.server
-        session = server.sessions.session if server else None
         cfg = self.config
         return Response.json(
             {
@@ -223,7 +228,7 @@ class WebApp:
                 "model": cfg.radio.model,
                 "base_port": cfg.server.base_port,
                 "radio": bool(server and getattr(server.radio, "connected", True)),
-                "client": {"ip": session.client_ip, "user": session.username} if session else None,
+                "client": self._client(server.sessions) if server else None,
                 "transmitting": bool(server and server.sessions.ptt.keyed),
                 "audio_packets": server.audio_chunks if server else 0,
                 "scope_on": cfg.scope.source != "off",
@@ -233,6 +238,13 @@ class WebApp:
                 "log": list(self.log.lines),
             }
         )
+
+    @staticmethod
+    def _client(sessions) -> dict | None:
+        if sessions.serial:
+            return {"ip": "Bluetooth", "user": sessions.serial}
+        s = sessions.session
+        return {"ip": s.client_ip, "user": s.username} if s else None
 
     async def scope(self, request: Request) -> Response:
         """The main receiver's row: 850 levels, 0 = strongest. Empty without a scope."""
@@ -393,6 +405,32 @@ class WebApp:
     async def wifi_country(self, request: Request) -> Response:
         return await self._wifi(self.network.set_country, request.json().get("country"))
 
+    # ------------------------------------------------------------- Bluetooth
+
+    async def get_bluetooth(self, request: Request) -> Response:
+        link = self.server.bluetooth if self.server else None
+        return Response.json({"enabled": self.config.bluetooth.enabled} | (await link.status() if link else {}))
+
+    async def _bluetooth(self, request: Request, do: str, key: str) -> Response:
+        value = request.json().get(key)
+        link = self.server.bluetooth if self.server else None
+        if link is None:
+            raise HttpError(409, "Bluetooth is off")
+        try:
+            await getattr(link, do)(value)
+        except BluetoothError as exc:
+            raise HttpError(409, str(exc)) from None
+        return Response.json({})
+
+    async def bluetooth_pair(self, request: Request) -> Response:
+        return await self._bluetooth(request, "pair", "on")
+
+    async def bluetooth_answer(self, request: Request) -> Response:
+        return await self._bluetooth(request, "answer", "yes")
+
+    async def bluetooth_forget(self, request: Request) -> Response:
+        return await self._bluetooth(request, "forget", "address")
+
     async def check_update(self, request: Request) -> Response:
         try:
             installed = COMMIT_FILE.read_text().strip()
@@ -410,12 +448,33 @@ class WebApp:
         request.json()
         if self.server and self.server.sessions.ptt.keyed:
             raise HttpError(409, "the radio is transmitting")
+        asked = time.time()
         try:
             UPDATE_REQUEST.touch()
         except OSError as exc:
             raise HttpError(500, f"cannot start the update: {exc}") from None
+        self._update_asked = asked
         log.info("update requested from the web interface")
         return Response.json({})
+
+    async def update_progress(self, request: Request) -> Response:
+        """Also without login: the update restarts this program, which forgets the logins."""
+        percent, step = 100, ""
+        try:
+            # Right after the request the file can still be about an earlier update.
+            if UPDATE_PROGRESS.stat().st_mtime >= self._update_asked - 1:
+                number, _, step = UPDATE_PROGRESS.read_text().strip().partition(" ")
+                if number == "failed":
+                    return Response.json({"percent": 0, "step": "", "failed": True})
+                percent = min(100, int(number))
+            elif self._update_asked:
+                percent = 0
+        except OSError:
+            percent = 0 if self._update_asked else 100
+        except ValueError:
+            percent = 1  # read while the installer was writing
+        late = not percent and time.time() - self._update_asked > UPDATE_START_TIME
+        return Response.json({"percent": percent, "step": step, "failed": late})
 
     async def restart(self, request: Request) -> Response:
         request.json()
@@ -448,7 +507,12 @@ class WebApp:
         ("POST", "/api/wifi/order"): ("wifi_order", False),
         ("POST", "/api/wifi/forget"): ("wifi_forget", False),
         ("POST", "/api/wifi/country"): ("wifi_country", False),
+        ("GET", "/api/bluetooth"): ("get_bluetooth", False),
+        ("POST", "/api/bluetooth/pair"): ("bluetooth_pair", False),
+        ("POST", "/api/bluetooth/answer"): ("bluetooth_answer", False),
+        ("POST", "/api/bluetooth/forget"): ("bluetooth_forget", False),
         ("GET", "/api/update"): ("check_update", False),
+        ("GET", "/api/update/progress"): ("update_progress", True),
         ("POST", "/api/update"): ("start_update", False),
         ("POST", "/api/restart"): ("restart", False),
     }

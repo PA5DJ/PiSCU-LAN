@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import __version__, watchdog
 from .audio import AplayAudio, ArecordAudio, SimulatedAudio, WavFileAudio, WavFileSink
+from .bluetooth import BluetoothSerial
 from .cat import SerialTransport, SimulatedRadio
 from .config import SIMULATE, AudioConfig, Config, ConfigError, ScopeConfig, load
 from .detect import report
@@ -86,6 +87,7 @@ def make_server(cfg: Config) -> ScuLanServer:
         audio=make_audio(cfg.audio),
         scope=make_scope(cfg.scope),
         tx_audio=make_tx_audio(cfg.audio),
+        bluetooth=BluetoothSerial() if cfg.bluetooth.enabled else None,
     )
 
 

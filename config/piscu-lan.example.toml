@@ -75,6 +75,11 @@ max_fps = 25                 # the real unit sends about 25 frames/s
 # "invert" flips the amplitude in case that turns out wrong.
 transform = "passthrough"
 
+[bluetooth]
+# Offer the CAT port as a Bluetooth serial port (SPP) too, CAT only. One client
+# at a time: the network or Bluetooth. Pair devices in the web interface.
+enabled = false
+
 [web]
 # The web interface: status, settings and, as long as there is no [[account]],
 # the installation wizard. 0 = off.

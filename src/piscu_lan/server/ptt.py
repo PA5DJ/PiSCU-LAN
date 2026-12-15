@@ -47,6 +47,7 @@ class PttGuard:
         self._partial = ""
         self._confirm_at: float | None = None  # next repeat; None = confirmed
         self._asked = False
+        self._answer_due = False  # the radio still has to answer our own "TX;"
         self._stop_text = ""
 
     @property
@@ -95,12 +96,18 @@ class PttGuard:
             self._keyed_since = now
         self._keyed_by.add(name)
         self._confirm_at = None
+        self._answer_due = False
         return True
 
-    def from_radio(self, frame: str) -> None:
+    def from_radio(self, frame: str) -> bool:
+        """Returns True if this answers the guard's own question, not one of the client."""
         if self._asked and frame.upper() in NOT_KEYED_ANSWERS:
             self._confirm_at = None
             self._asked = False
+        if self._answer_due and frame[:2].upper() == "TX":
+            self._answer_due = False
+            return True
+        return False
 
     def release(self, reason: str, now: float) -> str:
         """Stop a transmission. Returns the CAT text, empty if not keyed."""
@@ -124,6 +131,6 @@ class PttGuard:
             return ""
         if self._confirm_at is not None and now >= self._confirm_at:
             self._confirm_at = now + cfg.confirm_interval
-            self._asked = True
+            self._asked = self._answer_due = True
             return self._stop_text + "TX;"
         return ""
