@@ -5,12 +5,16 @@ Wants=network-online.target
 StartLimitIntervalSec=0
 
 [Service]
+Type=notify
 User=piscu
 SupplementaryGroups=dialout audio plugdev gpio
 ExecStart=/opt/piscu-lan/bin/piscu-lan -c /etc/piscu-lan/piscu-lan.toml
 # Always restart: at startup the daemon unkeys a radio that a crash left transmitting.
 Restart=always
 RestartSec=2
+# No sign of life for 10 s: kill and restart, which unkeys the radio.
+WatchdogSec=10
+TimeoutStopSec=10
 Nice=-10
 # For the scope reader, piscu-acc-pio.
 LimitRTPRIO=10

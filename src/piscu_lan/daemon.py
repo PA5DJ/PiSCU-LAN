@@ -14,7 +14,7 @@ import signal
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, watchdog
 from .audio import AplayAudio, ArecordAudio, SimulatedAudio, WavFileAudio, WavFileSink
 from .cat import SerialTransport, SimulatedRadio
 from .config import SIMULATE, AudioConfig, Config, ConfigError, ScopeConfig, load
@@ -115,12 +115,12 @@ async def run(args: argparse.Namespace) -> None:
         app = WebApp(Path(args.config), lambda new: make_server(override(new, args)))
         try:
             await app.start()
-            await stop.wait()
+            await watchdog.run_until(stop)
         finally:
             await app.stop()
         return
     async with make_server(cfg):
-        await stop.wait()
+        await watchdog.run_until(stop)
 
 
 def main(argv: list[str] | None = None) -> int:

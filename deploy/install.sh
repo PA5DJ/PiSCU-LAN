@@ -78,7 +78,8 @@ main() {
     install -D -m 644 "$src/deploy/50-piscu-lan.rules" /etc/polkit-1/rules.d/50-piscu-lan.rules
     install -m 644 "$src"/deploy/piscu-lan{.service,-update.service,-update.path,-country.service,-country.path} \
         /etc/systemd/system/
-    systemctl daemon-reload
+    install -D -m 644 "$src/deploy/piscu-lan-watchdog.conf" /etc/systemd/system.conf.d/piscu-lan-watchdog.conf
+    systemctl daemon-reexec # reads the units and the watchdog setting
     systemctl enable --quiet piscu-lan piscu-lan-update.path piscu-lan-country.path
     echo "$commit" > "$APP/COMMIT"
     systemctl restart piscu-lan

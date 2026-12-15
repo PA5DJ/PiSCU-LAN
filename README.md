@@ -135,8 +135,10 @@ Done so far:
   program is tested in simulation with real FTDX10 frames; neither has run on hardware here yet.
 - **Phase 4, software part:** PTT safety (maximum transmit time, unkey on link loss, stop repeated
   until the radio confirms) and TX audio (ALSA via `aplay`). Not yet tried on a
-  radio: test into a dummy load first. Remote power-on and a hardware watchdog are still to do.
-- **Phase 5, started:** installer and web interface with installation wizard.
+  radio: test into a dummy load first. A program or Pi that hangs is restarted and then unkeys
+  the radio; also set the radio's own TX TIME OUT TIMER. Remote power-on is still to do.
+- **Phase 5, mostly done:** installer and web interface with installation wizard, network settings and
+  users, tested automatically on 64-bit ARM Linux. A read-only SD card is still to do.
 
 ```sh
 python -m venv .venv

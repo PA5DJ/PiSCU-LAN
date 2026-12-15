@@ -166,7 +166,8 @@ A small board on the GPIO header:
 
 - optocoupler or MOSFET to ACC pin 1 (POWER ON), after checking what the line expects
 - voltage divider (13.8 V → 3.3 V) to sense whether the radio has power
-- hardware watchdog on PTT: if the Pi stalls, the transmitter is released after x seconds
+- hardware watchdog on PTT: if the Pi stalls, the transmitter is released after x seconds (the
+  software part, restarting the Pi, is done: section 7)
 - optionally the heartbeat answered by the Pi's UART (GPIO14/15) instead of the wire link, so the
   Pi can switch the scope stream off
 
@@ -307,7 +308,12 @@ Phase 4, software part (PTT safety and TX audio; tested with the simulated radio
 - Client CAT text is passed on in whole commands only, so a half command cannot hide a `TX1;` or
   corrupt a safety `TX0;`.
 - **Not covered**: transmissions started another way (CW keyer `KY`, voice memory, tuner, the
-  radio's own VOX), and a Pi that hangs completely. The latter needs the hardware watchdog.
+  radio's own VOX).
+- **Watchdogs**: the daemon gives systemd a sign of life from its event loop. Without one for 10 s,
+  systemd kills and restarts it, and the start unkeys the radio. If the whole Pi hangs, its hardware
+  watchdog restarts it after 15 s; the radio is unkeyed only once it has started again. Meanwhile,
+  and if the Pi stays dead, only the radio's own TX TIME OUT TIMER ends the transmission, so set that
+  too (the wizard says so). A circuit that releases PTT by itself is still an option (section 4).
 - **TX audio** is a transparent stream, always on while a client is connected, like RX audio. It is
   not tied to PTT: CAT and the radio's own settings decide what happens to it. With the radio's VOX
   on, it can key the transmitter.
@@ -352,7 +358,7 @@ Phase 5:
   frames have it at a known place.
 - **Automatic tests** (`.github/workflows/test.yml`): the unit tests on Linux, and the installer on
   a 64-bit ARM machine with systemd, followed by the wizard, a client login, network changes with
-  a real NetworkManager and a second install. The radio is simulated there, and the hardware (PIO, USB) is not covered.
+  a real NetworkManager, a second install, a hanging daemon and the update button. The radio is simulated there, and the hardware (PIO, USB) is not covered.
 - **Update**: the service has no root rights. The web interface only creates
   `/run/piscu-lan/update`; a systemd path unit then runs the installer from GitHub.
 - No `rigctld`: the CAT channel is a plain tunnel, like on the real SCU-LAN10.
