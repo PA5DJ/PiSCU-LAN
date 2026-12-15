@@ -53,10 +53,15 @@ class RateLimiter:
 
     Keeps a schedule rather than the time of the last frame, so 30 fps in
     gives 25 fps out, not every other frame.
+
+    The radio's clock is never exactly ours: an FTDX10 sends 25.002 fps. The
+    margin keeps that from costing a frame, a visible hitch, every few minutes.
     """
 
+    MARGIN = 1.02
+
     def __init__(self, max_fps: float, clock: Callable[[], float] = time.monotonic) -> None:
-        self.interval = 1.0 / max_fps if max_fps > 0 else 0.0
+        self.interval = 1.0 / (max_fps * self.MARGIN) if max_fps > 0 else 0.0
         self.clock = clock
         self._next = -math.inf
 

@@ -41,6 +41,15 @@ def test_rate_limiter():
     assert 240 <= allowed <= 260
 
 
+def test_rate_limiter_passes_every_frame_of_a_radio_that_is_a_little_fast():
+    """An FTDX10 sends 25.002 fps, so a limit of exactly 25 cost a frame every six minutes."""
+    t = [0.0]
+    rl = RateLimiter(25, clock=lambda: t[0])
+    for i in range(25 * 1800):
+        t[0] = i * 0.0399965 + (i % 3) * 0.002
+        assert rl.allow(), i
+
+
 def test_scope_ascii():
     line = scope_ascii(SimulatedScope(seed=1).next_frame(), width=40)
     assert len(line) == 40
