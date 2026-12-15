@@ -185,7 +185,7 @@ ACC ──470 Ω──► GPIO 23-25 ──► PIO program ──DMA──► pi
 - `native/piscu-acc-pio.c` holds the PIO program (24 instructions) and uses Raspberry Pi's piolib.
   It writes complete frames to stdout. `scope/acc_pio.py` runs it and restarts it when it stops.
 - **Always in step**: a frame starts when CS goes low after having been high. If CS rises early, the
-  PIO program fills the frame with zeros and marks it as short, so each DMA transfer is exactly one
+  PIO program fills the frame with zeros and marks it as short, so each DMA transfer is as long as one
   frame and a disturbance costs one frame. The helper drops the short ones.
 - **Time between frames**: CS is high for only 3.45 ms (measured by Yaesu_ACC_Spectrum) and the FIFO
   holds another 0.5 ms, so the next read must start within about 4 ms. The helper therefore runs with
@@ -200,7 +200,9 @@ ACC ──470 Ω──► GPIO 23-25 ──► PIO program ──DMA──► pi
 | The PIO instructions | `tests/test_acc_pio.py` runs the words from the C file on a simulated signal with real FTDX10 frames: whole frames, cut frames, starting halfway, lines low |
 | The instruction codes | Compared with Adafruit's pioasm |
 | The C program | Compiled for arm64 against piolib; its loop run with a stand-in for piolib |
-| **Not yet** | A real Pi 5, the real signal levels and timing |
+| The helper's loop | `tests/test_acc_pio.py` compiles it with a stand-in for piolib, also with old words in front |
+| On a real Pi 5 with an FTDX10 | December 2026: wiring, levels and timing are right, no clock pulse is lost. DMA began with 8 old words, so each transfer was 32 bytes out of step and every good frame was refused; the helper now finds the frames itself |
+| **Not yet** | The corrected helper on a real Pi 5 |
 
 The Pi 5 also has a real SPI slave (RP1 SPI4), but its driver is only in Raspberry Pi's kernel
 branches 6.19 and later (checked December 2026). That is the alternative on the same hardware if

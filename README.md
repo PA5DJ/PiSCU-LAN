@@ -17,7 +17,7 @@ In development. Tried in December 2026 on a Raspberry Pi 5 with an FTDX10:
 | FT-Control | Not tried yet |
 | Transmitting, TX audio | Not confirmed on a radio yet: use a dummy load |
 | CAT over Bluetooth | Works: pairing and CAT. Transmitting and a lost link not confirmed yet |
-| Spectrum scope | Tested in simulation only, the ACC cable has not been tried yet |
+| Spectrum scope | The ACC cable works and the data arrives; the corrected reader has not been tried yet |
 | FTDX101D/MP, FT-710 | Not tried yet |
 
 The answers to Yaesu's software were compared with a capture of a real SCU-LAN10. See

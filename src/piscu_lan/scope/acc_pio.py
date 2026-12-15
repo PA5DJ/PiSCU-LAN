@@ -115,8 +115,10 @@ def describe_acc_frame(frame: bytes) -> str:
     """One-line summary of an ACC frame (FTDX101 / FTDX10 layout)."""
     main = frame[:850]
     sub = frame[850:1700]
-    radio = "FTDX10" if not any(sub) and not any(frame[3050:3102]) else "FTDX101"
-    vfo = int.from_bytes(frame[3038:3042] if radio == "FTDX10" else frame[3068:3072], "big")
+    vfo = int.from_bytes(frame[3038:3042], "big")
+    radio = "FTDX10" if not any(sub) and 30_000 <= vfo <= 75_000_000 else "FTDX101"
+    if radio == "FTDX101":
+        vfo = int.from_bytes(frame[3068:3072], "big")
     return (
         f"{radio:7s} VFO {vfo / 1e6:.6f} MHz  main: floor {255 - sorted(main)[425]} peak {255 - min(main)}"
         f"  sub: {'on' if any(sub) else 'none'}"

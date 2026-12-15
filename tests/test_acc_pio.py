@@ -5,7 +5,11 @@ on a simulated scope signal, so this tests the instructions the Pi gets.
 """
 
 import asyncio
+import os
 import re
+import shutil
+import struct
+import subprocess
 import sys
 from pathlib import Path
 
@@ -169,6 +173,57 @@ def test_pio_counts_the_missing_bits(bits):
     play(pio, IDLE, 100)
     send(pio, ftdx10_frames()[0], bits=bits)
     assert [missing for _, missing in transfers(pio)] == [32768 - bits]
+
+
+# ------------------------------------------------- the helper around the PIO
+
+CC = os.environ.get("CC", "").split() or [c for c in [shutil.which("cc")] if c]
+
+
+@pytest.fixture(scope="module")
+def helper(tmp_path_factory):
+    """The C program, compiled with a stand-in for piolib."""
+    if not CC:
+        pytest.skip("needs a C compiler")
+    folder = tmp_path_factory.mktemp("helper")
+    exe = folder / "helper.exe"
+    args = ["-Wall", "-Werror", "-O1", "-I", str(ROOT / "tests/piolib"), "-o", str(exe), str(ROOT / "native/piscu-acc-pio.c")]
+    subprocess.run([*CC, *args], check=True)
+
+    def run(words):
+        words = words[: len(words) // 1032 * 1032]
+        (folder / "dma").write_bytes(struct.pack(f"={len(words)}I", *words))
+        done = subprocess.run([str(exe)], env={**os.environ, "PISCU_TEST_DMA": str(folder / "dma")}, capture_output=True)
+        out = done.stdout
+        assert len(out) % 4096 == 0
+        return [out[i : i + 4096] for i in range(0, len(out), 4096)], done.stderr.decode()
+
+    return run
+
+
+def dma(frame, missing=0):
+    return [*struct.unpack(">1024I", frame), *[missing - 1 & MASK] * 8]
+
+
+def test_helper_passes_on_good_frames_only(helper):
+    a, b, c = ftdx10_frames()[:3]
+    frames, log = helper(dma(a) + dma(b, missing=5) + dma(c))
+    assert frames == [a, c] and "in step" not in log
+
+
+@pytest.mark.parametrize("old", [8, 3, 600])
+def test_helper_gets_in_step_by_itself(helper, old):
+    """Seen on a real Pi 5: 8 old words come first, so that every frame seemed short."""
+    a, b, c = ftdx10_frames()[:3]
+    silent = b"\xff" * 850 + bytes(850) + b"\xff" * 1200 + b[2900:]  # looks like status words
+    words = [0x12345678] * old
+    for f in (a, b, silent, c, a, b, c):
+        words += dma(f)
+    frames, log = helper(words)
+    assert frames == [a, b, silent, c, a, b], log
+    assert log.count("in step") == 1
+    frames, _ = helper(words[:-2064] + dma(a, missing=1) + dma(b) + dma(c) + dma(a))
+    assert frames == [a, b, silent, c, a, b, c]
 
 
 # --------------------------------------------------------------- the frames

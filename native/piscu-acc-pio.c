@@ -29,11 +29,14 @@
 #define FRAME_BITS (FRAME_WORDS * 32)
 /* DMA takes 8 words at a time, so the transfer must be a multiple of that. */
 #define STATUS_WORDS 8
-#define TRANSFER_BYTES ((FRAME_WORDS + STATUS_WORDS) * 4)
+#define TRANSFER_WORDS (FRAME_WORDS + STATUS_WORDS)
+#define TRANSFER_BYTES (TRANSFER_WORDS * 4)
+/* Every frame ends with at least this many zero words; no other part has so many. */
+#define TAIL_WORDS 240
 #define DEFAULT_GPIO 23
 
 /*
- * Every transfer is exactly one frame, so the stream cannot get out of step:
+ * The program gives as many words for every frame:
  * when CS rises early the rest of the frame is filled with zeros. The status
  * words after the frame are all ones for a good frame, and for a short one the
  * number of bits that are missing, minus 1.
@@ -96,9 +99,37 @@ static void show_frame(const uint32_t *words)
     fprintf(stderr, "a short frame: %s\n", used ? line : "only zeros");
 }
 
+static int is_good(const uint32_t *status)
+{
+    for (int i = 0; i < STATUS_WORDS; i++)
+        if (status[i] != UINT32_MAX)
+            return 0;
+    return 1;
+}
+
+/*
+ * Where a good frame ends in the last two transfers, or 0. On a real Pi 5 the
+ * DMA begins with 8 old words, so every transfer holds the end of one frame
+ * and most of the next.
+ */
+static int find_end(const uint32_t *stream)
+{
+    int zeros = 0;
+
+    for (int i = 0; i <= 2 * TRANSFER_WORDS - STATUS_WORDS; i++) {
+        if (i + STATUS_WORDS > TRANSFER_WORDS && zeros >= TAIL_WORDS && is_good(stream + i))
+            return i;
+        zeros = stream[i] ? 0 : zeros + 1;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
-    static uint32_t words[FRAME_WORDS + STATUS_WORDS];
+    static uint32_t stream[2 * TRANSFER_WORDS]; /* the last two transfers */
+    uint32_t *const newest = stream + TRANSFER_WORDS;
+    int end = 2 * TRANSFER_WORDS - STATUS_WORDS; /* where the status is: in step */
+    int first = 1;
     unsigned long good = 0, cut = 0, reported = 0;
     unsigned long fewest = FRAME_BITS, most = 0; /* bits missing in short frames */
     uint gpio = DEFAULT_GPIO;
@@ -166,13 +197,26 @@ int main(int argc, char **argv)
     start(pio, sm, offset, &config);
 
     for (;;) {
-        int err = pio_sm_xfer_data(pio, sm, PIO_DIR_FROM_SM, TRANSFER_BYTES, words);
+        int err = pio_sm_xfer_data(pio, sm, PIO_DIR_FROM_SM, TRANSFER_BYTES, newest);
         if (err) {
             fprintf(stderr, "read error %d\n", err);
             return 1;
         }
-        uint32_t status = words[FRAME_WORDS + STATUS_WORDS - 1];
-        if (status == UINT32_MAX) {
+        int found = is_good(stream + end) ? end : find_end(stream);
+        if (found && found != end) {
+            fprintf(stderr, "in step after skipping %d words\n", found % TRANSFER_WORDS + STATUS_WORDS);
+            end = found;
+        }
+        uint32_t words[FRAME_WORDS];
+        memcpy(words, stream + end - FRAME_WORDS, sizeof(words));
+        uint32_t status = stream[end];
+        memmove(stream, newest, TRANSFER_BYTES);
+        if (first && end - FRAME_WORDS < TRANSFER_WORDS) {
+            first = 0; /* began before the first transfer */
+            continue;
+        }
+        first = 0;
+        if (found) {
             for (int i = 0; i < FRAME_WORDS; i++)
                 words[i] = __builtin_bswap32(words[i]); /* first bit is the top bit */
             if (fwrite(words, 4, FRAME_WORDS, stdout) != FRAME_WORDS || fflush(stdout))
