@@ -133,7 +133,7 @@ def test_rx_audio_inner_header_matches_spec():
     assert h[0] == 0x2A
     assert h[1:4] == b"\x00\x01\x02"
     assert struct.unpack_from("<I", h, 4)[0] == 16000
-    assert h[8:16] == bytes(8)
+    assert h[8:16] == b"\x01" + bytes(7)  # as captured from a real SCU-LAN10
     assert struct.unpack_from("<HH", h, 16) == (2000, 1000)
     assert h[20:22] == b"\x64\x64"
     assert struct.unpack_from("<H", h, 22)[0] == 640
@@ -246,7 +246,7 @@ def test_tx_audio_is_prefix_plus_rx_shape():
     frame = m.AudioFrame(5, bytes(range(256)) * 2 + bytes(128))
     body = m.build_tx_audio(0x22, frame)
     assert len(body) == 668 and body[:4] == b"\x22\0\0\0" and body[4:] == m.build_rx_audio(frame)
-    assert m.parse_tx_audio(body) == m.TxAudio(0x22, 1, 2, 16000, 2000, 1000, frame.pcm)
+    assert m.parse_tx_audio(body) == m.TxAudio(0x22, 5, 1, 2, 16000, 2000, 1000, frame.pcm)
     for bad in (body[:-1], body[:20]):
         with pytest.raises(ProtocolError):
             m.parse_tx_audio(bad)
@@ -255,4 +255,4 @@ def test_tx_audio_is_prefix_plus_rx_shape():
 def test_audio_open():
     body = m.build_audio_open(0x22, 3, 8000, send_ms=300, receive_ms=100)
     assert body.hex() == "22000000000003024 01f0000 01000000 00000000 b80b e803 6464 0000".replace(" ", "")
-    assert m.parse_tx_audio(body) == m.TxAudio(0x22, 3, 2, 8000, 3000, 1000, b"")
+    assert m.parse_tx_audio(body) == m.TxAudio(0x22, 0, 3, 2, 8000, 3000, 1000, b"")

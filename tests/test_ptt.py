@@ -152,13 +152,22 @@ def test_every_audio_packet_comes_twice():
     assert tx_audio(sm, sid, 7, frame=3) == []  # a copy overtaken by the next packet
 
 
+def test_tx_audio_with_the_packet_numbers_of_yaesus_software():
+    """They jump back and forth (captured); only the frame number counts up."""
+    sm, sid = connected()
+    numbers = [192, 193, 196, 197, 217, 216, 219, 218, 223, 222, 211, 210, 213, 212, 234, 235]
+    played = [len(tx_audio(sm, sid, seq, frame=198 + i // 2)) for i, seq in enumerate(numbers)]
+    assert played == [1, 0] * 8
+
+
 def audio_body(sm, body, seq=1):
     return sm.handle(Channel.AUDIO, addr(Channel.AUDIO), pkt(Channel.AUDIO, MsgType.DATA, body, seq=seq), 0)
 
 
 def rx_frame(sm):
-    (action,) = sm.audio_chunk(bytes(640))
-    return m.parse_rx_audio(decode(action.datagram).body)
+    first, copy = (decode(a.datagram).body for a in sm.audio_chunk(bytes(640)))
+    assert first == copy
+    return m.parse_rx_audio(first)
 
 
 @pytest.mark.parametrize(
@@ -171,7 +180,7 @@ def test_audio_open_sets_what_the_client_receives(codec, rate, expected):
         assert audio_body(sm, m.build_audio_open(sid, codec, rate, 500, 300), seq) == []
     f = rx_frame(sm)
     assert (f.codec, f.sample_rate, len(f.pcm)) == expected
-    assert (f.param_a, f.param_b) == (5000, 3000)
+    assert (f.param_a, f.param_b) == (2000, 1000)  # the real unit does not echo them
 
 
 @pytest.mark.parametrize("codec, rate, size, pcm", [(3, 16000, 640, 1280), (3, 8000, 160, 640), (1, 8000, 320, 640)])

@@ -167,13 +167,14 @@ def test_server_messages_are_never_accepted():
 # ------------------------------------------------------------------ keepalive
 
 
-def test_ctrl_keepalive_is_acked_data_keepalive_is_not():
+def test_keepalives_are_acked_on_every_port():
     sm = mgr()
     sid = login(sm)
     full_setup(sm, sid)
     (p, _, ack), = decoded(sm.handle(Channel.CTRL, CLIENT, pkt(Channel.CTRL, MsgType.KEEPALIVE, m.KEEPALIVE_BODY), 1))
     assert ack.msg_type is MsgType.KEEPALIVE_ACK and ack.body == b"\x00"
-    assert sm.handle(Channel.SCOPE, addr(Channel.SCOPE), pkt(Channel.SCOPE, MsgType.KEEPALIVE, m.KEEPALIVE_BODY), 1) == []
+    (p, to, ack), = decoded(sm.handle(Channel.SCOPE, addr(Channel.SCOPE), pkt(Channel.SCOPE, MsgType.KEEPALIVE, m.KEEPALIVE_BODY), 1))
+    assert (p, to, ack.msg_type, ack.body) == (Channel.SCOPE, addr(Channel.SCOPE), MsgType.KEEPALIVE_ACK, bytes(4))
 
 
 def test_timeout_ends_session_and_unkeys():
@@ -234,8 +235,7 @@ def test_client_port_change_is_followed():
     full_setup(sm, sid)
     new = ("10.0.0.5", 41111)
     sm.handle(Channel.CAT, new, pkt(Channel.CAT, MsgType.KEEPALIVE, m.KEEPALIVE_BODY), 1)
-    (_, to, _), = decoded(sm.cat_from_radio("FA014074000;"))
-    assert to == new
+    assert [to for _, to, _ in decoded(sm.cat_from_radio("FA014074000;"))] == [new, new]
 
 
 @pytest.mark.parametrize("bad", [b"", b"\x01\x00"])
@@ -258,7 +258,8 @@ def test_audio_and_scope_only_after_port_init():
     assert sm.audio_chunk(pcm) == [] and sm.scope_frame(bytes(4096)) == []
     full_setup(sm, sid)
 
-    (port, to, pk), = decoded(sm.audio_chunk(pcm))
+    (port, to, pk), (_, _, copy) = decoded(sm.audio_chunk(pcm))
+    assert copy.body == pk.body and copy.seq != pk.seq
     assert (port, to) == (Channel.AUDIO, addr(Channel.AUDIO))
     assert pk.msg_type is MsgType.DATA_RESPONSE and pk.channel is Channel.AUDIO
     frame = m.parse_rx_audio(pk.body)

@@ -26,10 +26,9 @@ rtscts = false
 
 [cat]
 # Polled while a client is connected; replies go to the client like the
-# real unit's unsolicited meter frames. Which RM numbers the Yaesu software
-# needs is not known yet.
-poll_commands = ["RM1;"]
-poll_interval = 0.25
+# real unit's unsolicited meter frames, which are RM0.
+poll_commands = ["RM0;"]
+poll_interval = 0.1
 # Sent to the radio when a session ends or times out (safety: stop transmitting).
 on_session_end = "TX0;"
 

@@ -15,6 +15,7 @@ from ..scope.sources import ScopeSource
 from ..protocol import Channel, ProtocolError, decode
 from .session import (
     Action,
+    CatTable,
     CatToRadio,
     Send,
     SessionConfig,
@@ -37,7 +38,7 @@ class ServerConfig:
     base_port: int = 50000
     #: CAT commands polled while a client is connected, e.g. meters.
     poll_commands: tuple[str, ...] = ()
-    poll_interval: float = 0.25
+    poll_interval: float = 0.1
     tick_interval: float = 0.5
 
 
@@ -182,6 +183,8 @@ class ScuLanServer:
             elif isinstance(a, TxAudioToRadio):
                 if self.tx_audio is not None:
                     self.tx_audio.write(a.pcm)
+            elif isinstance(a, CatTable):
+                self._splitter.set_binary(a.lengths)
             elif isinstance(a, TxState):
                 log.info("transmitting" if a.on else "receiving")
             elif isinstance(a, SessionStarted):
@@ -204,7 +207,7 @@ class ScuLanServer:
         while True:
             text = await self._radio_writes.get()
             try:
-                await self.radio.write(text.encode("ascii", errors="replace"))
+                await self.radio.write(text.encode("latin-1", errors="replace"))
             except Exception:  # noqa: BLE001
                 log.exception("CAT write failed")
             finally:

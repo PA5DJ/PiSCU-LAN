@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
 from ..detect import AUTO, find_cat_port
+from ..protocol.constants import BINARY_CAT_LENGTHS
 
 log = logging.getLogger(__name__)
 
@@ -23,22 +24,48 @@ class CatTransport(Protocol):
 
 
 class FrameSplitter:
-    """Turns a CAT byte stream into ``;``-terminated frames."""
+    """Turns a CAT byte stream into ``;``-terminated frames.
+
+    Answers with binary data may have a ``;`` inside. Those have a fixed
+    length, which ``set_binary`` gives per prefix. Frames are latin-1 text, so
+    every byte survives.
+    """
 
     def __init__(self, max_len: int = 1024) -> None:
         self._buf = bytearray()
         self._max_len = max_len
+        self.set_binary(BINARY_CAT_LENGTHS)
+
+    def set_binary(self, lengths: Mapping[str, int]) -> None:
+        self._binary = [(prefix.encode("latin-1"), length) for prefix, length in lengths.items()]
+
+    def _frame_end(self) -> int:
+        """Length of the first frame in the buffer, 0 if it is not complete."""
+        for prefix, length in self._binary:
+            if self._buf.startswith(prefix):
+                # An ordinary answer with the same first letters ends at its first ";",
+                # with the next answer behind it.
+                if len(self._buf) < length:
+                    return 0
+                if self._buf[length - 1 : length] == b";":
+                    return length
+                break
+        return self._buf.find(b";") + 1
 
     def feed(self, data: bytes) -> list[str]:
         self._buf += data
         frames: list[str] = []
-        while (i := self._buf.find(b";")) >= 0:
-            raw = bytes(self._buf[: i + 1])
-            del self._buf[: i + 1]
-            text = raw.decode("ascii", errors="replace").strip("\r\n\x00 ")
-            if text and text != ";":
+        while True:
+            self._buf = self._buf.lstrip(b"\r\n\x00 ")
+            end = self._frame_end()
+            if not end:
+                break
+            text = self._buf[:end].decode("latin-1")
+            del self._buf[:end]
+            if text != ";":
                 frames.append(text)
-        if len(self._buf) > self._max_len:
+        longest = max((n for p, n in self._binary if self._buf.startswith(p)), default=0)
+        if len(self._buf) > max(self._max_len, longest):
             log.warning("discarding %d bytes of unterminated CAT data", len(self._buf))
             self._buf.clear()
         return frames

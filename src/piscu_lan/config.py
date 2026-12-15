@@ -153,7 +153,7 @@ def parse(data: dict) -> Config:
         on_session_end=_get(cat, "on_session_end", str, "TX0;"),
         ptt=ptt,
     )
-    polls = _get(cat, "poll_commands", list, ["RM1;"])
+    polls = _get(cat, "poll_commands", list, ["RM0;"])
     if not all(isinstance(p, str) and p.endswith(";") for p in polls):
         raise ConfigError("cat.poll_commands must be CAT commands ending in ';'")
     server = ServerConfig(
@@ -161,7 +161,7 @@ def parse(data: dict) -> Config:
         bind=_get(net, "bind", str, "0.0.0.0"),
         base_port=base_port,
         poll_commands=tuple(polls),
-        poll_interval=float(_get(cat, "poll_interval", (int, float), 0.25)),
+        poll_interval=float(_get(cat, "poll_interval", (int, float), 0.1)),
     )
     return Config(
         server=server,

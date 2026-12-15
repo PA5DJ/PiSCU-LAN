@@ -106,7 +106,7 @@ this repo's GPL-3.0). Everything is UDP, no TCP.
 | Port | Channel | Channel ID | Content |
 |---|---|---|---|
 | 50000 | CTRL | 0xFC | login, setup, keepalives |
-| 50001 | CAT | 0xFD | Yaesu CAT text (`FA;` → `FA007074000;`), plus unsolicited meters `RM1…RM6` |
+| 50001 | CAT | 0xFD | Yaesu CAT text (`FA;` → `FA007074000;`), plus unsolicited `RM0` meters. Every reply is sent twice |
 | 50002 | AUDIO | 0xFE | RX: 16 kHz, 16-bit, stereo PCM, 10 ms per packet (~100/s). TX: 4-byte session prefix + the same shape, every packet sent twice. "Audio open" (28 bytes) chooses format and buffers |
 | 50003 | SCOPE | 0xFA | 4096 bytes per packet, ~25/s, one sweep line per packet |
 
@@ -273,13 +273,30 @@ FTDX10 frames from the Yaesu_ACC_Spectrum project. Phase 0 still needs the radio
 Choices made in phase 2 where the spec is silent (marked `UNVERIFIED` in the code):
 
 - Setup acks echo the channel id of the request.
-- A CTRL keepalive is acked; keepalives on data ports are not.
-- The server sends each CAT reply once (clients send each command twice; duplicates are dropped
-  by `cmd_seq`).
-- Meters are polled (`cat.poll_commands`, default `RM1;`) and forwarded like the real unit's
-  unsolicited `RM` frames. Which `RM` numbers the Yaesu software needs is unknown.
+- Meters are polled (`cat.poll_commands`, default `RM0;`) and forwarded like the real unit's
+  unsolicited `RM0` frames (which it sends only when the value changes).
 - When a session ends (timeout, new login, shutdown) the radio gets `TX0;` as a safety measure.
 - After a failed login, further logins from that IP are ignored for 1 s.
+
+Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, two sessions;
+`tests/test_yaesu_software.py`):
+
+- Right after the login the software uploads a file on the CTRL channel (type DATA): a request
+  `putfile catcmd_table`, answered with `Ready`; then the file in one chunk, answered with an ack
+  and `Receive`. Without these answers it stops and logs in again. ShackAssistant and the protocol
+  specification do not have this step.
+- `catcmd_table` lists CAT answers with binary data as `length,prefix length,prefix` (`16,3,SPM`).
+  Such an answer may contain a `;`, so the CAT stream is split by length there, and CAT text is
+  latin-1 to keep every byte.
+- The unit acks keepalives on the data ports too, with four zero bytes (CTRL: one). The software
+  sends none on the audio port.
+- The unit sends every CAT and audio packet twice, with the same contents; scope packets once.
+- Message type `0x00` is a disconnect, acked with `0x80`.
+- Packet numbers of the software jump back and forth, so they say nothing about the order. In audio
+  the frame number (16 bits) does count up.
+- RX audio has a 1 at header byte 8, and buffers 2000/1000 although the client asked 2000/2000.
+- The last capability byte was `0B` on this unit. Not captured yet: transmitting, and the real
+  unit's way to switch on the radio.
 
 Phase 3 (RX audio and scope):
 

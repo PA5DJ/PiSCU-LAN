@@ -19,6 +19,9 @@ from .constants import (
     CREDENTIAL_FIELD_LEN,
     CREDENTIAL_MAX_LEN,
     DEFAULT_CAPABILITIES,
+    FILE_CHUNK_HEADER_LEN,
+    FILE_COMMAND,
+    FILE_REQUEST_LEN,
     SCOPE_BODY_LEN,
     SETUP_ID_AUDIO,
     SETUP_ID_CAT,
@@ -34,8 +37,10 @@ ZERO4 = b"\x00\x00\x00\x00"
 KEEPALIVE_BODY = ZERO4
 SETUP_ACK_BODY = ZERO4
 PORT_INIT_ACK_BODY = ZERO4
-#: The server acks a CTRL keepalive with a single zero byte.
+#: The server acks a CTRL keepalive with a single zero byte, one on a data port with four.
 KEEPALIVE_ACK_BODY = b"\x00"
+DATA_KEEPALIVE_ACK_BODY = ZERO4
+DISCONNECT_ACK_BODY = ZERO4
 
 
 def _session_prefix(session_id: int) -> bytes:
@@ -142,7 +147,75 @@ def build_port_init(session_id: int) -> bytes:
     return _session_prefix(session_id)
 
 
+# -------------------------------------------------------------------- file upload
+
+
+@dataclass(frozen=True, slots=True)
+class FileChunk:
+    number: int  # counts from 1
+    data: bytes
+    last: bool
+
+
+def build_file_request(session_id: int, name: str) -> bytes:
+    return (_session_prefix(session_id) + ZERO4 + FILE_COMMAND + name.encode("ascii")).ljust(FILE_REQUEST_LEN, b"\x00")
+
+
+def build_file_chunk(session_id: int, number: int, data: bytes, block_size: int = 256) -> bytes:
+    return (
+        _session_prefix(session_id)
+        + number.to_bytes(4, "little")
+        + bytes(2)
+        + len(data).to_bytes(2, "little")
+        + block_size.to_bytes(2, "little")
+        + bytes(2)
+        + data
+    )
+
+
+def parse_file_message(body: bytes) -> str | FileChunk:
+    """A DATA body on the CTRL port: the name of the file that comes, or a piece of it."""
+    if len(body) < 8:
+        raise ProtocolError(f"file message too short: {len(body)} bytes")
+    number = int.from_bytes(body[4:8], "little")
+    if number == 0:
+        if not body[8:].startswith(FILE_COMMAND):
+            raise ProtocolError("unknown CTRL command")
+        return _parse_credential(body[8 + len(FILE_COMMAND) :])
+    if len(body) < FILE_CHUNK_HEADER_LEN:
+        raise ProtocolError(f"file chunk too short: {len(body)} bytes")
+    data = bytes(body[FILE_CHUNK_HEADER_LEN:])
+    length = int.from_bytes(body[10:12], "little")
+    if length != len(data):
+        raise ProtocolError(f"file chunk holds {len(data)} bytes, header says {length}")
+    # UNVERIFIED: only a one-chunk file has been seen; 256 looks like the block size.
+    return FileChunk(number, data, last=length < int.from_bytes(body[12:14], "little"))
+
+
+def build_file_text(session_id: int, text: str) -> bytes:
+    """The unit's answers ``Ready`` and ``Receive``."""
+    return _session_prefix(session_id) + ZERO4 + text.encode("ascii") + b"\x00"
+
+
+def build_file_chunk_ack(session_id: int, number: int) -> bytes:
+    return _session_prefix(session_id) + number.to_bytes(4, "little") + ZERO4 + b"\x02\x00\x00\x00"
+
+
+def parse_cat_table(data: bytes) -> dict[str, int]:
+    """Lines ``length,prefix length,prefix``, e.g. ``16,3,SPM``. Skips what it cannot read."""
+    table = {}
+    for line in data.decode("latin-1").splitlines():
+        length, _, rest = line.partition(",")
+        size, _, prefix = rest.partition(",")
+        if length.isdecimal() and size.isdecimal() and prefix and len(prefix) == int(size) < int(length) <= 65536:
+            table[prefix] = int(length)
+    return table
+
+
 # ---------------------------------------------------------------------------- CAT
+#
+# latin-1 maps every byte to one character and back: some commands and answers
+# (``SPr``, ``SPM``) carry binary data.
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,7 +237,7 @@ class CatResponse:
 
 def build_cat_command(session_id: int, cmd_seq: int, text: str) -> bytes:
     """``[sid, 0,0,0, cmd_seq, 0,0,0] + ASCII``."""
-    return _session_prefix(session_id) + bytes((cmd_seq & 0xFF,)) + _PAD3 + text.encode("ascii")
+    return _session_prefix(session_id) + bytes((cmd_seq & 0xFF,)) + _PAD3 + text.encode("latin-1", errors="replace")
 
 
 def parse_cat_command(body: bytes) -> CatCommand:
@@ -173,19 +246,19 @@ def parse_cat_command(body: bytes) -> CatCommand:
     return CatCommand(
         session_id=body[0],
         cmd_seq=body[4],
-        text=body[8:].decode("ascii", errors="replace"),
+        text=body[8:].decode("latin-1"),
     )
 
 
 def build_cat_response(resp_seq: int, text: str) -> bytes:
     """``[resp_seq, 0,0,0] + ASCII``."""
-    return bytes((resp_seq & 0xFF,)) + _PAD3 + text.encode("ascii")
+    return bytes((resp_seq & 0xFF,)) + _PAD3 + text.encode("latin-1", errors="replace")
 
 
 def parse_cat_response(body: bytes) -> CatResponse:
     if len(body) < 4:
         raise ProtocolError(f"CAT response body too short: {len(body)} bytes")
-    return CatResponse(resp_seq=body[0], text=body[4:].decode("ascii", errors="replace"))
+    return CatResponse(resp_seq=body[0], text=body[4:].decode("latin-1"))
 
 
 def split_cat(text: str) -> list[str]:
@@ -226,7 +299,7 @@ class CatDeduplicator:
 class AudioFrame:
     """One RX audio packet: 10 ms, interleaved stereo. ``pcm`` is u-Law if codec is 3."""
 
-    frame_seq: int
+    frame_seq: int  # 16 bits
     pcm: bytes
     sample_rate: int = AUDIO_SAMPLE_RATE
     param_a: int = 2000
@@ -238,9 +311,11 @@ class AudioFrame:
 def build_rx_audio(frame: AudioFrame) -> bytes:
     """24-byte inner header + audio: 664 bytes for 10 ms of PCM 16 kHz."""
     header = (
-        bytes((frame.frame_seq & 0xFF, 0, frame.codec, AUDIO_CHANNELS))
+        (frame.frame_seq & 0xFFFF).to_bytes(2, "little")
+        + bytes((frame.codec, AUDIO_CHANNELS))
         + frame.sample_rate.to_bytes(4, "little")
-        + bytes(8)
+        + b"\x01"
+        + bytes(7)
         + frame.param_a.to_bytes(2, "little")
         + frame.param_b.to_bytes(2, "little")
         + bytes(frame.levels)
@@ -258,7 +333,7 @@ def parse_rx_audio(body: bytes) -> AudioFrame:
     if len(pcm) != pcm_len:
         raise ProtocolError(f"audio body holds {len(pcm)} PCM bytes, header says {pcm_len}")
     return AudioFrame(
-        frame_seq=body[0],
+        frame_seq=int.from_bytes(body[0:2], "little"),
         pcm=bytes(pcm),
         sample_rate=int.from_bytes(body[4:8], "little"),
         param_a=int.from_bytes(body[16:18], "little"),
@@ -277,6 +352,7 @@ class TxAudio:
     """
 
     session_id: int
+    frame_seq: int  # the low byte: what the next one means differs per client
     codec: int  # 1 = PCM, 3 = u-Law
     channels: int
     sample_rate: int
@@ -310,6 +386,7 @@ def parse_tx_audio(body: bytes) -> TxAudio:
         raise ProtocolError(f"TX audio body holds {len(data)} bytes, header says {length}")
     return TxAudio(
         session_id=body[0],
+        frame_seq=body[4],
         codec=body[6],
         channels=body[7],
         sample_rate=int.from_bytes(body[8:12], "little"),

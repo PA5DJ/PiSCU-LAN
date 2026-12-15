@@ -80,6 +80,7 @@ class ScuLanClient:
         self._seq = {c: SeqCounter() for c in PORTS}
         self._cmd_seq = SeqCounter()
         self._tx_audio_seq = SeqCounter(0xFF)
+        self._last_body: dict[Channel, bytes] = {}
         self._waiters: dict[tuple[Channel, MsgType], asyncio.Future[Packet]] = {}
         self._keepalive: asyncio.Task | None = None
 
@@ -90,6 +91,10 @@ class ScuLanClient:
         if fut is not None and not fut.done():
             fut.set_result(packet)
             return
+        if port in (Channel.CAT, Channel.AUDIO) and packet.msg_type is MsgType.DATA_RESPONSE:
+            if packet.body == self._last_body.get(port):
+                return  # the unit sends everything twice
+            self._last_body[port] = packet.body
         if port is Channel.CAT and packet.msg_type is MsgType.DATA_RESPONSE:
             try:
                 text = m.parse_cat_response(packet.body).text

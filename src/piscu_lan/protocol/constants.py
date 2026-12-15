@@ -52,12 +52,14 @@ class MsgType(IntEnum):
     Bit 7 is set on server-to-client messages.
     """
 
+    DISCONNECT = 0x00
     SETUP = 0x01
     AUTH = 0x03
     KEEPALIVE = 0x05
     PORT_INIT = 0x06
     DATA = 0x07
 
+    DISCONNECT_ACK = 0x80
     SETUP_ACK = 0x81
     AUTH_RESPONSE = 0x83
     KEEPALIVE_ACK = 0x85
@@ -103,6 +105,28 @@ INIT_PACKETS = tuple(
         "5a5a0e000001052025dadcd9dddedfdcddd2",
     )
 )
+
+# File upload on the CTRL channel. Yaesu's own software sends "catcmd_table"
+# right after the login and does not go on without the answers.
+FILE_REQUEST_LEN = 264
+FILE_CHUNK_HEADER_LEN = 16
+FILE_COMMAND = b"putfile "
+CAT_TABLE_FILE = "catcmd_table"
+
+#: CAT answers with binary data, which may contain ``;``: prefix -> total length.
+#: This is the catcmd_table that Yaesu's software uploads for an FTDX10.
+BINARY_CAT_LENGTHS = {
+    "SPM": 16,
+    "SPW": 9,
+    "SPR": 9,
+    "SPw": 9,
+    "SPr": 9,
+    "SPA": 427,
+    "SPN": 7,
+    "E0": 229,
+    "E8": 10573,
+    "EX040101": 21,
+}
 
 # Audio
 AUDIO_SAMPLE_RATE = 16000

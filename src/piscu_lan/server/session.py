@@ -21,6 +21,7 @@ from ..audio.formats import AudioFormat, RxEncoder, TxDecoder
 from ..protocol import Channel, MsgType, Packet, ProtocolError, SeqCounter, encode
 from ..protocol import messages as m
 from ..protocol.constants import (
+    CAT_TABLE_FILE,
     DEFAULT_CAPABILITIES,
     SETUP_ID_AUDIO,
     SETUP_ID_CAT,
@@ -29,6 +30,9 @@ from ..protocol.constants import (
 from .ptt import PttConfig, PttGuard
 
 log = logging.getLogger(__name__)
+
+#: Largest file a client may upload, in bytes.
+MAX_UPLOAD = 16384
 
 Address = tuple[str, int]
 
@@ -77,7 +81,14 @@ class TxAudioToRadio:
     pcm: bytes
 
 
-Action = Send | CatToRadio | SessionStarted | SessionEnded | TxState | TxAudioToRadio
+@dataclass(frozen=True, slots=True)
+class CatTable:
+    """The client's list of CAT answers with binary data: prefix -> length."""
+
+    lengths: dict[str, int]
+
+
+Action = Send | CatToRadio | SessionStarted | SessionEnded | TxState | TxAudioToRadio | CatTable
 
 
 # --------------------------------------------------------------------- accounts
@@ -117,16 +128,17 @@ class Session:
     )
     cat_dedup: m.CatDeduplicator = field(default_factory=m.CatDeduplicator)
     resp_seq: SeqCounter = field(default_factory=SeqCounter)
-    audio_seq: SeqCounter = field(default_factory=lambda: SeqCounter(0xFF))
+    audio_seq: int = 0  # 16 bits
     channels_ready: set[Channel] = field(default_factory=set)
     tx_audio_seq: int = 0
+    upload_name: str = ""
+    upload: bytearray = field(default_factory=bytearray)
     tx_audio_at: float | None = None  # time of the last TX audio packet
     tx_audio_refused: bool = False
     tx_audio_last: bytes = b""
     tx_decoder: TxDecoder = field(default_factory=TxDecoder)
     rx_encoder: RxEncoder = field(default_factory=lambda: RxEncoder(AudioFormat()))
-    #: The client's send and receive buffer, echoed in RX packets (0.1 ms).
-    audio_buffers: tuple[int, int] = (2000, 1000)
+    audio_open: tuple = ()  # what the client last chose, for the log
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,7 +193,10 @@ class SessionManager:
         if packet.msg_type is MsgType.KEEPALIVE:
             if port is Channel.CTRL:
                 return [self._send(Channel.CTRL, packet.channel, MsgType.KEEPALIVE_ACK, m.KEEPALIVE_ACK_BODY)]
-            return []
+            return [self._send(port, port, MsgType.KEEPALIVE_ACK, m.DATA_KEEPALIVE_ACK_BODY)]
+
+        if packet.msg_type is MsgType.DISCONNECT:
+            return self._on_disconnect(port, packet, now)
 
         if packet.msg_type is MsgType.SETUP:
             return self._on_setup(port, packet)
@@ -194,6 +209,8 @@ class SessionManager:
                 return self._on_cat(packet, now)
             if port is Channel.AUDIO:
                 return self._on_tx_audio(packet, now)
+            if port is Channel.CTRL:
+                return self._on_file(packet)
             return []
 
         return []
@@ -214,7 +231,7 @@ class SessionManager:
         if s is None or Channel.CAT not in s.channels_ready:
             return []
         body = m.build_cat_response(s.resp_seq.next(), text)
-        return [self._send(Channel.CAT, Channel.CAT, MsgType.DATA_RESPONSE, body)]
+        return self._send_twice(Channel.CAT, body)
 
     def audio_chunk(self, pcm: bytes) -> list[Action]:
         """Wrap 10 ms of 16 kHz stereo PCM (640 bytes) for the audio port."""
@@ -223,15 +240,13 @@ class SessionManager:
             return []
         fmt = s.rx_encoder.format
         frame = m.AudioFrame(
-            frame_seq=s.audio_seq.next(),
+            frame_seq=s.audio_seq,
             pcm=s.rx_encoder(pcm),
             sample_rate=fmt.rate,
-            param_a=s.audio_buffers[0],
-            param_b=s.audio_buffers[1],
             codec=fmt.codec,
         )
-        body = m.build_rx_audio(frame)
-        return [self._send(Channel.AUDIO, Channel.AUDIO, MsgType.DATA_RESPONSE, body)]
+        s.audio_seq = (s.audio_seq + 1) & 0xFFFF
+        return self._send_twice(Channel.AUDIO, m.build_rx_audio(frame))
 
     def scope_frame(self, body: bytes) -> list[Action]:
         """Send one 4096-byte scope body to the scope port."""
@@ -250,6 +265,50 @@ class SessionManager:
         assert s is not None
         addr = s.addrs[port]
         return Send(port, addr, encode(s.seq[port].next(), channel_id, msg_type, body))
+
+    def _send_twice(self, port: Channel, body: bytes) -> list[Action]:
+        """The unit sends CAT and audio twice, in case one gets lost. Clients drop the copy."""
+        return [self._send(port, port, MsgType.DATA_RESPONSE, body) for _ in range(2)]
+
+    def _on_disconnect(self, port: Channel, packet: Packet, now: float) -> list[Action]:
+        if port is not Channel.CTRL or self._session_body(packet) is None:
+            return []
+        ack = self._send(Channel.CTRL, packet.channel, MsgType.DISCONNECT_ACK, m.DISCONNECT_ACK_BODY)
+        return [ack, *self._end("client disconnected", now)]
+
+    def _on_file(self, packet: Packet) -> list[Action]:
+        """Yaesu's software uploads its ``catcmd_table`` first and waits for these answers."""
+        s = self.session
+        assert s is not None
+        if self._session_body(packet) is None:
+            return []
+        try:
+            message = m.parse_file_message(packet.body)
+        except ProtocolError as exc:
+            log.debug("dropped CTRL data: %s", exc)
+            return []
+
+        def answer(body: bytes) -> Send:
+            return self._send(Channel.CTRL, Channel.CTRL, MsgType.DATA_RESPONSE, body)
+
+        if isinstance(message, str):
+            s.upload_name = message
+            s.upload.clear()
+            return [answer(m.build_file_text(s.session_id, "Ready"))]
+        if not s.upload_name:
+            return []
+        if len(s.upload) + len(message.data) > MAX_UPLOAD:
+            log.warning("file %r from the client is too large", s.upload_name)
+            s.upload_name = ""
+            return []
+        s.upload += message.data
+        actions: list[Action] = [answer(m.build_file_chunk_ack(s.session_id, message.number))]
+        if message.last:
+            actions.append(answer(m.build_file_text(s.session_id, "Receive")))
+            if s.upload_name == CAT_TABLE_FILE and (table := m.parse_cat_table(bytes(s.upload))):
+                actions.append(CatTable(table))
+            s.upload_name = ""
+        return actions
 
     def _on_auth(self, addr: Address, packet: Packet, now: float) -> list[Action]:
         ip = addr[0]
@@ -356,26 +415,28 @@ class SessionManager:
         # of their own, but the same contents.
         if packet.body == s.tx_audio_last:
             return []
-        # Late packets would be out of place. After a pause the one-byte
-        # packet number may have wrapped, so it says nothing then.
+        # Late packets would be out of place. The packet number cannot tell:
+        # Yaesu's software does not count it up one by one. The frame number
+        # it can, but after a pause that byte may have wrapped.
         recent = s.tx_audio_at is not None and now - s.tx_audio_at < 0.5
-        if recent and (s.tx_audio_seq - packet.seq) & 0xFF < 16:
+        if recent and 0 < (s.tx_audio_seq - audio.frame_seq) & 0xFF < 16:
             return []
         s.tx_audio_last = packet.body
-        s.tx_audio_seq = packet.seq
+        s.tx_audio_seq = audio.frame_seq
         s.tx_audio_at = now
         return [TxAudioToRadio(s.tx_decoder(fmt, audio.data))]
 
     def _on_audio_open(self, fmt: AudioFormat, audio: m.TxAudio) -> None:
         s = self.session
         assert s is not None
-        buffers = (audio.send_buffer, audio.receive_buffer)
+        chosen = (fmt, audio.send_buffer, audio.receive_buffer)
+        if chosen == s.audio_open:
+            return  # the second copy
+        log.info("client chose audio %s, buffers %g / %g ms", fmt, chosen[1] / 10, chosen[2] / 10)
+        s.audio_open = chosen
         encoder = RxEncoder(fmt)
-        if (encoder.format, buffers) == (s.rx_encoder.format, s.audio_buffers):
-            return  # the second copy, or what we do already
-        log.info("client chose audio %s, buffers %g / %g ms", fmt, buffers[0] / 10, buffers[1] / 10)
-        s.rx_encoder = encoder
-        s.audio_buffers = buffers
+        if encoder.format != s.rx_encoder.format:
+            s.rx_encoder = encoder
 
     def _end(self, reason: str, now: float) -> list[Action]:
         s = self.session
