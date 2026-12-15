@@ -5,7 +5,7 @@ const MODELS = ["FTDX10", "FTDX101D", "FTDX101MP", "FT-710"];
 const DX_MENU = [
   ["RADIO SETTING, MODE SSB, AM and FM: MOD SOURCE", "REAR"],
   ["RADIO SETTING, MODE SSB, AM and FM: REAR SELECT", "USB"],
-  ["OPERATION SETTING, GENERAL: CAT-1 RATE", "115200bps"],
+  ["OPERATION SETTING, GENERAL: CAT-1 RATE", "38400bps"],
   ["OPERATION SETTING, GENERAL: CAT TIME OUT TIMER", "10msec"],
   ["OPERATION SETTING, GENERAL: CAT RTS", "ON"],
   ["OPERATION SETTING, TX GENERAL: VOX SELECT", "DATA"],
@@ -14,13 +14,13 @@ const DX_MENU = [
 const FT710_MENU = [
   ["RADIO SETTING, MODE SSB, AM and FM: MOD SOURCE", "AUTO or USB"],
   ["RADIO SETTING, MODE SSB, AM and FM: USB MOD GAIN", "95"],
-  ["OPERATION SETTING, GENERAL: CAT-1 RATE", "115200bps"],
+  ["OPERATION SETTING, GENERAL: CAT-1 RATE", "38400bps"],
   ["OPERATION SETTING, GENERAL: CAT-1 TIME OUT TIMER", "10msec"],
   ["OPERATION SETTING, TX GENERAL: VOX SELECT", "USB"],
   ["OPERATION SETTING, GENERAL: TX TIME OUT TIMER", "1 to 30 min"],
   ["OPERATION SETTING, GENERAL: SCU-LAN10", "ON"],
 ];
-const BAUDS = [4800, 9600, 19200, 38400, 115200];
+const BAUDS = [4800, 9600, 19200, 38400];
 const PAGES = ["status", "scope", "settings", "network", "users", "update"];
 // GPIO number to pin on the 40-pin header.
 const HEADER = { 2: 3, 3: 5, 4: 7, 14: 8, 15: 10, 17: 11, 18: 12, 27: 13, 22: 15, 23: 16, 24: 18, 10: 19, 9: 21, 25: 22,
@@ -174,8 +174,8 @@ $("find-radio").addEventListener("click", () => run($("find-radio"), async () =>
   device($("found"), true, "Looking…");
   try {
     const radio = await api("find-radio", {});
-    $("w-baud").value = radio.baudrate;
     if (radio.model) $("w-model").value = radio.model;
+    $("w-baud").value = radio.baudrate;
     showMenu();
     device($("found"), !!radio.model, radio.model ? `Found: ${radio.model} at ${radio.baudrate} baud.` :
       `A radio answers, but its type (ID ${radio.id}) is not supported.`);

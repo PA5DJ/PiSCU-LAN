@@ -23,7 +23,7 @@ class RadioConfig:
     #: Serial device, pyserial URL, "auto" (the radio's CAT port) or "simulate".
     port: str = SIMULATE
     model: str = "FTDX10"
-    baudrate: int = 115200
+    baudrate: int = 38400
     rtscts: bool = False
 
 
@@ -166,7 +166,7 @@ def parse(data: dict) -> Config:
         radio=RadioConfig(
             port=_get(radio, "port", str, SIMULATE),
             model=_get(radio, "model", str, "FTDX10"),
-            baudrate=_get(radio, "baudrate", int, 115200),
+            baudrate=_get(radio, "baudrate", int, 38400),
             rtscts=_get(radio, "rtscts", bool, False),
         ),
         audio=_parse_audio(aud),

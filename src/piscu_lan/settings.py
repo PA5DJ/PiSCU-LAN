@@ -17,7 +17,8 @@ from pathlib import Path
 from .config import AUTO, ConfigError, parse
 
 MODELS = ("FTDX10", "FTDX101D", "FTDX101MP", "FT-710")
-BAUDRATES = (4800, 9600, 19200, 38400, 115200)
+#: The radios go no faster than 38400 on USB.
+BAUDRATES = (4800, 9600, 19200, 38400)
 HEADER = "# PiSCU-LAN, written by its web interface.\n# All settings with explanation: config/piscu-lan.example.toml\n"
 #: What the client can send: 33 bytes, zero-terminated.
 MAX_LOGIN = 32

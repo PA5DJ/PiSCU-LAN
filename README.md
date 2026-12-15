@@ -39,7 +39,7 @@ same address shows the status, a live scope, settings, network, users, log and u
 - **Users:** up to 10, each with a username of 4 to 32 and a password of 10 to 32 characters. One can be
   connected at a time, and each can change all settings.
 - **Radio menu:** the wizard lists the settings from Yaesu's SCU-LAN10 manual, such as CAT-1 RATE
-  115200bps.
+  38400bps.
 
 The installer has not been run on a Pi yet.
 

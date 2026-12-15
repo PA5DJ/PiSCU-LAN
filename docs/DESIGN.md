@@ -38,7 +38,7 @@ Key facts (sources at the end):
 
 | Part | Details |
 |---|---|
-| CAT | CP2105, "Enhanced COM Port", 38400 baud 8N1 (the manual mentions both 38400 and 115200: verify) |
+| CAT | CP2105, "Enhanced COM Port", 38400 baud 8N1, the maximum (the manual also mentions 115200, which is wrong) |
 | Audio | USB audio codec inside the radio. Menu: MOD SOURCE = REAR/USB, VOX SELECT = DATA/USB |
 | Scope, FTDX10 / FTDX101 | SPI on the **ACC socket**, the radio is the SPI **master** (measured by the Yaesu_ACC_Spectrum project, see below) |
 | Scope, FT-710 | FTDI **FT4222H** USB-to-SPI bridge inside the radio, VID:PID `0403:601c`, only present with menu **SCU-LAN10 = ON** (EX030126). It stands in for the ACC route |
@@ -345,7 +345,8 @@ Phase 5:
   accounts; here ten. The last one cannot be removed, where the SCU-LAN10 returns to its factory login.
 - **Defaults from Yaesu's installation manual** (2310-C): UDP 50000, PCM 16 kHz, buffers 200/100 ms
   and the radio menu list in the wizard. For the CAT rate the manual contradicts itself: the text
-  says 38400, the menu line 115200bps. The default is 115200; "Find the radio" tries all rates.
+  says 38400, the menu line 115200bps. 38400 is the maximum on USB for all four radios,
+  so that is the default and the highest choice.
 - **Scope in the browser**: spectrum and waterfall of the main receiver, about 10 frames per second,
   also without a client connected. The VFO frequency is shown for the FTDX10 and FTDX101, whose
   frames have it at a known place.

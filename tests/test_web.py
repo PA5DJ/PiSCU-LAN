@@ -275,6 +275,7 @@ def test_udp_port_in_use_is_shown_not_fatal(tmp_path):
         {"model": "IC-705"},
         {"port": "/dev/x\n"},
         {"baudrate": "38400"},
+        {"baudrate": 115200},
         {"base_port": 80},
         {"gpio": 26},
         {"gpio": True},
