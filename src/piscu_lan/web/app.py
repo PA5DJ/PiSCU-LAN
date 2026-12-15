@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import secrets
 import socket
 import time
@@ -65,12 +66,19 @@ class RecentLog(logging.Handler):
 
 
 def newest_commit() -> str:
+    """Asks as git does: GitHub's API only answers 60 times an hour for a whole home network."""
     request = urllib.request.Request(
-        f"https://api.github.com/repos/{REPO}/commits/main",
-        headers={"Accept": "application/vnd.github.sha", "User-Agent": "PiSCU-LAN"},
+        f"https://github.com/{REPO}/info/refs?service=git-upload-pack", headers={"User-Agent": "PiSCU-LAN"}
     )
     with urllib.request.urlopen(request, timeout=10) as r:
-        return r.read(100).decode("ascii").strip()
+        return commit_of_main(r.read(1_000_000))
+
+
+def commit_of_main(refs: bytes) -> str:
+    found = re.search(rb"([0-9a-f]{40}) refs/heads/main\n", refs)
+    if not found:
+        raise ValueError("it gave no version")
+    return found[1].decode()
 
 
 class WebApp:

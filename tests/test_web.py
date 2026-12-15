@@ -20,7 +20,7 @@ from piscu_lan.network import Network
 from piscu_lan.probe import probe_radio
 from piscu_lan.server.udp import ScuLanServer
 from piscu_lan.web import app as web_app
-from piscu_lan.web.app import RecentLog, WebApp
+from piscu_lan.web.app import RecentLog, WebApp, commit_of_main
 
 from test_network import CLUB, FIXED, HOME, WIRED, FakeNmcli
 
@@ -414,3 +414,14 @@ def test_page_knows_every_step_of_the_installer():
     script = (ROOT / "src/piscu_lan/web/static/app.js").read_text("utf-8")
     known = script.partition("UPDATE_STEPS = {")[2].partition("}")[0]
     assert all(name in known for _, name in steps[:-1])
+
+
+def test_newest_version_comes_from_gits_list_of_branches():
+    a, b, c = "a" * 40, "b" * 40, "c" * 40
+    refs = (
+        f"001e# service=git-upload-pack\n0000015{a} HEAD\0multi_ack symref=HEAD:refs/heads/main agent=git\n"
+        f"003d{b} refs/heads/main\n0041{c} refs/heads/main-old\n0000"
+    ).encode()
+    assert commit_of_main(refs) == b
+    with pytest.raises(ValueError):
+        commit_of_main(b"<html>no</html>")

@@ -55,8 +55,9 @@ main() {
         cp -r "$here"/{pyproject.toml,README.md,LICENSE,src,native,deploy} "$src/"
     else
         step 35 "Download from GitHub"
-        commit=$(curl -fsSL -H "Accept: application/vnd.github.sha" \
-            "https://api.github.com/repos/$REPO/commits/main")
+        # As git asks it: GitHub's API only answers 60 times an hour for a whole home network.
+        commit=$(curl -fsSL "https://github.com/$REPO/info/refs?service=git-upload-pack" | tr '\0' '\n' |
+            sed -nE 's|^[0-9a-f]{4}([0-9a-f]{40}) refs/heads/main$|\1|p')
         [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "GitHub gave no version"
         curl -fsSL "https://codeload.github.com/$REPO/tar.gz/$commit" |
             tar -xz -C "$src" --strip-components=1
