@@ -1,0 +1,40 @@
+name: SD card image
+
+# Started by hand, and when the way the image is made changes.
+on:
+  workflow_dispatch:
+  push:
+    paths: [deploy/image.sh, .github/workflows/image.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q systemd-container parted xz-utils
+      - name: Make the image
+        run: sudo PISCU_COMMIT="$GITHUB_SHA" deploy/image.sh piscu-lan.img
+      - name: Start it
+        run: sudo deploy/image.sh --test piscu-lan.img
+      - name: Compress
+        run: |
+          name=piscu-lan-$(date +%Y-%m-%d)-${GITHUB_SHA::7}.img
+          sudo mv piscu-lan.img "$name"
+          mkdir out
+          xz -T0 -6 -c "$name" > "out/$name.xz"
+          cd out
+          sha256sum "$name.xz" | tee "$name.xz.sha256"
+          ls -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piscu-lan-image
+          path: out/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error

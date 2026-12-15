@@ -602,7 +602,13 @@ for (const section of [$("login"), $("code")]) {
 async function start() {
   showError(null);
   const state = await api("state");
-  if (!state.login) show(state.new ? "code" : "login");
+  if (!state.login) {
+    for (const element of document.querySelectorAll("#code .with-code")) element.hidden = state.setup !== "code";
+    $("setup-code").required = state.setup === "code";
+    $("setup-closed").hidden = state.setup !== "closed";
+    $("code").querySelector("form").hidden = state.setup === "closed";
+    show(state.new ? "code" : "login");
+  }
   else if (state.new) await wizard();
   else {
     const { confirm: seconds } = await api("network/confirm");

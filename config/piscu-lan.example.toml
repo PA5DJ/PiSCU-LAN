@@ -83,6 +83,9 @@ port = 0
 bind = "0.0.0.0"
 # What the wizard asks for; removed when it is done. Empty: see the log.
 setup_code = ""
+# The SD card image has no code of its own. There the wizard works without one
+# for this many minutes after the Pi started, and then not until a restart.
+setup_minutes = 0
 
 [session]
 # Seconds without packets from the client before the session ends.

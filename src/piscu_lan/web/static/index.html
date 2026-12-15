@@ -39,12 +39,13 @@
 
   <section id="code" hidden>
     <h1>Set up PiSCU-LAN</h1>
-    <p>Connect the radio to the Pi with its USB cable and switch it on. Then enter the setup code that the installer showed.</p>
+    <p>Connect the radio to the Pi with its USB cable and switch it on.<span class="with-code"> Then enter the setup code that the installer showed.</span></p>
+    <p id="setup-closed" class="warning">For safety the setup works only in the first half hour after the Pi starts. Unplug the Pi, plug it in again and reload this page after a minute.</p>
     <form>
-      <label>Setup code <input id="setup-code" name="code" inputmode="numeric" autocomplete="off" required></label>
+      <label class="with-code">Setup code <input id="setup-code" name="code" inputmode="numeric" autocomplete="off" required></label>
       <button>Start</button>
     </form>
-    <p class="hint">Code lost? On the Pi: <code>sudo grep setup_code /etc/piscu-lan/piscu-lan.toml</code></p>
+    <p class="hint with-code">Code lost? On the Pi: <code>sudo grep setup_code /etc/piscu-lan/piscu-lan.toml</code></p>
   </section>
 
   <section id="wizard" hidden>

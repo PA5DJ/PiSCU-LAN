@@ -69,6 +69,8 @@ class WebConfig:
     bind: str = "0.0.0.0"
     #: Asked by the installation wizard, until there is an account.
     setup_code: str = ""
+    #: The wizard needs no code this many minutes after the Pi started (SD card image).
+    setup_minutes: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,6 +184,7 @@ def parse(data: dict) -> Config:
             port=web_port,
             bind=_get(web, "bind", str, "0.0.0.0"),
             setup_code=_get(web, "setup_code", str, ""),
+            setup_minutes=_get(web, "setup_minutes", int, 0),
         ),
     )
 

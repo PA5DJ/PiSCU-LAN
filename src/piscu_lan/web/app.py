@@ -92,6 +92,15 @@ class WebApp:
         return not self.data.get("account")
 
     @property
+    def setup(self) -> str:
+        """How the wizard opens: with a "code", "open" without one, or "closed" until a restart."""
+        minutes = self.config.web.setup_minutes
+        if not minutes:
+            return "code"
+        # On Linux this clock starts with the Pi, so restarting this program does not help.
+        return "open" if time.monotonic() < minutes * 60 else "closed"
+
+    @property
     def port(self) -> int:
         return self._http.sockets[0].getsockname()[1]
 
@@ -103,7 +112,10 @@ class WebApp:
         self._http = await serve(self.handle, web.bind, web.port)
         log.info("web interface on port %d", self.port)
         if self.new:
-            log.info("not set up yet: open the web interface, setup code %s", self.code)
+            if self.setup == "code":
+                log.info("not set up yet: open the web interface, setup code %s", self.code)
+            else:
+                log.info("not set up yet: open the web interface within %d minutes after the start", web.setup_minutes)
         else:
             await self._start_server()
 
@@ -135,7 +147,8 @@ class WebApp:
             data = settings.update(self.data, form)
             if not data.get("account"):
                 raise ConfigError("choose a username and password")
-            data.get("web", {}).pop("setup_code", None)
+            for key in ("setup_code", "setup_minutes"):
+                data.get("web", {}).pop(key, None)
             await self._save(data)
             await self._stop_server()
             await self._start_server()
@@ -173,13 +186,18 @@ class WebApp:
         return Response.json({}, **{"Set-Cookie": cookie})
 
     async def state(self, request: Request) -> Response:
-        return Response.json({"new": self.new, "login": self._logged_in(request), "version": __version__})
+        state = {"new": self.new, "login": self._logged_in(request), "version": __version__}
+        return Response.json(state | ({"setup": self.setup} if self.new else {}))
 
     async def login(self, request: Request) -> Response:
         form = request.json()
         name = ""
         async with self._checking:  # one at a time, so guessing stays slow
-            if self.new:
+            if self.new and self.setup != "code":
+                if self.setup == "closed":
+                    raise HttpError(403, "the time for the setup is over: restart the Pi")
+                ok = True
+            elif self.new:
                 ok = secrets.compare_digest(str(form.get("code", "")).strip().encode(), self.code.encode())
             else:
                 name, password = str(form.get("username", "")), str(form.get("password", ""))

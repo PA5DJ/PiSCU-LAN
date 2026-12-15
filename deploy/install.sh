@@ -12,6 +12,7 @@ APP=/opt/piscu-lan
 CONFIG_DIR=/etc/piscu-lan
 CONFIG=$CONFIG_DIR/piscu-lan.toml
 MODEL_FILE=${PISCU_MODEL_FILE:-/proc/device-tree/model} # another file only for tests
+IMAGE=${PISCU_IMAGE:-} # set by image.sh: install into an SD card image that is not running
 
 fail() {
     echo "$*" >&2
@@ -24,6 +25,7 @@ main() {
     [ "$(dpkg --print-architecture)" = arm64 ] || fail "The 64-bit version of Raspberry Pi OS is needed"
     local model=unknown
     [ ! -r "$MODEL_FILE" ] || model=$(tr -d '\0' < "$MODEL_FILE")
+    [ -z "$IMAGE" ] || model="Raspberry Pi 5"
     case "$model" in
         "Raspberry Pi 5"* | "Raspberry Pi 500"* | "Raspberry Pi Compute Module 5"*) ;;
         *) fail "PiSCU-LAN needs a Raspberry Pi 5 (this is: $model)" ;;
@@ -38,7 +40,7 @@ main() {
 
     WORK=$(mktemp -d)
     trap 'rm -rf "$WORK"' EXIT
-    local src=$WORK/src commit=checkout
+    local src=$WORK/src commit=${PISCU_COMMIT:-checkout}
     mkdir "$src"
     local here=${BASH_SOURCE[0]:-}
     if [ -n "$here" ] && [ -f "$(dirname "$here")/../pyproject.toml" ]; then
@@ -69,19 +71,27 @@ main() {
         local code
         code=$(python3 -c 'import secrets; print(f"{secrets.randbelow(10**6):06d}")')
         sed "s/@SETUP_CODE@/$code/" "$src/deploy/piscu-lan.toml" > "$WORK/config"
+        # An image is the same for everybody, so it cannot have a secret code.
+        [ -z "$IMAGE" ] || sed -i 's/^setup_code = .*/setup_minutes = 30/' "$WORK/config"
         install -m 600 -o piscu -g piscu "$WORK/config" "$CONFIG"
     fi
     install -m 644 "$src/deploy/70-piscu-lan.rules" /etc/udev/rules.d/
-    udevadm control --reload
-    udevadm trigger
-    udevadm settle || true
+    if [ -z "$IMAGE" ]; then
+        udevadm control --reload
+        udevadm trigger
+        udevadm settle || true
+    fi
     install -D -m 644 "$src/deploy/50-piscu-lan.rules" /etc/polkit-1/rules.d/50-piscu-lan.rules
     install -m 644 "$src"/deploy/piscu-lan{.service,-update.service,-update.path,-country.service,-country.path} \
         /etc/systemd/system/
     install -D -m 644 "$src/deploy/piscu-lan-watchdog.conf" /etc/systemd/system.conf.d/piscu-lan-watchdog.conf
-    systemctl daemon-reexec # reads the units and the watchdog setting
+    [ -n "$IMAGE" ] || systemctl daemon-reexec # reads the units and the watchdog setting
     systemctl enable --quiet piscu-lan piscu-lan-update.path piscu-lan-country.path
     echo "$commit" > "$APP/COMMIT"
+    if [ -n "$IMAGE" ]; then
+        echo "PiSCU-LAN is in the image."
+        return
+    fi
     systemctl restart piscu-lan
     systemctl restart piscu-lan-update.path piscu-lan-country.path
 

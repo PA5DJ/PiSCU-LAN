@@ -6,6 +6,7 @@ import logging
 import socket
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -16,6 +17,7 @@ from piscu_lan.config import ConfigError, parse
 from piscu_lan.network import Network
 from piscu_lan.probe import probe_radio
 from piscu_lan.server.udp import ScuLanServer
+from piscu_lan.web import app as web_app
 from piscu_lan.web.app import RecentLog, WebApp
 
 from test_network import CLUB, FIXED, HOME, WIRED, FakeNmcli
@@ -100,7 +102,7 @@ def test_wizard_from_new_to_a_working_login(tmp_path):
     base = free_udp_base()
 
     async def test(app, browser, path):
-        assert await browser("/api/state") == (200, {"new": True, "login": False, "version": __version__})
+        assert await browser("/api/state") == (200, {"new": True, "login": False, "version": __version__, "setup": "code"})
         assert app.server is None  # no server with a factory login meanwhile
         assert (await browser("/api/settings", WIZARD))[0] == 401
         assert (await browser("/api/login", {"code": "000000"}))[0] == 403
@@ -178,6 +180,29 @@ def test_scope_in_the_browser(tmp_path):
         app.server = None
 
     with_app(tmp_path, test, "")
+
+
+def test_setup_without_a_code(tmp_path, monkeypatch):
+    base = free_udp_base()
+
+    async def test(app, browser, path):
+        app.config = parse(app.data)
+        # Seconds since the Pi started; only for this module, asyncio needs the real clock.
+        monkeypatch.setattr(web_app, "time", SimpleNamespace(monotonic=lambda: 1801.0))
+        assert (await browser("/api/state"))[1]["setup"] == "closed"
+        assert (await browser("/api/login", {}))[0] == 403
+        assert (await browser("/api/login", {"code": app.code}))[0] == 403
+        monkeypatch.setattr(web_app, "time", SimpleNamespace(monotonic=lambda: 60.0))
+        assert (await browser("/api/state"))[1]["setup"] == "open"
+        assert (await browser("/api/login", {}))[0] == 200
+        assert (await browser("/api/settings", WIZARD | {"base_port": base}))[0] == 200
+        assert "setup_minutes" not in path.read_text()
+        # Once there is a login, only that works.
+        other = Browser(browser.port)
+        assert "setup" not in (await other("/api/state"))[1]
+        assert (await other("/api/login", {}))[0] == 403
+
+    with_app(tmp_path, test, "[web]\nsetup_minutes = 30\n")
 
 
 def test_users(tmp_path):
