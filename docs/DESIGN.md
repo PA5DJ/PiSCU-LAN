@@ -55,7 +55,7 @@ FTdx101MP and FTDX10) measured on each line:
 |---|---|---|---|---|
 | 1 | POWER ON | in | Remote power-on | Not for the scope (phase 4) |
 | 2 | GND | | Ground | Yes |
-| 3 | DATA 1 | out | SPI data line 1, idle so far | Optional |
+| 3 | DATA 1 | in (probably) | `ACC_MISO` in the radio's schematic, so data into the radio. No data seen on it; the scope works without | No |
 | 4 | DATA 2 | out | SPI data: the scope frames | **Yes** |
 | 5 | CLOCK | out | SPI clock, ~2 MHz, idles high | **Yes** |
 | 6 | CS | out | SPI chip select, low once per frame, 25 times a second | **Yes** |
