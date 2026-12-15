@@ -11,11 +11,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .constants import (
-    AUDIO_FORMAT_ID,
+    AUDIO_CHANNELS,
     AUDIO_INNER_HEADER_LEN,
-    AUDIO_PCM_LEN,
     AUDIO_SAMPLE_RATE,
-    AUDIO_TX_BODY_LEN,
+    AUDIO_TX_HEADER_LEN,
     AUTH_PREFIX,
     CREDENTIAL_FIELD_LEN,
     CREDENTIAL_MAX_LEN,
@@ -225,7 +224,7 @@ class CatDeduplicator:
 
 @dataclass(frozen=True, slots=True)
 class AudioFrame:
-    """One RX audio packet: 10 ms of 16 kHz, 16-bit LE, interleaved stereo."""
+    """One RX audio packet: 10 ms, interleaved stereo. ``pcm`` is u-Law if codec is 3."""
 
     frame_seq: int
     pcm: bytes
@@ -233,15 +232,13 @@ class AudioFrame:
     param_a: int = 2000
     param_b: int = 1000
     levels: tuple[int, int] = (100, 100)
+    codec: int = 1
 
 
 def build_rx_audio(frame: AudioFrame) -> bytes:
-    """664-byte body: 24-byte inner header + 640 bytes PCM."""
-    if len(frame.pcm) != AUDIO_PCM_LEN:
-        raise ValueError(f"PCM must be {AUDIO_PCM_LEN} bytes, got {len(frame.pcm)}")
+    """24-byte inner header + audio: 664 bytes for 10 ms of PCM 16 kHz."""
     header = (
-        bytes((frame.frame_seq & 0xFF,))
-        + AUDIO_FORMAT_ID
+        bytes((frame.frame_seq & 0xFF, 0, frame.codec, AUDIO_CHANNELS))
         + frame.sample_rate.to_bytes(4, "little")
         + bytes(8)
         + frame.param_a.to_bytes(2, "little")
@@ -267,32 +264,59 @@ def parse_rx_audio(body: bytes) -> AudioFrame:
         param_a=int.from_bytes(body[16:18], "little"),
         param_b=int.from_bytes(body[18:20], "little"),
         levels=(body[20], body[21]),
+        codec=body[2],
     )
 
 
 @dataclass(frozen=True, slots=True)
 class TxAudio:
-    """One TX audio packet from the client."""
+    """A packet from the client on the audio port.
+
+    With data it is audio for the radio. Without, it is the "audio open"
+    that chooses the format and the buffers for the session.
+    """
 
     session_id: int
-    pcm: bytes
+    codec: int  # 1 = PCM, 3 = u-Law
+    channels: int
+    sample_rate: int
+    send_buffer: int  # in 0.1 ms, like the RX header's 2000 / 1000
+    receive_buffer: int
+    data: bytes
 
 
 def build_tx_audio(session_id: int, frame: AudioFrame) -> bytes:
-    """668-byte body: the usual ``[sid, 0,0,0]`` prefix + an RX-shaped body."""
+    """The usual ``[sid, 0,0,0]`` prefix + an RX-shaped body: 668 bytes for PCM 16 kHz."""
     return _session_prefix(session_id) + build_rx_audio(frame)
 
 
-def parse_tx_audio(body: bytes) -> TxAudio:
-    """Split a TX audio body.
+def build_audio_open(session_id: int, codec: int, sample_rate: int, send_ms: int = 200, receive_ms: int = 100) -> bytes:
+    """28 bytes, as ShackAssistant and RemoteShareManaged send it after the handshake."""
+    body = bytearray(AUDIO_TX_HEADER_LEN)
+    body[0], body[6], body[7], body[12] = session_id, codec, AUDIO_CHANNELS, 1
+    body[8:12] = sample_rate.to_bytes(4, "little")
+    body[20:22] = (send_ms * 10).to_bytes(2, "little")
+    body[22:24] = (receive_ms * 10).to_bytes(2, "little")
+    body[24:26] = b"\x64\x64"
+    return bytes(body)
 
-    UNVERIFIED: the 24-byte inner header is assumed to have the RX layout, as
-    in ftdx-scu-client. Its contents are therefore not checked; only the
-    total length is, which is known from captures.
-    """
-    if len(body) != AUDIO_TX_BODY_LEN:
-        raise ProtocolError(f"TX audio body must be {AUDIO_TX_BODY_LEN} bytes, got {len(body)}")
-    return TxAudio(session_id=body[0], pcm=bytes(body[-AUDIO_PCM_LEN:]))
+
+def parse_tx_audio(body: bytes) -> TxAudio:
+    if len(body) < AUDIO_TX_HEADER_LEN:
+        raise ProtocolError(f"TX audio body too short: {len(body)} bytes")
+    data = bytes(body[AUDIO_TX_HEADER_LEN:])
+    length = int.from_bytes(body[26:28], "little")
+    if length != len(data):
+        raise ProtocolError(f"TX audio body holds {len(data)} bytes, header says {length}")
+    return TxAudio(
+        session_id=body[0],
+        codec=body[6],
+        channels=body[7],
+        sample_rate=int.from_bytes(body[8:12], "little"),
+        send_buffer=int.from_bytes(body[20:22], "little"),
+        receive_buffer=int.from_bytes(body[22:24], "little"),
+        data=data,
+    )
 
 
 # -------------------------------------------------------------------------- scope

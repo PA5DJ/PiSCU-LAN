@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * piscu-acc-pio: scope frames from the ACC socket of an FTDX10 / FTDX101,
+ * read by the PIO of a Raspberry Pi 5.
+ *
+ * The radio is the SPI master: about 25 times a second it pulls CS low and
+ * clocks out 4096 bytes at about 2 MHz (mode 2: clock idles high, data is
+ * valid on the falling edge, most significant bit first). A PIO state
+ * machine in the RP1 chip takes the bits, DMA brings them here.
+ *
+ *     piscu-acc-pio [-g GPIO]     DATA = GPIO, CS = GPIO+1, CLOCK = GPIO+2
+ *
+ * Writes complete frames to stdout, 4096 bytes each and nothing else;
+ * messages go to stderr. Exits when the radio stops sending: PiSCU-LAN starts
+ * it again, and it then waits for the radio.
+ *
+ * Build: gcc -O2 -I/usr/include/piolib -o piscu-acc-pio piscu-acc-pio.c -lpio
+ */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "hardware/pio.h"
+#include "pico/stdlib.h"
+
+#define FRAME_WORDS 1024
+/* DMA takes 8 words at a time, so the transfer must be a multiple of that. */
+#define STATUS_WORDS 8
+#define TRANSFER_BYTES ((FRAME_WORDS + STATUS_WORDS) * 4)
+#define DEFAULT_GPIO 23
+
+/*
+ * Every transfer is exactly one frame, so the stream cannot get out of step:
+ * when CS rises early the rest of the frame is filled with zeros. The status
+ * words after the frame are all ones for a good frame and 0 for a short one.
+ *
+ * Input pins: 0 = DATA, 1 = CS. The jump pin is CLOCK.
+ * tests/test_pio.py runs these very words in a simulator.
+ */
+static const uint16_t acc_instructions[] = {
+    0xe021, /*  0         set  x, 1         ; x = 32768, the bits in a frame   */
+    0xa0c1, /*  1         mov  isr, x                                           */
+    0x406f, /*  2         in   null, 15                                         */
+    0xa026, /*  3         mov  x, isr                                           */
+    0xa0c3, /*  4         mov  isr, null    ; also clears the bit counter       */
+    0x20a1, /*  5         wait 1 pin 1      ; CS high: never start halfway      */
+    0x2021, /*  6         wait 0 pin 1      ; CS low: a frame starts            */
+    0x0050, /*  7         jmp  x-- rise     ; always jumps, x = bits left - 1   */
+    0xa0e0, /*  8 fall:   mov  osr, pins                                        */
+    0x6061, /*  9         out  null, 1                                          */
+    0x6041, /* 10         out  y, 1         ; y = CS                            */
+    0x0092, /* 11         jmp  y-- short    ; CS high: cut short. y is now 0,   */
+            /*                              ; or all ones if CS was low         */
+    0x00c8, /* 12         jmp  pin fall     ; clock still high                  */
+    0x4001, /* 13         in   pins, 1      ; falling edge: take the bit        */
+    0x0050, /* 14         jmp  x-- rise                                         */
+    0x0014, /* 15         jmp  done                                             */
+    0x00c8, /* 16 rise:   jmp  pin fall     ; clock high again                  */
+    0x0010, /* 17         jmp  rise                                             */
+    0x4061, /* 18 short:  in   null, 1      ; fill up the frame                 */
+    0x0052, /* 19         jmp  x-- short                                        */
+    0xe027, /* 20 done:   set  x, 7                                             */
+    0x4040, /* 21 status: in   y, 32        ; 8 times                           */
+    0x0055, /* 22         jmp  x-- status                                       */
+};
+#define ACC_LENGTH (sizeof(acc_instructions) / sizeof(acc_instructions[0]))
+
+static const pio_program_t acc_program = {
+    .instructions = acc_instructions,
+    .length = ACC_LENGTH,
+    .origin = -1,
+};
+
+static void start(PIO pio, uint sm, uint offset, const pio_sm_config *config)
+{
+    pio_sm_set_enabled(pio, sm, false);
+    pio_sm_init(pio, sm, offset, config); /* also empties the FIFO */
+    pio_sm_set_enabled(pio, sm, true);
+}
+
+int main(int argc, char **argv)
+{
+    static uint32_t words[FRAME_WORDS + STATUS_WORDS];
+    unsigned long good = 0, cut = 0, reported = 0;
+    uint gpio = DEFAULT_GPIO;
+
+    if (argc == 3 && !strcmp(argv[1], "-g")) {
+        gpio = (uint)atoi(argv[2]);
+    } else if (argc != 1) {
+        fprintf(stderr, "usage: piscu-acc-pio [-g GPIO]\n");
+        return 2;
+    }
+    if (gpio < 2 || gpio + 2 > 27) {
+        fprintf(stderr, "GPIO must be 2 to 25\n");
+        return 2;
+    }
+
+    PIO pio = pio_open(0);
+    if (PIO_IS_ERR(pio)) {
+        fprintf(stderr, "cannot open /dev/pio0: this needs a Raspberry Pi 5 with up-to-date "
+                        "Raspberry Pi OS and firmware, and access to group gpio\n");
+        return 1;
+    }
+    uint sm = (uint)pio_claim_unused_sm(pio, true);
+    uint offset = pio_add_program(pio, &acc_program);
+
+    for (uint pin = gpio; pin < gpio + 3; pin++) {
+        pio_gpio_init(pio, pin);
+        gpio_set_input_enabled(pin, true);
+    }
+    /* With the radio off or unplugged the lines rest as between frames. */
+    gpio_pull_down(gpio);
+    gpio_pull_up(gpio + 1);
+    gpio_pull_up(gpio + 2);
+    pio_sm_set_consecutive_pindirs(pio, sm, gpio, 3, false);
+
+    pio_sm_config config = pio_get_default_sm_config();
+    sm_config_set_wrap(&config, offset, offset + ACC_LENGTH - 1);
+    sm_config_set_in_pins(&config, gpio);
+    sm_config_set_jmp_pin(&config, gpio + 2);
+    sm_config_set_in_shift(&config, false, true, 32);
+    sm_config_set_out_shift(&config, true, false, 32);
+    sm_config_set_fifo_join(&config, PIO_FIFO_JOIN_RX);
+    sm_config_set_clkdiv(&config, 1);
+
+    /*
+     * A read that gets no data within a second makes piolib end the program.
+     * So look at the FIFO first, and only read once the radio is sending.
+     */
+    fprintf(stderr, "waiting for the radio on GPIO %u (data), %u (CS), %u (clock)\n", gpio, gpio + 1, gpio + 2);
+    start(pio, sm, offset, &config);
+    while (pio_sm_is_rx_fifo_empty(pio, sm))
+        sleep_ms(100);
+    if (pio_sm_config_xfer(pio, sm, PIO_DIR_FROM_SM, TRANSFER_BYTES, 1)) {
+        fprintf(stderr, "cannot set up DMA\n");
+        return 1;
+    }
+    start(pio, sm, offset, &config);
+
+    for (;;) {
+        int err = pio_sm_xfer_data(pio, sm, PIO_DIR_FROM_SM, TRANSFER_BYTES, words);
+        if (err) {
+            fprintf(stderr, "read error %d\n", err);
+            return 1;
+        }
+        if (words[FRAME_WORDS + STATUS_WORDS - 1] != 0) {
+            for (int i = 0; i < FRAME_WORDS; i++)
+                words[i] = __builtin_bswap32(words[i]); /* first bit is the top bit */
+            if (fwrite(words, 4, FRAME_WORDS, stdout) != FRAME_WORDS || fflush(stdout))
+                return 0; /* PiSCU-LAN stopped */
+            if (good++ == 0)
+                fprintf(stderr, "receiving\n");
+        } else {
+            cut++;
+        }
+        if ((good + cut) % 250 == 0 && cut != reported) {
+            fprintf(stderr, "%lu good frames, %lu cut short: check the wiring\n", good, cut);
+            reported = cut;
+        }
+    }
+}

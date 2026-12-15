@@ -42,8 +42,8 @@ def describe(datagram: bytes) -> str:
             detail = f"frame={a.frame_seq} rate={a.sample_rate} pcm={len(a.pcm)}B"
         elif p.channel is Channel.AUDIO and p.msg_type is MsgType.DATA:
             t = m.parse_tx_audio(p.body)
-            # The inner header is not verified yet: show it, for captures.
-            detail = f"session=0x{t.session_id:02x} tx pcm={len(t.pcm)}B inner={p.body[4:28].hex(' ')}"
+            what = f"tx {len(t.data)}B" if t.data else "audio open"
+            detail = f"session=0x{t.session_id:02x} {what} codec={t.codec} rate={t.sample_rate} header={p.body[4:28].hex(' ')}"
         elif p.channel is Channel.SCOPE and p.msg_type is MsgType.DATA_RESPONSE:
             main = m.scope_main_row(p.body)
             sub = m.scope_sub_row(p.body)

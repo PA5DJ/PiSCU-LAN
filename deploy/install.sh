@@ -1,0 +1,101 @@
+#!/bin/bash
+# Installs or updates PiSCU-LAN on a Raspberry Pi 5 with Raspberry Pi OS (64-bit):
+#
+#   curl -fsSL https://raw.githubusercontent.com/PA5DJ/PiSCU-LAN/main/deploy/install.sh | sudo bash
+#
+# Then finish in the browser. From a checkout, "sudo bash deploy/install.sh"
+# installs that checkout instead of the newest version on GitHub.
+set -euo pipefail
+
+REPO=PA5DJ/PiSCU-LAN
+APP=/opt/piscu-lan
+CONFIG_DIR=/etc/piscu-lan
+CONFIG=$CONFIG_DIR/piscu-lan.toml
+
+fail() {
+    echo "$*" >&2
+    exit 1
+}
+
+# Everything is in a function, so a download that breaks off runs nothing.
+main() {
+    [ "$(id -u)" -eq 0 ] || fail "Run as root (with sudo)"
+    [ "$(dpkg --print-architecture)" = arm64 ] || fail "The 64-bit version of Raspberry Pi OS is needed"
+    local model=unknown
+    [ ! -r /proc/device-tree/model ] || model=$(tr -d '\0' < /proc/device-tree/model)
+    case "$model" in
+        "Raspberry Pi 5"* | "Raspberry Pi 500"* | "Raspberry Pi Compute Module 5"*) ;;
+        *) fail "PiSCU-LAN needs a Raspberry Pi 5 (this is: $model)" ;;
+    esac
+
+    echo "== Packages"
+    apt-get update -q
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+        python3 python3-venv alsa-utils curl ca-certificates gcc libc6-dev libpio-dev
+    python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
+        fail "Python 3.11 or newer is needed (Raspberry Pi OS 12 or later)"
+
+    WORK=$(mktemp -d)
+    trap 'rm -rf "$WORK"' EXIT
+    local src=$WORK/src commit=checkout
+    mkdir "$src"
+    local here=${BASH_SOURCE[0]:-}
+    if [ -n "$here" ] && [ -f "$(dirname "$here")/../pyproject.toml" ]; then
+        # Build from a copy, so no root-owned build files end up in the checkout.
+        here=$(cd "$(dirname "$here")/.." && pwd)
+        cp -r "$here"/{pyproject.toml,README.md,LICENSE,src,native,deploy} "$src/"
+    else
+        echo "== Download from GitHub"
+        commit=$(curl -fsSL -H "Accept: application/vnd.github.sha" \
+            "https://api.github.com/repos/$REPO/commits/main")
+        [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "GitHub gave no version"
+        curl -fsSL "https://codeload.github.com/$REPO/tar.gz/$commit" |
+            tar -xz -C "$src" --strip-components=1
+    fi
+
+    echo "== Program"
+    id -u piscu >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin piscu
+    [ -x "$APP/bin/python" ] || python3 -m venv "$APP"
+    "$APP/bin/pip" install --quiet "$src"
+    "$APP/bin/pip" install --quiet --force-reinstall --no-deps "$src"
+    gcc -O2 -Wall -I/usr/include/piolib -o "$WORK/piscu-acc-pio" "$src/native/piscu-acc-pio.c" -lpio
+    install -m 755 "$WORK/piscu-acc-pio" "$APP/bin/"
+    install -m 755 "$src/deploy/install.sh" "$APP/install.sh"
+
+    echo "== Configuration"
+    install -d -m 750 -o piscu -g piscu "$CONFIG_DIR"
+    if [ ! -e "$CONFIG" ]; then
+        local code
+        code=$(python3 -c 'import secrets; print(f"{secrets.randbelow(10**6):06d}")')
+        sed "s/@SETUP_CODE@/$code/" "$src/deploy/piscu-lan.toml" > "$WORK/config"
+        install -m 600 -o piscu -g piscu "$WORK/config" "$CONFIG"
+    fi
+    install -m 644 "$src/deploy/70-piscu-lan.rules" /etc/udev/rules.d/
+    udevadm control --reload
+    udevadm trigger
+    udevadm settle || true
+    install -m 644 "$src"/deploy/piscu-lan{.service,-update.service,-update.path} /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl enable --quiet piscu-lan piscu-lan-update.path
+    echo "$commit" > "$APP/COMMIT"
+    systemctl restart piscu-lan
+    systemctl restart piscu-lan-update.path
+
+    echo
+    if [ ! -e /dev/pio0 ]; then
+        echo "The scope cannot be read yet: /dev/pio0 is missing. Update the Pi and restart it:"
+        echo "  sudo apt full-upgrade && sudo rpi-eeprom-update -a && sudo reboot"
+        echo
+    fi
+    sleep 2
+    systemctl is-active --quiet piscu-lan || fail "PiSCU-LAN does not start, see: journalctl -u piscu-lan"
+    local code
+    code=$(sed -n 's/^setup_code = "\(.*\)"$/\1/p' "$CONFIG")
+    echo "PiSCU-LAN is installed. Open in a browser on your network:"
+    echo
+    echo "    http://$(hostname -I | cut -d' ' -f1)"
+    [ -z "$code" ] || echo "    Setup code: $code"
+    echo
+}
+
+main

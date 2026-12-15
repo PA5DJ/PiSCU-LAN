@@ -116,17 +116,24 @@ def test_arecord_missing_program_does_not_crash():
 # ------------------------------------------------------------------- TX sinks
 
 
-def test_aplay_sink_one_process_per_transmission(tmp_path):
-    """A stand-in for aplay that stores what it gets on stdin."""
+FAKE_APLAY = """
+import sys
+f = open(sys.argv[1], "ab", buffering=0)
+f.write(b"<")
+while b := sys.stdin.buffer.read(640):
+    f.write(b)
+    if b[:1] == b"!":
+        sys.exit("device gone")
+    sys.stderr.write("underrun!!! " * 100)
+    sys.stderr.flush()
+"""
+
+
+def test_aplay_sink_streams_and_restarts(tmp_path):
+    """With a stand-in for aplay that stores what it gets, and complains a lot."""
     out = tmp_path / "out.bin"
     script = tmp_path / "fake_aplay.py"
-    script.write_text(
-        "import sys\n"
-        "f = open(sys.argv[1], 'ab', buffering=0)\n"
-        "f.write(b'<')\n"
-        "while b := sys.stdin.buffer.read(640):\n"
-        "    f.write(b)\n"
-    )
+    script.write_text(FAKE_APLAY)
 
     async def wait_size(n):
         for _ in range(500):
@@ -136,30 +143,46 @@ def test_aplay_sink_one_process_per_transmission(tmp_path):
         raise AssertionError("no data")
 
     async def main():
-        sink = AplayAudio(command=[sys.executable, str(script), str(out)])
+        sink = AplayAudio(retry=0.05, command=[sys.executable, str(script), str(out)])
+        sink.write(b"x" * 640)  # not started: dropped
         await sink.start()
-        sink.write(b"x" * 640)  # not begun: dropped
-        for i, fill in enumerate((b"a", b"b"), 1):
-            sink.begin()
-            sink.write(fill * 640)
-            await wait_size(i * 641)
-            sink.end()
+        await wait_size(1)
+        for i in range(1, 201):  # 240 kB of messages: more than a pipe holds
+            sink.write(b"a" * 640)
+            await wait_size(1 + i * 640)
+        sink.write(b"!" * 640)
+        await wait_size(1 + 201 * 640 + 1)  # restarted
+        sink.write(b"b" * 640)
+        await wait_size(1 + 201 * 640 + 1 + 640)
         await sink.stop()
 
     asyncio.run(main())
-    assert out.read_bytes() == b"<" + b"a" * 640 + b"<" + b"b" * 640
+    assert out.read_bytes() == b"<" + b"a" * 128000 + b"!" * 640 + b"<" + b"b" * 640
 
 
-def test_aplay_sink_survives_missing_or_failing_player():
+def test_aplay_sink_never_blocks_or_piles_up():
     async def main():
-        for command in (["no-such-aplay-piscu"], [sys.executable, "-c", "raise SystemExit('no device')"]):
-            sink = AplayAudio(command=command)
-            await sink.start()
-            sink.begin()
-            for _ in range(200):  # more than the queue holds
-                sink.write(bytes(640))
-                await asyncio.sleep(0.002)
-            sink.end()
-            await sink.stop()
+        sink = AplayAudio(command=[sys.executable, "-c", "import time; time.sleep(30)"])  # reads nothing
+        await sink.start()
+        for _ in range(500):
+            if sink._pipe is not None:
+                break
+            await asyncio.sleep(0.01)
+        for _ in range(1000):  # 10 s of audio
+            sink.write(bytes(640))
+        assert sink.dropped > 800
+        await sink.stop()
+
+    asyncio.run(main())
+
+
+def test_aplay_sink_survives_missing_player():
+    async def main():
+        sink = AplayAudio(retry=0.01, command=["no-such-aplay-piscu"])
+        await sink.start()
+        for _ in range(20):
+            sink.write(bytes(640))
+            await asyncio.sleep(0.005)
+        await sink.stop()
 
     asyncio.run(main())

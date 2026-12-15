@@ -17,6 +17,7 @@ import logging
 import secrets
 from dataclasses import dataclass, field
 
+from ..audio.formats import AudioFormat, RxEncoder, TxDecoder
 from ..protocol import Channel, MsgType, Packet, ProtocolError, SeqCounter, encode
 from ..protocol import messages as m
 from ..protocol.constants import (
@@ -71,7 +72,7 @@ class TxState:
 
 @dataclass(frozen=True, slots=True)
 class TxAudioToRadio:
-    """10 ms of 16 kHz stereo PCM to transmit."""
+    """16 kHz stereo PCM for the radio's audio input, 10 or 20 ms."""
 
     pcm: bytes
 
@@ -118,8 +119,14 @@ class Session:
     resp_seq: SeqCounter = field(default_factory=SeqCounter)
     audio_seq: SeqCounter = field(default_factory=lambda: SeqCounter(0xFF))
     channels_ready: set[Channel] = field(default_factory=set)
-    tx_audio_seq: int | None = None
-    tx_audio_dropped: bool = False
+    tx_audio_seq: int = 0
+    tx_audio_at: float | None = None  # time of the last TX audio packet
+    tx_audio_refused: bool = False
+    tx_audio_last: bytes = b""
+    tx_decoder: TxDecoder = field(default_factory=TxDecoder)
+    rx_encoder: RxEncoder = field(default_factory=lambda: RxEncoder(AudioFormat()))
+    #: The client's send and receive buffer, echoed in RX packets (0.1 ms).
+    audio_buffers: tuple[int, int] = (2000, 1000)
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,7 +193,7 @@ class SessionManager:
             if port is Channel.CAT:
                 return self._on_cat(packet, now)
             if port is Channel.AUDIO:
-                return self._on_tx_audio(packet)
+                return self._on_tx_audio(packet, now)
             return []
 
         return []
@@ -214,7 +221,16 @@ class SessionManager:
         s = self.session
         if s is None or Channel.AUDIO not in s.channels_ready:
             return []
-        body = m.build_rx_audio(m.AudioFrame(frame_seq=s.audio_seq.next(), pcm=pcm))
+        fmt = s.rx_encoder.format
+        frame = m.AudioFrame(
+            frame_seq=s.audio_seq.next(),
+            pcm=s.rx_encoder(pcm),
+            sample_rate=fmt.rate,
+            param_a=s.audio_buffers[0],
+            param_b=s.audio_buffers[1],
+            codec=fmt.codec,
+        )
+        body = m.build_rx_audio(frame)
         return [self._send(Channel.AUDIO, Channel.AUDIO, MsgType.DATA_RESPONSE, body)]
 
     def scope_frame(self, body: bytes) -> list[Action]:
@@ -314,11 +330,10 @@ class SessionManager:
         actions: list[Action] = [CatToRadio(text)] if text else []
         if self.ptt.keyed != was_keyed:
             actions.append(TxState(self.ptt.keyed))
-            if self.ptt.keyed and self.session is not None:
-                self.session.tx_audio_seq = None
         return actions
 
-    def _on_tx_audio(self, packet: Packet) -> list[Action]:
+    def _on_tx_audio(self, packet: Packet, now: float) -> list[Action]:
+        """Audio for the radio, played whether or not it transmits: that is up to CAT."""
         s = self.session
         assert s is not None
         try:
@@ -328,18 +343,39 @@ class SessionManager:
             return []
         if audio.session_id != s.session_id:
             return []
-        if not self.ptt.keyed:
-            # Never feed the radio while it should receive: its VOX might key it.
-            if not s.tx_audio_dropped:
-                s.tx_audio_dropped = True
-                log.info("client sends audio while not transmitting: ignored")
+        fmt = AudioFormat(audio.codec, audio.sample_rate)
+        if not fmt.supported or audio.channels != 2:
+            if not s.tx_audio_refused:
+                s.tx_audio_refused = True
+                log.warning("cannot use the client's audio: %s, %d channels", fmt, audio.channels)
             return []
-        # Drop duplicates and late packets. Uses the packet's own sequence
-        # number: the one in the TX inner header is not verified.
-        if s.tx_audio_seq is not None and (s.tx_audio_seq - packet.seq) & 0xFF < 16:
+        if not audio.data:
+            self._on_audio_open(fmt, audio)
             return []
+        # Clients send every audio packet twice. The copies have packet numbers
+        # of their own, but the same contents.
+        if packet.body == s.tx_audio_last:
+            return []
+        # Late packets would be out of place. After a pause the one-byte
+        # packet number may have wrapped, so it says nothing then.
+        recent = s.tx_audio_at is not None and now - s.tx_audio_at < 0.5
+        if recent and (s.tx_audio_seq - packet.seq) & 0xFF < 16:
+            return []
+        s.tx_audio_last = packet.body
         s.tx_audio_seq = packet.seq
-        return [TxAudioToRadio(audio.pcm)]
+        s.tx_audio_at = now
+        return [TxAudioToRadio(s.tx_decoder(fmt, audio.data))]
+
+    def _on_audio_open(self, fmt: AudioFormat, audio: m.TxAudio) -> None:
+        s = self.session
+        assert s is not None
+        buffers = (audio.send_buffer, audio.receive_buffer)
+        encoder = RxEncoder(fmt)
+        if (encoder.format, buffers) == (s.rx_encoder.format, s.audio_buffers):
+            return  # the second copy, or what we do already
+        log.info("client chose audio %s, buffers %g / %g ms", fmt, buffers[0] / 10, buffers[1] / 10)
+        s.rx_encoder = encoder
+        s.audio_buffers = buffers
 
     def _end(self, reason: str, now: float) -> list[Action]:
         s = self.session

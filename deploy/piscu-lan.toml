@@ -1,0 +1,26 @@
+# PiSCU-LAN on a Raspberry Pi 5. The web interface fills in the rest and
+# rewrites this file. All settings: config/piscu-lan.example.toml
+# After a change by hand: sudo systemctl restart piscu-lan
+
+[web]
+port = 80
+setup_code = "@SETUP_CODE@"
+
+[radio]
+port = "auto"
+model = "FTDX10"
+baudrate = 38400
+
+[audio]
+source = "alsa"
+device = "auto"
+tx = "alsa"
+tx_device = "auto"
+
+[scope]
+source = "acc"
+gpio = 23
+
+[safety]
+max_tx_seconds = 180
+link_timeout = 2.5

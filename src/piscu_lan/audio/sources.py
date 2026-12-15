@@ -13,6 +13,7 @@ from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Protocol
 
+from ..detect import AUTO, find_audio_device
 from ..pacing import run_paced
 from ..protocol.constants import AUDIO_CHANNELS, AUDIO_FRAMES_PER_PACKET, AUDIO_PCM_LEN, AUDIO_SAMPLE_RATE
 
@@ -122,32 +123,40 @@ class ArecordAudio:
 
     def __init__(
         self,
-        device: str = "plughw:CARD=CODEC,DEV=0",
+        device: str = AUTO,
         retry: float = 2.0,
         command: Sequence[str] | None = None,
     ) -> None:
         self.device = device
         self.retry = retry
-        self.command = list(command) if command else [
-            "arecord", "-q", "-D", device, "-t", "raw",
-            "-f", "S16_LE", "-r", str(AUDIO_SAMPLE_RATE), "-c", str(AUDIO_CHANNELS),
-        ]  # fmt: skip
+        self.command = list(command) if command else None
         self._task: asyncio.Task | None = None
         self._proc: asyncio.subprocess.Process | None = None
 
+    def _argv(self) -> list[str]:
+        if self.command:
+            return self.command
+        device = find_audio_device() if self.device == AUTO else self.device
+        return [
+            "arecord", "-q", "-D", device, "-t", "raw",
+            "-f", "S16_LE", "-r", str(AUDIO_SAMPLE_RATE), "-c", str(AUDIO_CHANNELS),
+        ]  # fmt: skip
+
     async def start(self, on_chunk: ChunkCallback) -> None:
-        if command_missing(self.command[0]):
-            log.error("%s not found; install alsa-utils", self.command[0])
+        program = self.command[0] if self.command else "arecord"
+        if command_missing(program):
+            log.error("%s not found; install alsa-utils", program)
         self._task = asyncio.create_task(self._run(on_chunk), name="arecord")
 
     async def _run(self, on_chunk: ChunkCallback) -> None:
         while True:
             try:
+                argv = self._argv()
                 self._proc = await asyncio.create_subprocess_exec(
-                    *self.command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+                    *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
                 )
             except OSError as exc:
-                log.warning("cannot start %s: %s", self.command[0], exc)
+                log.warning("cannot start audio capture: %s", exc)
                 await asyncio.sleep(self.retry)
                 continue
             log.info("audio capture from %s started", self.device)

@@ -1,0 +1,10 @@
+[Unit]
+Description=Update PiSCU-LAN from GitHub
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# First remove the request, so a failed update does not start again.
+ExecStartPre=/bin/rm -f /run/piscu-lan/update
+ExecStart=/bin/bash -c 'set -o pipefail; curl -fsSL https://raw.githubusercontent.com/PA5DJ/PiSCU-LAN/main/deploy/install.sh | bash'

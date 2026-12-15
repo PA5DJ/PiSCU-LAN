@@ -1,0 +1,9 @@
+# The radio's serial ports (CP2105): keep ModemManager away. Its probing
+# toggles lines that can key the transmitter.
+ACTION!="remove", SUBSYSTEMS=="usb", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea70", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+# The Pi 5's PIO, which reads the scope from the ACC socket.
+SUBSYSTEM=="*-pio", GROUP="gpio", MODE="0660"
+
+# FT-710: the FT4222 is read through libusb.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0403", ATTR{idProduct}=="601c", GROUP="plugdev", MODE="0660"

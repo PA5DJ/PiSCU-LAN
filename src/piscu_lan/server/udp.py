@@ -45,6 +45,11 @@ class _PortProtocol(asyncio.DatagramProtocol):
     def __init__(self, server: ScuLanServer, port: Channel) -> None:
         self.server = server
         self.port = port
+        self.closed = asyncio.get_running_loop().create_future()
+
+    def connection_lost(self, exc: Exception | None) -> None:
+        if not self.closed.done():
+            self.closed.set_result(None)
 
     def datagram_received(self, data: bytes, addr: tuple) -> None:
         self.server._on_datagram(self.port, data, (addr[0], addr[1]))
@@ -76,9 +81,11 @@ class ScuLanServer:
         self.sessions = SessionManager(config.session, first_session_id)
         self._splitter = FrameSplitter()
         self._transports: dict[Channel, asyncio.DatagramTransport] = {}
+        self._closing: list[asyncio.Future] = []
         self._tasks: list[asyncio.Task] = []
         self._poll_task: asyncio.Task | None = None
         self._radio_writes: asyncio.Queue[str] = asyncio.Queue()
+        self.audio_chunks = self.scope_frames = 0  # from the radio, for the status page
         self.events: list[Action] = []  # session events, for tests and status
 
     @property
@@ -89,13 +96,14 @@ class ScuLanServer:
         loop = asyncio.get_running_loop()
         try:
             for ch in PORT_ORDER:
-                transport, _ = await loop.create_datagram_endpoint(
+                transport, protocol = await loop.create_datagram_endpoint(
                     lambda ch=ch: _PortProtocol(self, ch),
                     local_addr=(self.config.bind, self.config.base_port + ch.port_offset),
                 )
                 self._transports[ch] = transport
+                self._closing.append(protocol.closed)
         except OSError:
-            self._close_sockets()
+            await self._close_sockets()
             raise
         await self.radio.open(self._on_radio_data)
         if self.tx_audio is not None:
@@ -127,7 +135,7 @@ class ScuLanServer:
         for source in (self.audio, self.scope, self.tx_audio):
             if source is not None:
                 await source.stop()
-        self._close_sockets()
+        await self._close_sockets()
         await self.radio.close()
 
     async def __aenter__(self) -> ScuLanServer:
@@ -152,9 +160,11 @@ class ScuLanServer:
             self._execute(self.sessions.cat_from_radio(frame))
 
     def _on_audio_chunk(self, pcm: bytes) -> None:
+        self.audio_chunks += 1
         self._execute(self.sessions.audio_chunk(pcm))
 
     def _on_scope_frame(self, body: bytes) -> None:
+        self.scope_frames += 1
         self._execute(self.sessions.scope_frame(body))
 
     # --------------------------------------------------------------- actions
@@ -172,8 +182,6 @@ class ScuLanServer:
                     self.tx_audio.write(a.pcm)
             elif isinstance(a, TxState):
                 log.info("transmitting" if a.on else "receiving")
-                if self.tx_audio is not None:
-                    self.tx_audio.begin() if a.on else self.tx_audio.end()
             elif isinstance(a, SessionStarted):
                 log.info("session 0x%02x started: %s@%s", a.session_id, a.username, a.client)
                 self.events.append(a)
@@ -224,7 +232,11 @@ class ScuLanServer:
             if self._radio_writes.qsize() < 4:
                 self._radio_writes.put_nowait(text)
 
-    def _close_sockets(self) -> None:
+    async def _close_sockets(self) -> None:
+        """Returns when the ports are free, so a new server can start at once."""
         for t in self._transports.values():
             t.close()
         self._transports.clear()
+        if self._closing:
+            await asyncio.wait(self._closing, timeout=1.0)
+        self._closing.clear()

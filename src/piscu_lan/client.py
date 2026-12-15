@@ -211,7 +211,17 @@ class ScuLanClient:
         if self.session_id is None:
             raise RuntimeError("not connected")
         frame = m.AudioFrame(frame_seq=self._tx_audio_seq.next(), pcm=pcm)
-        self._send(Channel.AUDIO, Channel.AUDIO, MsgType.DATA, m.build_tx_audio(self.session_id, frame))
+        body = m.build_tx_audio(self.session_id, frame)
+        for _ in range(2):  # like Yaesu's own software
+            self._send(Channel.AUDIO, Channel.AUDIO, MsgType.DATA, body)
+
+    def open_audio(self, codec: int = 1, sample_rate: int = 16000) -> None:
+        """Choose the audio format: codec 1 is PCM, 3 is u-Law."""
+        if self.session_id is None:
+            raise RuntimeError("not connected")
+        body = m.build_audio_open(self.session_id, codec, sample_rate)
+        for _ in range(2):
+            self._send(Channel.AUDIO, Channel.AUDIO, MsgType.DATA, body)
 
     async def transmit(self, chunks: Iterable[bytes]) -> None:
         """Key the radio, send 10 ms chunks in real time, unkey."""

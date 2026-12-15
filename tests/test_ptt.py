@@ -2,7 +2,7 @@
 
 import pytest
 
-from piscu_lan.protocol import Channel, MsgType
+from piscu_lan.protocol import Channel, MsgType, decode
 from piscu_lan.protocol import messages as m
 from piscu_lan.server.ptt import PttConfig, PttGuard
 from piscu_lan.server.session import CatToRadio, SessionEnded, TxAudioToRadio, TxState
@@ -96,9 +96,9 @@ def cat(sm, sid, n, text, now):
     return sm.handle(Channel.CAT, addr(Channel.CAT), pkt(Channel.CAT, MsgType.DATA, body), now)
 
 
-def tx_audio(sm, sid, seq, fill=1):
-    body = m.build_tx_audio(sid, m.AudioFrame(0, bytes([fill]) * 640))
-    return sm.handle(Channel.AUDIO, addr(Channel.AUDIO), pkt(Channel.AUDIO, MsgType.DATA, body, seq=seq), 0)
+def tx_audio(sm, sid, seq, fill=1, now=0.0, frame=None):
+    body = m.build_tx_audio(sid, m.AudioFrame(seq if frame is None else frame, bytes([fill]) * 640))
+    return sm.handle(Channel.AUDIO, addr(Channel.AUDIO), pkt(Channel.AUDIO, MsgType.DATA, body, seq=seq), now)
 
 
 def connected(**kw):
@@ -123,14 +123,67 @@ def test_new_login_can_key_after_forced_stop():
     assert TxState(True) in cat(sm, sid, 1, "TX1;", 3)
 
 
-def test_tx_audio_only_while_keyed_and_in_order():
+def test_tx_audio_streams_regardless_of_ptt():
     sm, sid = connected()
-    assert tx_audio(sm, sid, 10) == []
+    assert tx_audio(sm, sid, 10, 3) == [TxAudioToRadio(b"\x03" * 640)]
     cat(sm, sid, 1, "TX1;", 0)
-    assert tx_audio(sm, sid, 254, 3) == [TxAudioToRadio(b"\x03" * 640)]
+    assert len(tx_audio(sm, sid, 11)) == 1
+    cat(sm, sid, 2, "TX0;", 0)
+    assert len(tx_audio(sm, sid, 12)) == 1
+    assert tx_audio(sm, sid ^ 0x40, 13) == []  # other session
+    sm.close()
+    assert tx_audio(sm, sid, 14) == []
+
+
+def test_tx_audio_order():
+    sm, sid = connected()
+    assert len(tx_audio(sm, sid, 254)) == 1
     assert tx_audio(sm, sid, 254) == []  # duplicate
     assert tx_audio(sm, sid, 250) == []  # late
     assert len(tx_audio(sm, sid, 1)) == 1  # wraps, with a gap
-    assert tx_audio(sm, sid ^ 0x40, 2) == []  # other session
-    cat(sm, sid, 2, "TX0;", 0)
-    assert tx_audio(sm, sid, 3) == []
+    assert len(tx_audio(sm, sid, 0, now=2.0)) == 1  # after a pause any number is fine
+
+
+def test_every_audio_packet_comes_twice():
+    """As ShackAssistant and Yaesu's software send them: own packet numbers, same contents."""
+    sm, sid = connected()
+    played = [len(tx_audio(sm, sid, 2 * n + copy, frame=n)) for n in range(5) for copy in (0, 1)]
+    assert played == [1, 0] * 5
+    assert tx_audio(sm, sid, 7, frame=3) == []  # a copy overtaken by the next packet
+
+
+def audio_body(sm, body, seq=1):
+    return sm.handle(Channel.AUDIO, addr(Channel.AUDIO), pkt(Channel.AUDIO, MsgType.DATA, body, seq=seq), 0)
+
+
+def rx_frame(sm):
+    (action,) = sm.audio_chunk(bytes(640))
+    return m.parse_rx_audio(decode(action.datagram).body)
+
+
+@pytest.mark.parametrize(
+    "codec, rate, expected",
+    [(1, 16000, (1, 16000, 640)), (1, 8000, (1, 8000, 320)), (3, 16000, (1, 16000, 640)), (3, 8000, (3, 8000, 160))],
+)
+def test_audio_open_sets_what_the_client_receives(codec, rate, expected):
+    sm, sid = connected()
+    for seq in (1, 2):
+        assert audio_body(sm, m.build_audio_open(sid, codec, rate, 500, 300), seq) == []
+    f = rx_frame(sm)
+    assert (f.codec, f.sample_rate, len(f.pcm)) == expected
+    assert (f.param_a, f.param_b) == (5000, 3000)
+
+
+@pytest.mark.parametrize("codec, rate, size, pcm", [(3, 16000, 640, 1280), (3, 8000, 160, 640), (1, 8000, 320, 640)])
+def test_tx_audio_formats(codec, rate, size, pcm):
+    sm, sid = connected()
+    frame = m.AudioFrame(1, b"\xff" * size if codec == 3 else bytes(size), sample_rate=rate, codec=codec)
+    assert audio_body(sm, m.build_tx_audio(sid, frame)) == [TxAudioToRadio(bytes(pcm))]
+
+
+def test_unknown_audio_format_is_reported_once(caplog):
+    sm, sid = connected()
+    for seq in range(3):
+        assert audio_body(sm, m.build_tx_audio(sid, m.AudioFrame(seq, bytes(640), codec=9)), seq) == []
+    assert caplog.text.count("cannot use") == 1
+    assert rx_frame(sm).codec == 1

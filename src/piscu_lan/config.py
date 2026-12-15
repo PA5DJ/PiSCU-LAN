@@ -7,6 +7,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .detect import AUTO
 from .protocol.constants import DEFAULT_CAPABILITIES, DEFAULT_PASSWORD, DEFAULT_USERNAME, PORT_RANGE
 from .server.ptt import PttConfig
 from .server.session import Account, SessionConfig
@@ -19,17 +20,17 @@ SIMULATE = "simulate"
 
 @dataclass(frozen=True, slots=True)
 class RadioConfig:
-    #: Serial device, pyserial URL, or "simulate".
+    #: Serial device, pyserial URL, "auto" (the radio's CAT port) or "simulate".
     port: str = SIMULATE
     model: str = "FTDX10"
     baudrate: int = 38400
     rtscts: bool = False
 
 
-DEFAULT_AUDIO_DEVICE = "plughw:CARD=CODEC,DEV=0"
+DEFAULT_AUDIO_DEVICE = AUTO  # the only USB sound card
 AUDIO_SOURCES = (SIMULATE, "alsa", "wav", "off")
 TX_AUDIO_SINKS = ("alsa", "wav", "off")
-SCOPE_SOURCES = (SIMULATE, "esp32", "ft4222", "off")
+SCOPE_SOURCES = (SIMULATE, "acc", "ft4222", "off")
 SCOPE_TRANSFORMS = ("passthrough", "invert")
 
 
@@ -40,12 +41,12 @@ class AudioConfig:
     device: str = DEFAULT_AUDIO_DEVICE
     #: For source = "wav": a 16 kHz 16-bit file, played in a loop.
     wav: str = ""
-    #: Where the client's TX audio goes. Off unless configured.
+    #: Where the client's TX audio goes. Unless set, "alsa" if source is.
     tx: str = "off"
     #: ALSA playback device of the radio's USB codec (see ``aplay -L``).
     tx_device: str = DEFAULT_AUDIO_DEVICE
     #: Jitter buffer for TX audio.
-    tx_buffer_ms: int = 100
+    tx_buffer_ms: int = 200
     #: For tx = "wav": file to record to.
     tx_wav: str = ""
 
@@ -53,12 +54,21 @@ class AudioConfig:
 @dataclass(frozen=True, slots=True)
 class ScopeConfig:
     source: str = SIMULATE
-    #: For source = "esp32": serial port of the ACC pipe board, or "auto".
-    port: str = "auto"
+    #: For source = "acc": GPIO of DATA; CS and CLOCK are the next two.
+    gpio: int = 23
     description: str = "FT4222 A"
     library: str = ""
     max_fps: float = 25.0
     transform: str = "passthrough"
+
+
+@dataclass(frozen=True, slots=True)
+class WebConfig:
+    #: TCP port of the web interface; 0 = off.
+    port: int = 0
+    bind: str = "0.0.0.0"
+    #: Asked by the installation wizard, until there is an account.
+    setup_code: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +77,7 @@ class Config:
     radio: RadioConfig = field(default_factory=RadioConfig)
     audio: AudioConfig = field(default_factory=AudioConfig)
     scope: ScopeConfig = field(default_factory=ScopeConfig)
+    web: WebConfig = field(default_factory=WebConfig)
 
 
 class ConfigError(ValueError):
@@ -95,6 +106,7 @@ def parse(data: dict) -> Config:
     safety = data.get("safety", {})
     aud = data.get("audio", {})
     sco = data.get("scope", {})
+    web = data.get("web", {})
 
     base_port = _get(net, "base_port", int, 50000)
     if base_port not in PORT_RANGE or base_port + 3 not in PORT_RANGE:
@@ -108,8 +120,13 @@ def parse(data: dict) -> Config:
         if (password is None) == (digest is None):
             raise ConfigError(f"account {username!r}: give exactly one of password / password_sha256")
         accounts.append(Account(username, password, digest))
+    web_port = _get(web, "port", int, 0)
+    if not 0 <= web_port <= 65535:
+        raise ConfigError("web.port must be 0 (off) to 65535")
     if not accounts:
-        log.warning("no [[account]] configured: using factory login %r", DEFAULT_USERNAME)
+        # With the web interface nothing runs until it has made an account.
+        if not web_port:
+            log.warning("no [[account]] configured: using factory login %r", DEFAULT_USERNAME)
         accounts.append(Account(DEFAULT_USERNAME, DEFAULT_PASSWORD))
 
     caps_hex = _get(sess, "capabilities", str, DEFAULT_CAPABILITIES.hex())
@@ -155,23 +172,29 @@ def parse(data: dict) -> Config:
         audio=_parse_audio(aud),
         scope=ScopeConfig(
             source=_choice(sco, "source", SCOPE_SOURCES, SIMULATE),
-            port=_get(sco, "port", str, "auto"),
+            gpio=_get(sco, "gpio", int, 23),
             description=_get(sco, "description", str, "FT4222 A"),
             library=_get(sco, "library", str, ""),
             max_fps=float(_get(sco, "max_fps", (int, float), 25.0)),
             transform=_choice(sco, "transform", SCOPE_TRANSFORMS, "passthrough"),
         ),
+        web=WebConfig(
+            port=web_port,
+            bind=_get(web, "bind", str, "0.0.0.0"),
+            setup_code=_get(web, "setup_code", str, ""),
+        ),
     )
 
 
 def _parse_audio(aud: dict) -> AudioConfig:
+    source = _choice(aud, "source", AUDIO_SOURCES, SIMULATE)
     cfg = AudioConfig(
-        source=_choice(aud, "source", AUDIO_SOURCES, SIMULATE),
+        source=source,
         device=_get(aud, "device", str, DEFAULT_AUDIO_DEVICE),
         wav=_get(aud, "wav", str, ""),
-        tx=_choice(aud, "tx", TX_AUDIO_SINKS, "off"),
+        tx=_choice(aud, "tx", TX_AUDIO_SINKS, "alsa" if source == "alsa" else "off"),
         tx_device=_get(aud, "tx_device", str, DEFAULT_AUDIO_DEVICE),
-        tx_buffer_ms=_get(aud, "tx_buffer_ms", int, 100),
+        tx_buffer_ms=_get(aud, "tx_buffer_ms", int, 200),
         tx_wav=_get(aud, "tx_wav", str, ""),
     )
     if cfg.tx == "wav" and not cfg.tx_wav:

@@ -1,4 +1,4 @@
-# PiSCU-LAN configuration. Copy to /etc/piscu-lan.toml and make it readable
+# PiSCU-LAN configuration. Copy to /etc/piscu-lan/piscu-lan.toml and make it readable
 # only by the service user (chmod 600): it contains login details.
 
 [network]
@@ -15,9 +15,10 @@ username = "defaultuser"
 password = "defaultuser"
 
 [radio]
-# The radio's CAT serial port ("Enhanced COM Port" of the CP2105), or
-# "simulate" for a built-in fake radio. On a Pi, prefer the stable name:
-#   /dev/serial/by-id/usb-Silicon_Labs_CP2105_..._-if00-port0
+# The radio's CAT serial port. "auto" finds it on USB, "simulate" is a
+# built-in fake radio. The radio has two ports: CAT is the "Enhanced COM
+# Port" (...-if00-port0 in /dev/serial/by-id). Never use the "Standard" one:
+# opening it can key the transmitter.
 port = "simulate"
 model = "FTDX10"          # FTDX10, FTDX101D, FTDX101MP, FT-710
 baudrate = 38400          # must match the radio menu CAT-1 RATE
@@ -36,16 +37,18 @@ on_session_end = "TX0;"
 # RX audio sent to the client: "alsa" (the radio's USB codec), "wav"
 # (a 16 kHz 16-bit file in a loop), "simulate" (test tone) or "off".
 source = "simulate"
-# ALSA device; find yours with `arecord -L`. plughw converts the codec's
-# rate to the 16 kHz the protocol uses.
-device = "plughw:CARD=CODEC,DEV=0"
+# ALSA device: "auto" takes the only USB sound card, or name one from
+# `arecord -L`. plughw converts the codec's rate to the protocol's 16 kHz:
+#   device = "plughw:CARD=CODEC,DEV=0"
+device = "auto"
 # wav = "/home/pi/test-16k.wav"
 # TX audio from the client to the radio: "alsa" (the radio's USB codec),
-# "wav" (record to tx_wav, for testing) or "off". Only played while the
-# client has the radio keyed.
+# "wav" (record to tx_wav, for testing) or "off". Like receive audio it
+# streams all the time a client is connected; CAT decides when the radio
+# transmits. If not set: "alsa" when source is "alsa", else "off".
 tx = "off"
-tx_device = "plughw:CARD=CODEC,DEV=0"   # see `aplay -L`
-tx_buffer_ms = 100                      # jitter buffer, 20-1000
+tx_device = "auto"      # as device above; see `aplay -L`
+tx_buffer_ms = 200      # jitter buffer, 20-1000
 # tx_wav = "/home/pi/tx.wav"
 
 [safety]
@@ -58,14 +61,13 @@ link_timeout = 2.5
 
 [scope]
 # Where the scope comes from:
-#   "esp32"    FTDX10 / FTdx101: the ACC socket's SPI, read by an ESP32-S3
-#              running the Yaesu_ACC_Spectrum firmware, over USB.
-#              Needs the pin 11-12 heartbeat link. See docs/DESIGN.md.
+#   "acc"      FTDX10 / FTDX101: the ACC socket, wired to the GPIO pins of a
+#              Raspberry Pi 5. Needs the pin 11-12 heartbeat link. See docs/DESIGN.md.
 #   "ft4222"   FT-710: the radio's internal FT4222 on its USB port
 #              (menu SCU-LAN10 = ON).
 #   "simulate" or "off".
 source = "simulate"
-port = "auto"                # esp32: serial port, or auto (USB 303A:1001)
+gpio = 23                    # acc: GPIO of DATA; CS is the next one, CLOCK the one after
 description = "FT4222 A"     # ft4222: USB descriptor of the FT4222 interface
 library = ""                 # ft4222: path to libft4222.so if not on the default path
 max_fps = 25                 # the real unit sends about 25 frames/s
@@ -73,6 +75,14 @@ max_fps = 25                 # the real unit sends about 25 frames/s
 # appears to forward the radio's frame unchanged (the layouts match);
 # "invert" flips the amplitude in case that turns out wrong.
 transform = "passthrough"
+
+[web]
+# The web interface: status, settings and, as long as there is no [[account]],
+# the installation wizard. 0 = off.
+port = 0
+bind = "0.0.0.0"
+# What the wizard asks for; removed when it is done. Empty: see the log.
+setup_code = ""
 
 [session]
 # Seconds without packets from the client before the session ends.

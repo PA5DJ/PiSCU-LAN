@@ -9,6 +9,8 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
+from ..detect import AUTO, find_cat_port
+
 log = logging.getLogger(__name__)
 
 DataCallback = Callable[[bytes], None]
@@ -46,7 +48,8 @@ class SerialTransport:
     """CAT over the radio's USB serial port (CP2105 "Enhanced COM Port").
 
     A reader thread feeds the asyncio loop. If the port disappears (radio
-    switched off, cable pulled) it is reopened every ``retry`` seconds.
+    switched off, cable pulled) it is reopened every ``retry`` seconds. With
+    url "auto" the port is looked up again each time, as its name may change.
     """
 
     def __init__(
@@ -85,8 +88,9 @@ class SerialTransport:
         import serial  # imported here so the rest works without pyserial
 
         try:
+            url = find_cat_port() if self.url == AUTO else self.url
             ser = serial.serial_for_url(
-                self.url,
+                url,
                 baudrate=self.baudrate,
                 bytesize=8,
                 parity="N",
@@ -102,7 +106,7 @@ class SerialTransport:
             return False
         with self._lock:
             self._serial = ser
-        log.info("CAT port %s open at %d Bd", self.url, self.baudrate)
+        log.info("CAT port %s open at %d Bd", url, self.baudrate)
         return True
 
     def _drop(self, exc: Exception) -> None:

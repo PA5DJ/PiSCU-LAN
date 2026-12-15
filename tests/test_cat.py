@@ -16,7 +16,7 @@ def test_splitter_handles_partial_and_multiple_frames():
 
 def test_splitter_strips_noise_and_limits_garbage():
     s = FrameSplitter(max_len=16)
-    assert s.feed(b"\r\nID0670;\x00;") == ["ID0670;"]
+    assert s.feed(b"\r\nID0761;\x00;") == ["ID0761;"]
     assert s.feed(b"x" * 40) == []
     assert s.feed(b"PS1;") == ["PS1;"]
 
@@ -27,7 +27,7 @@ def test_splitter_strips_noise_and_limits_garbage():
         ("FA;", "FA014074000;"),
         ("FB;", "FB007074000;"),
         ("MD0;", "MD02;"),
-        ("ID;", "ID0670;"),
+        ("ID;", "ID0761;"),
         ("PS;", "PS1;"),
         ("TX;", "TX0;"),
         ("AI;", "AI0;"),
@@ -71,7 +71,7 @@ def test_simulator_transport_and_auto_info():
         return got, r.received
 
     got, received = asyncio.run(run())
-    assert got == [b"FA014074000;", b"ID0670;", b"FA003573000;"]
+    assert got == [b"FA014074000;", b"ID0761;", b"FA003573000;"]
     assert received == ["FA;", "ID;", "AI1;", "FA003573000;"]
 
 

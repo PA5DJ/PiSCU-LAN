@@ -70,7 +70,7 @@ def test_login_and_cat_roundtrip():
                 c.send_cat("FA007074000;")
                 await asyncio.sleep(0.05)
                 assert await c.query("FA;") == "FA007074000;"
-                assert await c.query("ID;") == "ID0670;"
+                assert await c.query("ID;") == "ID0761;"
                 assert await c.query("ZZ;") == "?;"
         return server, radio
 
@@ -213,7 +213,7 @@ def test_transmit_audio_reaches_the_sink(tmp_path):
         server, radio = make_server(base, tx_audio=WavFileSink(path))
         async with server:
             async with client(base) as c:
-                c.send_tx_audio(b"\xee" * 640)  # not keyed: must not be played
+                c.send_tx_audio(b"\xee" * 640)  # streams while receiving too
                 await asyncio.sleep(0.05)
                 await c.transmit(chunks)
                 await asyncio.sleep(0.05)
@@ -223,7 +223,7 @@ def test_transmit_audio_reaches_the_sink(tmp_path):
     assert "TX1;" in run(main()).received
     with wave.open(str(path)) as w:
         assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (16000, 2, 2)
-        assert w.readframes(10**6) == b"".join(chunks)
+        assert w.readframes(10**6) == b"\xee" * 640 + b"".join(chunks)
 
 
 def test_radio_is_unkeyed_when_client_disappears():

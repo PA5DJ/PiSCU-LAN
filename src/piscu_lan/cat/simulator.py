@@ -16,14 +16,14 @@ from .transport import DataCallback
 
 log = logging.getLogger(__name__)
 
-RADIO_IDS = {"FTDX10": "0670", "FTDX101D": "0681", "FTDX101MP": "0682", "FT-710": "0800"}
+RADIO_IDS = {"FTDX10": "0761", "FTDX101D": "0681", "FTDX101MP": "0682", "FT-710": "0800"}
 
 
 class SimulatedRadio:
     """Implements :class:`~piscu_lan.cat.transport.CatTransport`."""
 
     def __init__(self, model: str = "FTDX10", latency: float = 0.005, seed: int | None = None) -> None:
-        self.radio_id = RADIO_IDS.get(model.upper(), "0670")
+        self.radio_id = RADIO_IDS.get(model.upper(), "0761")
         self.latency = latency
         self.freq_a = 14_074_000
         self.freq_b = 7_074_000

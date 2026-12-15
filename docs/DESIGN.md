@@ -15,8 +15,6 @@ Target radios: FTDX10, FTDX101D/MP, FT-710.
 On top of that, since it is a Linux computer anyway:
 
 - a web interface of its own (settings, status, a simple scope in the browser)
-- optionally hamlib `rigctld` or a virtual COM port for logging programs, so the radio's only USB
-  port is not "taken" by the SCU-LAN10
 
 Non-goals for version 1: remote CW keying (the real SCU-LAN10 cannot do that either), IPv6, and
 emulating the Yaesu Setting Tool (settings are done through the web interface).
@@ -97,9 +95,8 @@ DC point, `marker // 2 = 850` is one receiver row, and the "reference block arou
 AF-FFT. (On an FTDX10 the spec's marker heuristic stops at byte 850, where the empty sub row
 starts; PiSCU-LAN therefore uses the fixed rows, not the marker.)
 
-A Raspberry Pi cannot reliably be the SPI **slave** at 2 MHz (see section 5), so on the FTDX10 and
-FTDX101 an ESP32-S3 reads the ACC socket and passes the frames to the Pi over USB. On the FT-710
-the Pi reads the internal FT4222 directly.
+Linux itself cannot follow a 2 MHz clock, but the PIO hardware of a Raspberry Pi 5 can (section 5).
+On the FT-710 the Pi reads the internal FT4222 over USB.
 
 ## 3. The network protocol (summary)
 
@@ -110,7 +107,7 @@ this repo's GPL-3.0). Everything is UDP, no TCP.
 |---|---|---|---|
 | 50000 | CTRL | 0xFC | login, setup, keepalives |
 | 50001 | CAT | 0xFD | Yaesu CAT text (`FA;` → `FA007074000;`), plus unsolicited meters `RM1…RM6` |
-| 50002 | AUDIO | 0xFE | RX: 16 kHz, 16-bit, stereo PCM, 10 ms per packet (~100/s). TX: 4-byte session prefix + the same shape (inner header unverified) |
+| 50002 | AUDIO | 0xFE | RX: 16 kHz, 16-bit, stereo PCM, 10 ms per packet (~100/s). TX: 4-byte session prefix + the same shape, every packet sent twice. "Audio open" (28 bytes) chooses format and buffers |
 | 50003 | SCOPE | 0xFA | 4096 bytes per packet, ~25/s, one sweep line per packet |
 
 Framing: `5A 5A` + length (LE) + `00 01` + 8-byte header (XORed with a per-packet key) + body
@@ -122,28 +119,46 @@ setup per channel → keepalives every second. If the keepalives stop, the sessi
 What the emulator must do as a **server** is the mirror image of what the existing clients do. The
 hard parts are the values the spec does not explain yet (see section 8).
 
+### What the radio's USB cable offers
+
+| USB device | Use |
+|---|---|
+| Audio interface | RX audio to the network, TX audio from the network |
+| CP2105 "Enhanced" port (USB interface 0) | CAT: a tunnel, commands are passed on without translation |
+| CP2105 "Standard" port (USB interface 1) | PTT/keying with RTS and DTR. Not used and never opened: opening a serial port raises those lines and can key the transmitter |
+
+`detect.py` finds the Enhanced port by its USB name and the audio interface as the only USB sound
+card. It never falls back to the Standard port, and refuses to guess between several devices.
+
 ## 4. Hardware
 
-### FTDX10 / FTDX101: Raspberry Pi + ESP32-S3 (recommended)
+### FTDX10 / FTDX101
 
 | Part | Choice | Note |
 |---|---|---|
-| Computer | Raspberry Pi 4 (2 GB) or Pi 5 | A Pi 3B+ probably works too, but USB and Ethernet share one bus there |
+| Computer | Raspberry Pi 5 | Required: only its RP1 chip has the PIO that reads the scope |
 | Network | Built-in Ethernet | No Wi-Fi for the audio |
 | Radio, CAT + audio | USB A-B cable to the radio | |
-| Radio, scope | ESP32-S3 DevKitC-1 (N16R8) on the ACC socket, USB to the Pi | Runs the Yaesu_ACC_Spectrum firmware unchanged |
-| ACC wiring | 13-pin DIN plug, 470 Ω series resistors, link pin 12 → pin 11 | Pins 2, 3, 4, 5, 6, 11, 12; nothing else |
-| Power | 13.8 V → 5 V/3 A step-down (e.g. 5 V 5 A buck) | Preferably fused, with ferrite. Pi 5: 5 V 5 A. The ESP32 is powered from the Pi's USB |
-| Storage | SD card with read-only root (overlayfs) | Survives power loss |
+| Radio, scope | ACC socket to the Pi's GPIO header | See the wiring below |
+| Power | 13.8 V → 5 V 5 A step-down | Preferably fused, with ferrite |
+| Storage | SD card | Read-only root (overlayfs) later |
 | Enclosure | Metal, grounded | RF in the shack |
 
-The ESP32 wiring (from the Yaesu_ACC_Spectrum hardware notes): ACC 5 CLOCK → GPIO10, ACC 4 DATA2
-→ GPIO11, ACC 6 CS → GPIO13, ACC 3 DATA1 → GPIO14 (optional), ACC 2 → GND, each signal through
-470 Ω. The heartbeat link joins ACC 12 and ACC 11, through 470 Ω on each side.
+| Signal | Radio, ACC (13-pin DIN) | Pi 5 header |
+|---|---|---|
+| DATA2 | 4 | pin 16 (GPIO 23), through 470 Ω |
+| CS | 6 | pin 18 (GPIO 24), through 470 Ω |
+| CLOCK | 5 | pin 22 (GPIO 25), through 470 Ω |
+| GND | 2 | pin 20 |
+| Heartbeat | 12 to 11 | not to the Pi: a link through 470 Ω |
 
-### FT-710: Raspberry Pi only
+Connect nothing else. The Pi's GPIO takes 3.3 V at most. The Yaesu_ACC_Spectrum project connects
+these lines to a 3.3 V ESP32 in the same way, so they should be 3.3 V; measure them before
+connecting a Pi all the same. `scope.gpio` moves the three signals to other, consecutive GPIOs.
 
-The same without the ESP32: the scope comes over the USB cable from the radio's FT4222.
+### FT-710
+
+USB cable only: the scope comes from the radio's FT4222.
 
 ### Extension: power and safety via ACC (phase 4)
 
@@ -155,33 +170,37 @@ A small board on the GPIO header:
 - optionally the heartbeat answered by the Pi's UART (GPIO14/15) instead of the wire link, so the
   Pi can switch the scope stream off
 
-## 5. The role of an ESP32
+## 5. Reading the scope with the Pi 5's PIO
 
 On the FTDX10 and FTDX101 the radio is the SPI master on the ACC socket: it drives the ~2 MHz
-clock and sends a 4096-byte frame 25 times a second. The reader must be an SPI **slave**.
-
-| Option | How | Verdict |
-|---|---|---|
-| A. Pi 4 as SPI slave | The BCM2711's BSC slave peripheral | No: its FIFO holds a few bytes, so at 2 MHz it has to be emptied every few tens of microseconds, which Linux cannot do |
-| B. Pi 5 as SPI slave | RP1's SPI4 is slave-capable hardware | Not yet: the Linux `dw-spi` driver's target mode had not reached a released kernel when checked (December 2026). Direct register access is possible but experimental |
-| C. Bit-banging on the Pi | GPIO sampling (pigpio) | No: 2 MHz is too fast to sample reliably from user space |
-| **D. ESP32-S3 bridge** | ESP32-S3 SPI slave with DMA, frames to the Pi over native USB | **Yes.** Proven on the FTdx101MP and FTDX10 by Yaesu_ACC_Spectrum, ~€10, ~100 kB/s over USB |
-| E. RP2040 (Pico) bridge | PIO state machine as SPI slave, USB to the Pi | Possible and cheaper, but needs firmware written first |
-
-**Recommendation: D**, with the Yaesu_ACC_Spectrum firmware as it is. PiSCU-LAN reads its USB
-stream (`scope.source = "esp32"`, `scope/acc_serial.py`). The firmware's packet format:
+clock and sends a 4096-byte frame 25 times a second. The reader must be an SPI **slave**. Linux
+cannot do that in software, and a Pi 4 has no usable hardware for it. The Pi 5's RP1 chip has a PIO
+block like the Raspberry Pi Pico: small programs that sample the lines in hardware.
 
 ```
-'Y' 'A' | type: 'F' frame, 'T' status text | flags: bit 0 = cut short
-        | length u16 LE | sequence u16 LE | payload
+ACC ──470 Ω──► GPIO 23-25 ──► PIO program ──DMA──► piscu-acc-pio ──pipe──► piscu-lan
 ```
 
-The board shows up as USB `303A:1001` (`/dev/ttyACM0`); `scope.port = "auto"` finds it. Open it with
-DTR and RTS low: toggling them resets the ESP32-S3. Status text comes every 5 s (frames, lost
-packets, edge counts per line). Because the firmware is GPL-3.0, like this project, it may later be
-included here (for example with a "Pi mode" that leaves out the web server).
+- `native/piscu-acc-pio.c` holds the PIO program (23 instructions) and uses Raspberry Pi's piolib.
+  It writes complete frames to stdout. `scope/acc_pio.py` runs it and restarts it when it stops.
+- **Always in step**: a frame starts when CS goes low after having been high. If CS rises early, the
+  PIO program fills the frame with zeros and marks it as short, so each DMA transfer is exactly one
+  frame and a disturbance costs one frame. The helper drops the short ones.
+- **DMA size**: the driver moves 8 words at a time, so a transfer is 1024 data words plus 8 status
+  words.
+- **Radio off**: piolib ends the program when a read gets no data for a second. So the helper first
+  waits until words arrive, and only then starts reading.
 
-Other useful ESP32 jobs (phase 4): power-on via ACC pin 1, PTT watchdog, status LEDs.
+| Checked | How |
+|---|---|
+| The PIO instructions | `tests/test_acc_pio.py` runs the words from the C file on a simulated signal with real FTDX10 frames: whole frames, cut frames, starting halfway, lines low |
+| The instruction codes | Compared with Adafruit's pioasm |
+| The C program | Compiled for arm64 against piolib; its loop run with a stand-in for piolib |
+| **Not yet** | A real Pi 5, the real signal levels and timing |
+
+The Pi 5 also has a real SPI slave (RP1 SPI4), but its driver is only in Raspberry Pi's kernel
+branches 6.19 and later (checked December 2026). That is the alternative on the same hardware if
+PIO disappoints.
 
 ## 6. Software architecture (on the Pi)
 
@@ -194,15 +213,14 @@ flowchart LR
   subgraph Radio
     CP[CP2105 CAT]
     AC[USB audio codec]
-    ACC[ACC SPI scope<br/>via ESP32-S3]
+    ACC[ACC SPI scope]
   end
   subgraph Pi["Raspberry Pi: piscu-lan daemon"]
     CATB[cat_bridge<br/>serial port, queue, polling]
     AUD[audio_bridge<br/>ALSA 48k ↔ 16k, jitter buffer]
-    SCO[scope_source<br/>ESP32 USB or FT4222 → frames]
+    SCO[scope_source<br/>PIO or FT4222 → frames]
     PROT[sculan_server<br/>UDP 50000-50003, sessions]
     WEB[web UI + config]
-    RIG[rigctld / virtual COM<br/>optional]
     SAFE[safety<br/>PTT timeout, session loss → RX]
   end
   CP <--> CATB
@@ -211,7 +229,6 @@ flowchart LR
   CATB <--> PROT
   AUD <--> PROT
   SCO --> PROT
-  CATB <--> RIG
   PROT --> SAFE --> CATB
   WEB --- PROT
   PROT <-->|UDP| PC[Yaesu remote software / FT-Control]
@@ -223,31 +240,31 @@ Modules:
 |---|---|
 | `protocol/` | Framing, XOR header and body, encode/decode. Pure, no I/O, fully unit-tested against recorded packets |
 | `sculan_server` | Four UDP sockets, handshake, session management (one client at a time), keepalive timeouts |
-| `cat_bridge` | Serial port to the radio. One queue, so the network client, polling and rigctld don't interfere. Forwards `RM` meter values periodically |
+| `cat_bridge` | Serial port to the radio. One queue, so the network client and polling don't interfere. Forwards `RM` meter values periodically |
 | `audio_bridge` | ALSA capture from the radio codec → resample to 16 kHz → 10 ms packets. TX: the reverse, with a jitter buffer |
-| `scope_source` | Read frames from the ESP32 ACC bridge (FTDX10/FTDX101) or the FT4222 (FT-710); forward them unchanged (4096 bytes, ~25/s) |
+| `scope_source` | Read frames from the ACC socket through the PIO (FTDX10/FTDX101) or the FT4222 (FT-710); forward them unchanged (4096 bytes, ~25/s) |
 | `safety` | PTT off on session loss, maximum TX time, PTT off at startup |
-| `web` | Status, IP/port/account settings, logs, live scope in the browser |
+| `web` | Installation wizard, status, settings, log, update |
 | `tools/` | Packet sniffer/decoder for Wireshark captures, scope frame dumper |
 
-Configuration in one file (`/etc/piscu-lan.toml`): radio type, serial port, audio device, UDP base
+Configuration in one file (`/etc/piscu-lan/piscu-lan.toml`): radio type, serial port, audio device, UDP base
 port, accounts (store passwords hashed, even though they cross the wire almost in the clear).
 
 ## 7. Phases
 
 | Phase | Goal | Done when |
 |---|---|---|
-| 0. Research | Radio on the Pi, `lsusb`. ESP32-S3 on the ACC socket, `piscu-acc-dump` shows frames. Capture traffic from a real SCU-LAN10 (if one is available or can be borrowed) | Raw scope frames saved |
+| 0. Research | Radio on the Pi, `lsusb`. ACC socket on the GPIO header, `piscu-acc-dump` shows frames. Capture traffic from a real SCU-LAN10 (if one is available or can be borrowed) | Raw scope frames saved |
 | 1. Protocol library | `protocol/` with tests against the example packets from the spec | Decode/encode matches all examples |
 | 2. CAT over LAN | Server with login + CAT channel. FT-Control / Yaesu software can log in and control frequency/mode | Frequency changes from the PC |
 | 3. RX audio and scope | Audio and scope channels | Receive audio audible, scope visible in the Yaesu software |
-| 4. TX audio and safety | Pin down the TX packet format, PTT watchdog, ACC power-on (optionally ESP32 helper) | Safe remote transmitting, remote power on/off |
-| 5. Finishing | Web UI, rigctld, read-only image, install script, documentation | Flash the image and it works |
+| 4. TX audio and safety | Pin down the TX packet format, PTT watchdog, ACC power-on | Safe remote transmitting, remote power on/off |
+| 5. Finishing | Web UI, read-only image, install script, documentation | Flash the image and it works |
 
 Status (December 2026): phase 1 done. Phases 2 and 3 work against simulated sources (radio, audio,
 scope) and the project's own test client (`piscu-client`); still to verify with a real radio and
-with the Yaesu software or FT-Control. The ESP32 scope source is tested against real FTDX10
-captures from the Yaesu_ACC_Spectrum project. Phase 0 still needs the radio on a Pi.
+with the Yaesu software or FT-Control. The PIO program is tested in simulation with real
+FTDX10 frames from the Yaesu_ACC_Spectrum project. Phase 0 still needs the radio on a Pi.
 
 Choices made in phase 2 where the spec is silent (marked `UNVERIFIED` in the code):
 
@@ -266,9 +283,8 @@ Phase 3 (RX audio and scope):
   16 kHz stereo S16LE, so no resampling in Python. The device clock paces the 10 ms packets. For
   testing there are a test-tone source and a WAV-file source. `arecord` is restarted if it exits
   (radio off, codec gone).
-- **Scope** comes from one of two sources. `esp32` (FTDX10/FTDX101) reads the ESP32 ACC bridge's
-  USB packets in a thread, resynchronises on garbage, drops cut-short frames, reconnects when the
-  board is unplugged; `piscu-acc-dump` checks the board. `ft4222` (FT-710) reads the FT4222 with
+- **Scope** comes from one of two sources. `acc` (FTDX10/FTDX101) reads the ACC socket with the
+  Pi 5's PIO (section 5); `piscu-acc-dump` checks the wiring. `ft4222` (FT-710) reads the FT4222 with
   FTDI's LibFT4222 through `ctypes`; **untested on hardware**, checked with `piscu-scope-dump`.
   Both are rate-limited to 25 frames/s.
 - **Scope conversion**: frames are forwarded unchanged. The ACC frame layout (section 2) matches
@@ -289,33 +305,59 @@ Phase 4, software part (PTT safety and TX audio; tested with the simulated radio
   corrupt a safety `TX0;`.
 - **Not covered**: transmissions started another way (CW keyer `KY`, voice memory, tuner, the
   radio's own VOX), and a Pi that hangs completely. The latter needs the hardware watchdog.
-- **TX audio** is played with `aplay`, one process per transmission, with ALSA's buffer as jitter
-  buffer (`audio.tx_buffer_ms`, 100 ms). It is only played while the client has the radio keyed.
-  At key-up the audio still in the buffer is cut off rather than delaying `TX0;`.
-- **TX packet format** (`UNVERIFIED`): `[sid, 0,0,0]` + the 664-byte RX layout, as ftdx-scu-client
-  sends it. The server only relies on the total length and uses the last 640 bytes as PCM.
+- **TX audio** is a transparent stream, always on while a client is connected, like RX audio. It is
+  not tied to PTT: CAT and the radio's own settings decide what happens to it. With the radio's VOX
+  on, it can key the transmitter.
+- It is played with one long-running `aplay`, with ALSA's buffer as jitter buffer
+  (`audio.tx_buffer_ms`, 200 ms). Behind a small pipe (128 ms) packets are dropped, so the delay
+  stays bounded when the PC's and the radio's sound clocks drift apart.
+- **Formats** (`audio/formats.py`): after the handshake the client sends an "audio open" packet with
+  the codec (1 PCM, 3 µ-law), the sample rate and its send/receive buffers in 0.1 ms. All four
+  choices work; for µ-law 16 kHz the unit sends PCM, as RemoteShareManaged found.
+- **Copies**: clients send each audio packet twice, with different packet numbers but the same
+  contents. The second is dropped; playing both would double the audio.
+- **TX packet format**: `[sid, 0,0,0]` + the RX layout, confirmed by three clients
+  (RemoteShareManaged, ftdx-scu-client, ShackAssistant). Not yet compared with a capture.
+- **Interoperability**: ShackAssistant's own LAN code (`ScuSession`, `ScuAudio`) was run against
+  the server with simulated sources: login, CAT, scope and audio both ways in all four formats.
+
+Phase 5:
+
+- **Installer** (`deploy/install.sh`): one command from GitHub. It installs the packages, the
+  program, the PIO helper (compiled on the Pi), a systemd service under its own user, and udev rules
+  that keep ModemManager off the radio's serial ports. **Not yet run on a Pi.**
+- **Web interface** (`web/`, port 80, standard library only). As long as there is no account it shows
+  the installation wizard and the UDP server does not run, so a new Pi never answers to the factory
+  login. The wizard asks for the setup code that the installer prints. It finds the radio's model
+  and baud rate with `ID;`, shows the wiring, and sets the login.
+- The login is the same for the remote software and the web interface. Settings take effect at once;
+  the file is rewritten without comments, unknown settings are kept.
+- **Update**: the service has no root rights. The web interface only creates
+  `/run/piscu-lan/update`; a systemd path unit then runs the installer from GitHub.
+- No `rigctld`: the CAT channel is a plain tunnel, like on the real SCU-LAN10.
 
 Still open:
 
 - Pausing the scope during TX (the FT-710 write-up says frames are garbled while
-  transmitting; what the ACC stream does during TX is not known yet); both sources have a `paused`
-  hook for phase 4.
+  transmitting; what the ACC stream does during TX is not known yet).
 
 ## 8. Open questions and risks
 
-1. **Scope source per radio.** FTDX10/FTDX101: ACC socket via ESP32-S3, proven by others. FT-710:
+1. **Scope source per radio.** FTDX10/FTDX101: ACC socket through the Pi 5's PIO, to be proven on hardware. FT-710:
    internal FT4222 over USB (also on the ACC socket? unknown). Does the FTDX10/FTDX101 have an
    FT4222 at all? Probably not, since the SCU-LAN10 uses the ACC cable.
-2. **Forwarding the scope frame unchanged.** Supported by the frame layout (section 2); confirm by
-   comparing `piscu-acc-dump --out` with `piscu-client --scope-dump` against a real SCU-LAN10. What
-   the frame holds during TX is unknown.
+2. **Forwarding the scope frame unchanged: confirmed for the FTDX10.** ShackAssistant measured the
+   network frames of a real SCU-LAN10: span and mode at byte 0x0BD6, picture centre at 0x0BDA, VFO
+   at 0x0BDE, drawn centre at 0x0BE2 and left edge at 0x0BE6 (big-endian Hz). The ACC capture in
+   `tests/data` has the same fields at the same places (864.5 kHz, 863 kHz, 863 kHz, 860 kHz). On
+   the FTDX101 these fields sit elsewhere. During TX the drawn centre moves to the carrier.
 3. **Unexplained bytes in the handshake** (`01 25 01 3F 51` in the auth reply; the FTDX10 gave
    `…EA`; `51 C3 96` in the follow-up step). A server must send these back; for now hardcode the
    observed values per radio type.
-4. **TX audio**: the 668-byte body is the session prefix plus an RX-shaped body according to
-   ftdx-scu-client, whose authors have not verified the inner header either. Confirm with a capture
-   of the Yaesu software with PTT active (`piscu-decode` shows the inner header). Also check that
-   it keys with `TX1;`/`MX1;`: audio is ignored otherwise.
+4. **TX audio**: layout known (see phase 4), but no capture of it has been compared yet. A real
+   SCU-LAN10 with FTDX10 is available, so a capture with PTT active is possible. `piscu-decode`
+   shows the header. Also check that the client keys with `TX1;`/`MX1;`: the PTT safety only knows
+   those.
 5. **Power-on**: probably ACC pin 1 (POWER ON); what level or pulse it needs is not measured yet.
    Alternative: the CAT route (`PS1;` preceded by a wake-up byte). Whether the real SCU-LAN10
    answers the heartbeat with `alive\0` or something else is unknown; the echo works.
@@ -336,7 +378,7 @@ Still open:
 |---|---|---|
 | `cp210x` kernel driver | CAT serial port (CP2105) | standard kernel module |
 | `snd-usb-audio` + ALSA | RX/TX audio from the radio's USB codec | standard kernel module, `libasound2` |
-| `cdc_acm` kernel driver | scope via the ESP32-S3 bridge (FTDX10/FTDX101) | standard kernel module |
+| `rp1-pio` kernel driver, piolib | scope from the ACC socket (FTDX10/FTDX101) | `/dev/pio0` with current firmware, package `libpio-dev` |
 | libusb / FTDI `libft4222` (arm64, **glibc**) | scope via the FT4222 (FT-710 only) | FTDI's binary library; it is built for glibc |
 | Python ≥ 3.11 | the daemon (`tomllib`, asyncio) | distribution package |
 | Ethernet, DHCP or static IP | the network side | standard |
@@ -348,7 +390,7 @@ Not needed: desktop, Wi-Fi, Bluetooth, HDMI/GPU, printing, a real-time kernel (t
 buffers 100–200 ms of audio).
 
 The glibc requirement for `libft4222` rules out musl-based systems such as Alpine for the FT-710,
-unless the scope is read with an own libusb implementation. With the ESP32 bridge it does not matter.
+unless the scope is read with an own libusb implementation. For the ACC socket it does not matter.
 
 ### Options
 
@@ -369,22 +411,21 @@ unless the scope is read with an own libusb implementation. With the ESP32 bridg
      audio jack (`dtparam=audio=off`);
    - remove or mask unneeded services (`ModemManager`, `triggerhappy`, `cups`, `avahi-daemon` if
      not used);
-   - run `piscu-lan` as a systemd service under its own user, member of `dialout`, `audio` and
-     `plugdev`, with udev rules for the ESP32-S3 (`303a:1001`, a fixed name such as
-     `/dev/piscu-acc`) and the FT4222 (`0403:601c`);
+   - run `piscu-lan` as a systemd service under its own user, member of `dialout`, `audio`,
+     `plugdev` and `gpio` (the installer does this);
    - turn on the overlay file system (`raspi-config` → Performance → Overlay File System) once it
      works, so the SD card is read-only.
 2. **Phase 5 (optional): Buildroot image** for a real appliance: flash, plug in, done. Only worth
    it once the software has settled, because every dependency then has to be packaged.
 
-Either way the configuration (`/etc/piscu-lan.toml`) should live on a small writable partition, so
+Either way the configuration (`/etc/piscu-lan/`) should live on a small writable partition, so
 settings survive while the root stays read-only.
 
 ## 10. Needed to get started
 
-- Raspberry Pi 4 or 5, SD card, 13.8 → 5 V converter
+- Raspberry Pi 5, SD card, 13.8 → 5 V converter
 - USB A-B cable
-- FTDX10/FTDX101: ESP32-S3 DevKitC-1, 13-pin DIN plug, 470 Ω resistors (see section 4)
+- FTDX10/FTDX101: 13-pin DIN plug, 470 Ω resistors (see section 4)
 - The radio with the latest firmware
 - A Windows PC with the Yaesu SCU-LAN10 software (free download) as test client
 - Wireshark
@@ -400,7 +441,8 @@ settings survive while the root stays read-only.
 - Yaesu SCU-LAN10 installation manual:
   https://www.yaesu.com/Files/4CB893D7-1018-01AF-FA97E9E9AD48B50C/SCU-LAN10_Installation_Manual_ENG_2503-E.pdf
 - wfview (GPL, contains FT4222 code for the FT-710): https://github.com/m0vse/wfview
-- Scope from the ACC socket, ESP32-S3, measurements and frame layout (GPL-3.0):
+- Raspberry Pi's piolib, PIO on the Pi 5 (BSD-3): https://github.com/raspberrypi/utils/tree/master/piolib
+- Scope from the ACC socket, measurements and frame layout (GPL-3.0):
   https://github.com/mm5agm/Yaesu_ACC_Spectrum
 - The first ESP32-S3 ACC reader for the FTDX10 (MIT): https://github.com/SLTPLAN/FTDX10_WF_HUB
 - FTDX10 network remote on an ESP32-S3: https://github.com/Eugen68/FTDX10_FTX-1_Network_Remote

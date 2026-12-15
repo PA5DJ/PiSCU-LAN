@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PiSCU-LAN</title>
+<meta name="viewport" content="width=device-width">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <strong>PiSCU-LAN</strong>
+  <nav id="nav" hidden>
+    <a href="#status">Status</a>
+    <a href="#settings">Settings</a>
+    <a href="#update">Update</a>
+    <button id="logout" type="button">Log out</button>
+  </nav>
+</header>
+<main>
+  <p id="loading">Connecting to the Pi…</p>
+  <p id="error" role="alert" hidden></p>
+
+  <section id="login" hidden>
+    <h1>Log in</h1>
+    <form>
+      <label>Username <input id="login-user" name="username" autocomplete="username" required></label>
+      <label>Password <input id="login-pass" name="password" type="password" autocomplete="current-password" required></label>
+      <button>Log in</button>
+    </form>
+  </section>
+
+  <section id="code" hidden>
+    <h1>Set up PiSCU-LAN</h1>
+    <p>Connect the radio to the Pi with its USB cable and switch it on. Then enter the setup code that the installer showed.</p>
+    <form>
+      <label>Setup code <input id="setup-code" name="code" inputmode="numeric" autocomplete="off" required></label>
+      <button>Start</button>
+    </form>
+    <p class="hint">Code lost? On the Pi: <code>sudo grep setup_code /etc/piscu-lan/piscu-lan.toml</code></p>
+  </section>
+
+  <section id="wizard" hidden>
+    <ol id="steps"><li>Radio</li><li>Scope</li><li>Login</li><li>Finish</li></ol>
+
+    <form data-step="0">
+      <h1>Which radio is connected?</h1>
+      <div class="row">
+        <button type="button" id="find-radio" class="plain">Find the radio</button>
+        <p id="found" role="status"></p>
+      </div>
+      <label>Radio <select id="w-model" name="model" data-models></select></label>
+      <label>CAT-1 rate <select id="w-baud" name="baudrate" data-type="int" data-bauds></select>
+        <small>Must match the CAT-1 RATE in the radio's menu.</small></label>
+      <p id="w-audio" class="device"></p>
+      <label class="check"><input type="checkbox" id="w-transmit" name="transmit" checked> Allow transmit audio</label>
+      <p class="warning">Audio streams to the radio all the time a client is connected. Keep VOX off, and do the first transmission into a dummy load.</p>
+      <footer><button>Next</button></footer>
+    </form>
+
+    <form data-step="1" hidden>
+      <h1>Connect the scope</h1>
+      <label class="check"><input type="checkbox" id="w-scope" name="scope" checked> Use the spectrum scope</label>
+      <div id="wiring">
+        <p>Switch off both the radio and the Pi before wiring. Put a 470&nbsp;Ω resistor in each signal line. Connect nothing else: other ACC pins carry 13.8&nbsp;V and can destroy the Pi.</p>
+        <table>
+          <thead><tr><th>Signal</th><th>Radio, ACC socket</th><th>Pi, 40-pin header</th></tr></thead>
+          <tbody id="wires"></tbody>
+        </table>
+        <p>Also join ACC pin 12 to ACC pin 11 through 470&nbsp;Ω. Without this link the radio sends no scope data.</p>
+        <p id="w-pio" class="device"></p>
+      </div>
+      <p id="wiring-usb">The FT-710 sends its scope over the USB cable. Set SCU-LAN10 to ON in the radio's menu. FTDI's libft4222 must be installed on the Pi.</p>
+      <footer><button type="button" class="plain" data-back>Back</button><button>Next</button></footer>
+    </form>
+
+    <form data-step="2" hidden>
+      <h1>Choose a login</h1>
+      <p>You use it in the remote software and for this page.</p>
+      <label>Username <input id="w-user" name="username" maxlength="32" autocomplete="username" required></label>
+      <label>Password <input id="w-pass" name="password" type="password" minlength="8" maxlength="32" autocomplete="new-password" required>
+        <small>8 to 32 characters. Do not reuse an important password: the SCU-LAN10 protocol hardly protects it.</small></label>
+      <label>Repeat password <input id="w-pass2" type="password" maxlength="32" autocomplete="new-password" required></label>
+      <footer><button type="button" class="plain" data-back>Back</button><button>Save and start</button></footer>
+    </form>
+
+    <div data-step="3" hidden>
+      <h1>PiSCU-LAN is set up</h1>
+      <p>Enter this in the Yaesu software, FT-Control or ShackAssistant:</p>
+      <dl class="connection"></dl>
+      <footer><a class="button" href="#status">Show status</a></footer>
+    </div>
+  </section>
+
+  <section id="status" hidden>
+    <h1 id="headline"></h1>
+    <p id="problem" class="warning" hidden></p>
+    <dl id="facts"></dl>
+    <h2>Connect with</h2>
+    <dl class="connection"></dl>
+    <div class="row"><h2>Log</h2><button type="button" id="restart" class="plain">Restart the connection</button></div>
+    <pre id="log" tabindex="0"></pre>
+  </section>
+
+  <section id="settings" hidden>
+    <h1>Settings</h1>
+    <form>
+      <h2>Radio</h2>
+      <label>Radio <select id="s-model" name="model" data-models></select></label>
+      <label>CAT-1 rate <select id="s-baud" name="baudrate" data-type="int" data-bauds></select></label>
+      <label>CAT port <input id="s-port" name="port" required><small><code>auto</code> finds it. Never enter the radio's "Standard" port: opening it can key the transmitter.</small></label>
+      <h2>Audio</h2>
+      <label>Sound from the radio <input id="s-in" name="audio_in" required></label>
+      <label>Sound to the radio <input id="s-out" name="audio_out" required></label>
+      <label class="check"><input type="checkbox" id="s-transmit" name="transmit"> Allow transmit audio</label>
+      <label>Longest transmission, seconds <input id="s-max" name="max_tx_seconds" data-type="int" type="number" min="0" max="3600" required><small>0 = no limit.</small></label>
+      <h2>Scope</h2>
+      <label class="check"><input type="checkbox" id="s-scope" name="scope"> Use the spectrum scope</label>
+      <label>First GPIO <input id="s-gpio" name="gpio" data-type="int" type="number" min="2" max="25" required><small>Data; CS and clock are the next two. Not for the FT-710.</small></label>
+      <h2>Network</h2>
+      <label>First UDP port <input id="s-udp" name="base_port" data-type="int" type="number" min="1024" max="65532" required><small>The next three are used too.</small></label>
+      <h2>Login</h2>
+      <label>Username <input id="s-user" name="username" maxlength="32" autocomplete="username" required></label>
+      <label>New password <input id="s-pass" name="password" type="password" minlength="8" maxlength="32" autocomplete="new-password"><small>Leave empty to keep the current one.</small></label>
+      <footer><button>Save</button><p id="saved" role="status"></p></footer>
+      <p class="hint">Saving ends a running connection and starts again with the new settings.</p>
+    </form>
+  </section>
+
+  <section id="update" hidden>
+    <h1>Update</h1>
+    <p id="update-text"></p>
+    <button type="button" id="start-update" hidden>Install the newest version</button>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

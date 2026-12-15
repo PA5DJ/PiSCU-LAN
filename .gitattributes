@@ -1,0 +1,4 @@
+# These run on the Pi: never with Windows line endings.
+deploy/* text eol=lf
+native/* text eol=lf
+src/piscu_lan/web/static/* text eol=lf
