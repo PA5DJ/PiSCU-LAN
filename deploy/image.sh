@@ -101,8 +101,9 @@ try() {
     mount_all
     : > "$ROOT/etc/fstab" # the partitions are mounted already
     MACHINE=piscu-test
-    systemd-nspawn --quiet --boot --machine="$MACHINE" --directory="$ROOT" --network-veth \
-        --console=pipe > "$WORK/console.log" 2>&1 < /dev/null &
+    # With a console where nobody types: questions at the first start must not stop PiSCU-LAN.
+    sleep infinity | script -qfc "systemd-nspawn --quiet --boot --machine=$MACHINE --directory=$ROOT \
+        --network-veth --console=interactive" "$WORK/console.log" > /dev/null &
     local i pid answer
     for i in $(seq 60); do
         sleep 2
@@ -113,6 +114,14 @@ try() {
     echo "== Started"
     pi systemctl is-system-running || true
     pi systemctl --failed --no-pager || true
+    pi systemctl list-jobs --no-pager
+    pi journalctl -b -u systemd-firstboot -u userconfig --no-pager || true
+    pi systemctl cat userconfig systemd-firstboot --no-pager || true
+    cat "$ROOT/boot/firmware/cmdline.txt"
+    echo "== PiSCU-LAN waits for"
+    pi systemctl list-dependencies --after piscu-lan --no-pager --plain | sort -u
+    echo "== Console"
+    tail -n 20 "$WORK/console.log" | tr -d '\r'
     pi journalctl -u piscu-lan --no-pager | tail -20
     [ "$(pi hostname)" = piscu-lan ]
     for i in piscu-lan piscu-lan-update.path piscu-lan-country.path avahi-daemon NetworkManager; do

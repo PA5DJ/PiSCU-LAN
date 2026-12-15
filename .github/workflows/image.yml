@@ -31,7 +31,7 @@ jobs:
           cd out
           sha256sum "$name.xz" | tee "$name.xz.sha256"
           ls -l
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: piscu-lan-image
           path: out/
