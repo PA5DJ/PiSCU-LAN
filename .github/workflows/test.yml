@@ -14,8 +14,8 @@ jobs:
       matrix:
         python: ["3.11", "3.13"] # Raspberry Pi OS 12 and 13
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev]"
@@ -26,15 +26,15 @@ jobs:
   installer:
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Make it look like a Raspberry Pi 5
         run: |
           printf 'Raspberry Pi 5 Model B Rev 1.0\0' > "$RUNNER_TEMP/model"
           getent group gpio || sudo groupadd gpio
           git clone --quiet --depth 1 https://github.com/raspberrypi/utils "$RUNNER_TEMP/utils"
           cmake -S "$RUNNER_TEMP/utils/piolib" -B "$RUNNER_TEMP/piolib" -DBUILD_SHARED_LIBS=1 -DCMAKE_INSTALL_PREFIX=/usr
-          cmake --build "$RUNNER_TEMP/piolib"
-          sudo cmake --install "$RUNNER_TEMP/piolib"
+          cmake --build "$RUNNER_TEMP/piolib" --target pio
+          sudo cmake --install "$RUNNER_TEMP/piolib" --component piolib
           sudo ldconfig
           # The installer asks apt for libpio-dev: an empty package of that name.
           mkdir -p "$RUNNER_TEMP/deb/DEBIAN"
