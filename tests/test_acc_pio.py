@@ -89,7 +89,7 @@ class Pio:
             if kind == 6:
                 self.isr, self.count = value, 0
             else:
-                setattr(self, {1: "x", 7: "osr"}[kind], value)
+                setattr(self, {1: "x", 2: "y", 7: "osr"}[kind], value)
         elif op == 7:  # set
             setattr(self, {1: "x", 2: "y"}[kind], arg)
         else:
@@ -118,17 +118,17 @@ def send(pio, data, bits=None, skip=0):
 
 
 def transfers(pio):
-    """What DMA delivers: 4096 bytes and the status word."""
+    """What DMA delivers: 4096 bytes, and True or how many bits are missing."""
     assert len(pio.fifo) % 1032 == 0
     for i in range(0, len(pio.fifo), 1032):
         words = pio.fifo[i : i + 1032]
         assert len(set(words[1024:])) == 1
-        assert words[-1] in (0, MASK)
-        yield b"".join(w.to_bytes(4, "big") for w in words[:1024]), words[-1] == MASK
+        assert words[-1] == MASK or words[-1] < 32768
+        yield b"".join(w.to_bytes(4, "big") for w in words[:1024]), words[-1] == MASK or words[-1] + 1
 
 
 def test_program_fits_and_has_no_gaps():
-    assert len(PROGRAM) == 23  # RP1 has room for 32
+    assert len(PROGRAM) == 24  # RP1 has room for 32
 
 
 def test_pio_reads_real_frames():
@@ -149,7 +149,7 @@ def test_pio_recovers_from_short_frames_and_a_late_start():
     send(pio, good, bits=10005)
     send(pio, good)
     first, second = transfers(pio)
-    assert not first[1] and first[0][:1250] == good[:1250] and not any(first[0][1251:])
+    assert first[1] == 32768 - 10005 and first[0][:1250] == good[:1250] and not any(first[0][1251:])
     assert second == (good, True)
 
 
@@ -160,7 +160,15 @@ def test_pio_ignores_lines_that_stay_low():
     assert pio.fifo == []
     play(pio, IDLE, 80000)
     send(pio, ftdx10_frames()[0])
-    assert [good for _, good in transfers(pio)][-1]
+    assert [good for _, good in transfers(pio)][-1] is True
+
+
+@pytest.mark.parametrize("bits", [1, 32767])
+def test_pio_counts_the_missing_bits(bits):
+    pio = Pio(PROGRAM)
+    play(pio, IDLE, 100)
+    send(pio, ftdx10_frames()[0], bits=bits)
+    assert [missing for _, missing in transfers(pio)] == [32768 - bits]
 
 
 # --------------------------------------------------------------- the frames

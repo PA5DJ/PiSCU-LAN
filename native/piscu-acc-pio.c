@@ -26,6 +26,7 @@
 #include "pico/stdlib.h"
 
 #define FRAME_WORDS 1024
+#define FRAME_BITS (FRAME_WORDS * 32)
 /* DMA takes 8 words at a time, so the transfer must be a multiple of that. */
 #define STATUS_WORDS 8
 #define TRANSFER_BYTES ((FRAME_WORDS + STATUS_WORDS) * 4)
@@ -34,7 +35,8 @@
 /*
  * Every transfer is exactly one frame, so the stream cannot get out of step:
  * when CS rises early the rest of the frame is filled with zeros. The status
- * words after the frame are all ones for a good frame and 0 for a short one.
+ * words after the frame are all ones for a good frame, and for a short one the
+ * number of bits that are missing, minus 1.
  *
  * Input pins: 0 = DATA, 1 = CS. The jump pin is CLOCK.
  * tests/test_pio.py runs these very words in a simulator.
@@ -51,19 +53,20 @@ static const uint16_t acc_instructions[] = {
     0xa0e0, /*  8 fall:   mov  osr, pins                                        */
     0x6061, /*  9         out  null, 1                                          */
     0x6041, /* 10         out  y, 1         ; y = CS                            */
-    0x0092, /* 11         jmp  y-- short    ; CS high: cut short. y is now 0,   */
-            /*                              ; or all ones if CS was low         */
+    0x0092, /* 11         jmp  y-- short    ; CS high: cut short. If CS was low */
+            /*                              ; y is now all ones                 */
     0x00c8, /* 12         jmp  pin fall     ; clock still high                  */
     0x4001, /* 13         in   pins, 1      ; falling edge: take the bit        */
     0x0050, /* 14         jmp  x-- rise                                         */
-    0x0014, /* 15         jmp  done                                             */
+    0x0015, /* 15         jmp  done                                             */
     0x00c8, /* 16 rise:   jmp  pin fall     ; clock high again                  */
     0x0010, /* 17         jmp  rise                                             */
-    0x4061, /* 18 short:  in   null, 1      ; fill up the frame                 */
-    0x0052, /* 19         jmp  x-- short                                        */
-    0xe027, /* 20 done:   set  x, 7                                             */
-    0x4040, /* 21 status: in   y, 32        ; 8 times                           */
-    0x0055, /* 22         jmp  x-- status                                       */
+    0xa041, /* 18 short:  mov  y, x         ; bits missing - 1                  */
+    0x4061, /* 19 fill:   in   null, 1      ; fill up the frame                 */
+    0x0053, /* 20         jmp  x-- fill                                         */
+    0xe027, /* 21 done:   set  x, 7                                             */
+    0x4040, /* 22 status: in   y, 32        ; 8 times                           */
+    0x0056, /* 23         jmp  x-- status                                       */
 };
 #define ACC_LENGTH (sizeof(acc_instructions) / sizeof(acc_instructions[0]))
 
@@ -80,24 +83,24 @@ static void start(PIO pio, uint sm, uint offset, const pio_sm_config *config)
     pio_sm_set_enabled(pio, sm, true);
 }
 
-/* Says how far a short frame came: that tells a dead wire from a disturbed one. */
-static void describe_cut(const uint32_t *words)
+/* Writes a short frame to the log as hex, without the zeros at the end. */
+static void show_frame(const uint32_t *words)
 {
+    static char line[FRAME_WORDS * 8 + 1];
     int used = FRAME_WORDS;
 
-    while (used && !words[used - 1]) /* the rest was filled with zeros */
+    while (used && !words[used - 1])
         used--;
-    if (used)
-        fprintf(stderr, "the last one has data up to byte %d of %d and starts with %08lx %08lx\n", used * 4,
-                FRAME_WORDS * 4, (unsigned long)words[0], (unsigned long)words[1]);
-    else
-        fprintf(stderr, "CS works, but no data comes in: check CLOCK (ACC pin 5) and DATA 2 (ACC pin 4)\n");
+    for (int i = 0; i < used; i++)
+        snprintf(line + i * 8, 9, "%08lx", (unsigned long)words[i]);
+    fprintf(stderr, "a short frame: %s\n", used ? line : "only zeros");
 }
 
 int main(int argc, char **argv)
 {
     static uint32_t words[FRAME_WORDS + STATUS_WORDS];
     unsigned long good = 0, cut = 0, reported = 0;
+    unsigned long fewest = FRAME_BITS, most = 0; /* bits missing in short frames */
     uint gpio = DEFAULT_GPIO;
 
     if (argc == 3 && !strcmp(argv[1], "-g")) {
@@ -168,7 +171,8 @@ int main(int argc, char **argv)
             fprintf(stderr, "read error %d\n", err);
             return 1;
         }
-        if (words[FRAME_WORDS + STATUS_WORDS - 1] != 0) {
+        uint32_t status = words[FRAME_WORDS + STATUS_WORDS - 1];
+        if (status == UINT32_MAX) {
             for (int i = 0; i < FRAME_WORDS; i++)
                 words[i] = __builtin_bswap32(words[i]); /* first bit is the top bit */
             if (fwrite(words, 4, FRAME_WORDS, stdout) != FRAME_WORDS || fflush(stdout))
@@ -176,13 +180,20 @@ int main(int argc, char **argv)
             if (good++ == 0)
                 fprintf(stderr, "receiving\n");
         } else {
-            cut++;
+            unsigned long missing = (unsigned long)status + 1;
+            if (missing < fewest)
+                fewest = missing;
+            if (missing > most)
+                most = missing;
+            if (++cut == 100) /* once; the first ones may be from switching on */
+                show_frame(words);
         }
         if ((good + cut) % 250 == 0 && cut != reported) {
-            fprintf(stderr, "%lu good frames, %lu cut short: check the wiring\n", good, cut);
-            if (words[FRAME_WORDS + STATUS_WORDS - 1] == 0)
-                describe_cut(words);
+            fprintf(stderr, "%lu good frames, %lu cut short: %lu to %lu of %d clock pulses missing%s\n", good, cut,
+                    fewest, most, FRAME_BITS, fewest == FRAME_BITS ? ", check CLOCK (ACC pin 5)" : "");
             reported = cut;
+            fewest = FRAME_BITS;
+            most = 0;
         }
     }
 }

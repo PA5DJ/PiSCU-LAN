@@ -182,7 +182,7 @@ block like the Raspberry Pi Pico: small programs that sample the lines in hardwa
 ACC ──470 Ω──► GPIO 23-25 ──► PIO program ──DMA──► piscu-acc-pio ──pipe──► piscu-lan
 ```
 
-- `native/piscu-acc-pio.c` holds the PIO program (23 instructions) and uses Raspberry Pi's piolib.
+- `native/piscu-acc-pio.c` holds the PIO program (24 instructions) and uses Raspberry Pi's piolib.
   It writes complete frames to stdout. `scope/acc_pio.py` runs it and restarts it when it stops.
 - **Always in step**: a frame starts when CS goes low after having been high. If CS rises early, the
   PIO program fills the frame with zeros and marks it as short, so each DMA transfer is exactly one
