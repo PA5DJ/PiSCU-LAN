@@ -73,3 +73,8 @@ def test_record_and_play_use_the_same_found_card(monkeypatch):
         argv = audio._argv()
         assert argv[argv.index("-D") + 1] == "plughw:CARD=X,DEV=0"
     assert "hw:3" in ArecordAudio("hw:3")._argv()
+
+
+def test_arecord_delivers_every_packet_at_once():
+    argv = ArecordAudio("hw:3")._argv()
+    assert argv[argv.index("-F") + 1] == "10000"  # microseconds: one 10 ms packet

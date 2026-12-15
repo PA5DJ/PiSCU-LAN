@@ -121,6 +121,11 @@ class ArecordAudio:
     unplugged) it is restarted every ``retry`` seconds.
     """
 
+    #: One packet at a time. By default arecord hands over 125 ms at once, more
+    #: than the 100 ms that clients buffer by default.
+    PERIOD_US = 10_000
+    BUFFER_US = 200_000
+
     def __init__(
         self,
         device: str = AUTO,
@@ -140,6 +145,7 @@ class ArecordAudio:
         return [
             "arecord", "-q", "-D", device, "-t", "raw",
             "-f", "S16_LE", "-r", str(AUDIO_SAMPLE_RATE), "-c", str(AUDIO_CHANNELS),
+            "-F", str(self.PERIOD_US), "-B", str(self.BUFFER_US),
         ]  # fmt: skip
 
     async def start(self, on_chunk: ChunkCallback) -> None:

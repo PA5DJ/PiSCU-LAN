@@ -49,6 +49,13 @@ def _session_prefix(session_id: int) -> bytes:
     return bytes((session_id,)) + _PAD3
 
 
+def parse_disconnect(body: bytes) -> int:
+    """The session id, which is in the second byte here: ``01 sid`` and seven zeros."""
+    if len(body) < 2 or body[0] != 1:
+        raise ProtocolError("unknown disconnect body")
+    return body[1]
+
+
 # --------------------------------------------------------------------------- auth
 
 

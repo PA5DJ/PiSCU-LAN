@@ -291,12 +291,15 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
 - The unit acks keepalives on the data ports too, with four zero bytes (CTRL: one). The software
   sends none on the audio port.
 - The unit sends every CAT and audio packet twice, with the same contents; scope packets once.
-- Message type `0x00` is a disconnect, acked with `0x80`.
+- Message type `0x00` is a disconnect, acked with `0x80`. Its body is `01`, the session id and zeros.
+- The unit sends an audio packet every 10 ms. `arecord` gives 125 ms at once by default, which
+  overruns the default client buffer of 100 ms, so it runs with a 10 ms period.
+- The software sends `PS1;` at the login. That switches on an FTDX10 through the Pi too.
+- With the radio off for a while the unit's CAT keepalive ack starts with 1 instead of 0. Not copied.
 - Packet numbers of the software jump back and forth, so they say nothing about the order. In audio
   the frame number (16 bits) does count up.
 - RX audio has a 1 at header byte 8, and buffers 2000/1000 although the client asked 2000/2000.
-- The last capability byte was `0B` on this unit. Not captured yet: transmitting, and the real
-  unit's way to switch on the radio.
+- The last capability byte was `0B` on this unit. Not captured yet: transmitting.
 
 Phase 3 (RX audio and scope):
 

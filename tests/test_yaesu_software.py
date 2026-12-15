@@ -67,6 +67,13 @@ def test_bad_file_messages_are_dropped():
         assert sm.handle(Channel.CTRL, CLIENT, pkt(Channel.CTRL, MsgType.DATA, body), 0) == []
 
 
+def test_disconnect_has_the_session_id_in_the_second_byte():
+    sm = session(0x3C)
+    bye = lambda h: sm.handle(Channel.CTRL, CLIENT, pkt(Channel.CTRL, MsgType.DISCONNECT, bytes.fromhex(h)), 0)  # noqa: E731
+    assert bye("3c0100000000000000") == bye("010200000000000000") == bye("") == []
+    assert SessionEnded(0x3C, "client disconnected") in bye("013c00000000000000")
+
+
 def test_disconnect_ends_the_session_at_once():
     sm = session(1)
     ack, *rest = sm.handle(Channel.CTRL, CLIENT, decode(DISCONNECT), 0)

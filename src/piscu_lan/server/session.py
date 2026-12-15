@@ -271,7 +271,11 @@ class SessionManager:
         return [self._send(port, port, MsgType.DATA_RESPONSE, body) for _ in range(2)]
 
     def _on_disconnect(self, port: Channel, packet: Packet, now: float) -> list[Action]:
-        if port is not Channel.CTRL or self._session_body(packet) is None:
+        assert self.session is not None
+        try:
+            if port is not Channel.CTRL or m.parse_disconnect(packet.body) != self.session.session_id:
+                return []
+        except ProtocolError:
             return []
         ack = self._send(Channel.CTRL, packet.channel, MsgType.DISCONNECT_ACK, m.DISCONNECT_ACK_BODY)
         return [ack, *self._end("client disconnected", now)]
