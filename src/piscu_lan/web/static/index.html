@@ -14,6 +14,8 @@
     <a href="#status">Status</a>
     <a href="#scope">Scope</a>
     <a href="#settings">Settings</a>
+    <a href="#network">Network</a>
+    <a href="#users">Users</a>
     <a href="#update">Update</a>
     <button id="logout" type="button">Log out</button>
   </nav>
@@ -21,6 +23,10 @@
 <main>
   <p id="loading">Connecting to the Pi…</p>
   <p id="error" role="alert" hidden></p>
+  <div id="confirm" role="status" hidden>
+    <p id="confirm-text"></p>
+    <button type="button" id="keep">Keep the new settings</button>
+  </div>
 
   <section id="login" hidden>
     <h1>Log in</h1>
@@ -42,7 +48,7 @@
   </section>
 
   <section id="wizard" hidden>
-    <ol id="steps"><li>Radio</li><li>Scope</li><li>Login</li><li>Finish</li></ol>
+    <ol id="steps"><li>Radio</li><li>Scope</li><li>Login</li><li>Network</li><li>Finish</li></ol>
 
     <form data-step="0">
       <h1>Which radio is connected?</h1>
@@ -53,6 +59,11 @@
       <label>Radio <select id="w-model" name="model" data-models></select></label>
       <label>CAT-1 rate <select id="w-baud" name="baudrate" data-type="int" data-bauds></select>
         <small>Must match the CAT-1 RATE in the radio's menu.</small></label>
+      <details>
+        <summary>Set these in the radio's menu</summary>
+        <table><tbody id="menu"></tbody></table>
+        <p class="hint">From Yaesu's SCU-LAN10 installation manual.</p>
+      </details>
       <p id="w-audio" class="device"></p>
       <label class="check"><input type="checkbox" id="w-transmit" name="transmit" checked> Allow transmit audio</label>
       <p class="warning">Audio streams to the radio all the time a client is connected. Keep VOX off, and do the first transmission into a dummy load.</p>
@@ -78,14 +89,22 @@
     <form data-step="2" hidden>
       <h1>Choose a login</h1>
       <p>You use it in the remote software and for this page.</p>
-      <label>Username <input id="w-user" name="username" maxlength="32" autocomplete="username" required></label>
-      <label>Password <input id="w-pass" name="password" type="password" minlength="8" maxlength="32" autocomplete="new-password" required>
-        <small>8 to 32 characters. Do not reuse an important password: the SCU-LAN10 protocol hardly protects it.</small></label>
+      <label>Username <input id="w-user" name="username" minlength="4" maxlength="32" autocomplete="username" required>
+        <small>4 to 32 characters. You can add more users later.</small></label>
+      <label>Password <input id="w-pass" name="password" type="password" minlength="10" maxlength="32" autocomplete="new-password" required>
+        <small>10 to 32 characters. Do not reuse an important password: the SCU-LAN10 protocol hardly protects it.</small></label>
       <label>Repeat password <input id="w-pass2" type="password" maxlength="32" autocomplete="new-password" required></label>
       <footer><button type="button" class="plain" data-back>Back</button><button>Save and start</button></footer>
     </form>
 
     <div data-step="3" hidden>
+      <h1>Network</h1>
+      <p>The router gives the Pi an address by itself (DHCP). If that is fine, choose Next.</p>
+      <div id="network-wizard"></div>
+      <footer><button type="button" id="network-next">Next</button></footer>
+    </div>
+
+    <div data-step="4" hidden>
       <h1>PiSCU-LAN is set up</h1>
       <p>Enter this in the Yaesu software, FT-Control or ShackAssistant:</p>
       <dl class="connection"></dl>
@@ -125,15 +144,76 @@
       <h2>Scope</h2>
       <label class="check"><input type="checkbox" id="s-scope" name="scope"> Use the spectrum scope</label>
       <label>First GPIO <input id="s-gpio" name="gpio" data-type="int" type="number" min="2" max="25" required><small>Data; CS and clock are the next two. Not for the FT-710.</small></label>
-      <h2>Network</h2>
-      <label>First UDP port <input id="s-udp" name="base_port" data-type="int" type="number" min="1024" max="65532" required><small>The next three are used too.</small></label>
-      <h2>Login</h2>
-      <label>Username <input id="s-user" name="username" maxlength="32" autocomplete="username" required></label>
-      <label>New password <input id="s-pass" name="password" type="password" minlength="8" maxlength="32" autocomplete="new-password"><small>Leave empty to keep the current one.</small></label>
+      <h2>Connection</h2>
+      <label>First UDP port <input id="s-udp" name="base_port" data-type="int" type="number" min="1024" max="65532" required><small>The next three are used too. Yaesu's software accepts 49990 to 50006 here.</small></label>
       <footer><button>Save</button><p id="saved" role="status"></p></footer>
       <p class="hint">Saving ends a running connection and starts again with the new settings.</p>
     </form>
   </section>
+
+  <section id="network" hidden>
+    <h1>Network</h1>
+    <div id="network-page">
+      <div id="network-panel">
+        <p id="net-missing" class="warning">The network of this computer is not managed by NetworkManager, so it cannot be set here.</p>
+        <div id="net-ok">
+          <dl id="net-devices"></dl>
+
+          <h2>Cable</h2>
+          <form id="wired">
+            <div class="ip"></div>
+            <footer><button>Save cable settings</button></footer>
+          </form>
+
+          <h2>Wi-Fi</h2>
+          <p class="hint">A cable is better for the radio's sound. With a cable connected, the Pi uses that and keeps Wi-Fi as a spare.</p>
+          <form id="country-form">
+            <label>Country <select id="country" name="country" required></select>
+              <small>Sets the channels that are allowed. Wi-Fi stays off until it is chosen.</small></label>
+            <button class="plain">Set the country</button>
+          </form>
+          <h3>Saved networks</h3>
+          <p id="no-wifi" class="hint">None yet.</p>
+          <p id="wifi-hint" class="hint">If several are in range, the Pi uses the highest one in this list.</p>
+          <ol id="wifi-list"></ol>
+          <h3>Add a network</h3>
+          <form id="wifi-add">
+            <label>Network <select id="ssid-list"></select></label>
+            <button type="button" id="scan" class="plain">Search for networks</button>
+            <label id="ssid-other">Name (SSID) <input id="ssid" maxlength="32" autocomplete="off"></label>
+            <label id="ssid-hidden" class="check"><input type="checkbox" name="hidden"> This network hides its name</label>
+            <label>Password <input name="password" type="password" maxlength="64" autocomplete="off"><small>Leave empty for an open network.</small></label>
+            <div class="ip"></div>
+            <label class="check"><input type="checkbox" id="wifi-connect" name="connect"> Connect now</label>
+            <p id="connect-hint" class="hint">The Pi is on Wi-Fi now. Connecting to another network can make this page unreachable.</p>
+            <footer><button>Add the network</button><p id="wifi-done" role="status"></p></footer>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="users" hidden>
+    <h1>Users</h1>
+    <p>Each user can connect with the remote software and open this page. One can be connected at a time.</p>
+    <ul id="user-list"></ul>
+    <h2>Add a user</h2>
+    <form id="user-add">
+      <label>Username <input name="username" minlength="4" maxlength="32" autocomplete="off" required><small>4 to 32 characters.</small></label>
+      <label>Password <input name="password" type="password" minlength="10" maxlength="32" autocomplete="new-password" required><small>10 to 32 characters.</small></label>
+      <footer><button>Add the user</button></footer>
+    </form>
+  </section>
+
+  <template id="ip-fields">
+    <label>IP address <select name="method"><option value="auto">Automatic (DHCP)</option><option value="manual">Fixed</option></select></label>
+    <fieldset>
+      <label>Address <input name="address" inputmode="decimal" placeholder="192.168.0.100" required><small>Choose one that no other device has, outside the range that the router hands out.</small></label>
+      <label>Netmask <input name="netmask" inputmode="decimal" placeholder="255.255.255.0" required></label>
+      <label>Gateway <input name="gateway" inputmode="decimal" placeholder="192.168.0.1"><small>The router's address. Leave empty without a router.</small></label>
+      <label>DNS servers <input name="dns" placeholder="192.168.0.1"><small>Usually the router's address too.</small></label>
+    </fieldset>
+  </template>
 
   <section id="update" hidden>
     <h1>Update</h1>

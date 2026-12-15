@@ -21,7 +21,10 @@ BAUDRATES = (4800, 9600, 19200, 38400, 115200)
 HEADER = "# PiSCU-LAN, written by its web interface.\n# All settings with explanation: config/piscu-lan.example.toml\n"
 #: What the client can send: 33 bytes, zero-terminated.
 MAX_LOGIN = 32
-MIN_PASSWORD = 8
+#: As the SCU-LAN10's own setting tool asks for.
+MIN_USERNAME = 4
+MIN_PASSWORD = 10
+MAX_USERS = 10
 
 
 def load_raw(path: Path) -> dict:
@@ -97,6 +100,46 @@ def _whole(value: object, low: int, high: int) -> bool:
     return type(value) is int and low <= value <= high
 
 
+def check_username(name: object) -> str:
+    _need(
+        isinstance(name, str) and re.fullmatch(r"[!-~]{%d,%d}" % (MIN_USERNAME, MAX_LOGIN), name),
+        f"the username must be {MIN_USERNAME} to {MAX_LOGIN} letters, digits or signs, without spaces",
+    )
+    return name
+
+
+def password_hash(password: object) -> str:
+    _need(
+        isinstance(password, str) and re.fullmatch(r"[ -~]{%d,%d}" % (MIN_PASSWORD, MAX_LOGIN), password),
+        f"the password must be {MIN_PASSWORD} to {MAX_LOGIN} characters, without accents",
+    )
+    return hashlib.sha256(password.encode()).hexdigest()
+
+
+def usernames(data: dict) -> list[str]:
+    return [a["username"] for a in data.get("account", [])]
+
+
+def add_user(data: dict, name: object, password: object) -> dict:
+    account = {"username": check_username(name), "password_sha256": password_hash(password)}
+    _need(name not in usernames(data), f"the user {name} already exists")
+    _need(len(usernames(data)) < MAX_USERS, f"there can be {MAX_USERS} users at most")
+    return data | {"account": [*data.get("account", []), account]}
+
+
+def change_password(data: dict, name: object, password: object) -> dict:
+    _need(name in usernames(data), "this user does not exist")
+    account = {"username": name, "password_sha256": password_hash(password)}
+    return data | {"account": [account if a["username"] == name else a for a in data["account"]]}
+
+
+def remove_user(data: dict, name: object) -> dict:
+    _need(name in usernames(data), "this user does not exist")
+    # The SCU-LAN10 goes back to its factory login then, which everybody knows.
+    _need(len(usernames(data)) > 1, "the last user cannot be removed: add another one first")
+    return data | {"account": [a for a in data["account"] if a["username"] != name]}
+
+
 def update(data: dict, form: dict) -> dict:
     """``data`` with the web interface's ``form`` applied. Raises ConfigError."""
     new = {k: dict(v) if isinstance(v, dict) else v for k, v in data.items()}
@@ -136,15 +179,13 @@ def update(data: dict, form: dict) -> dict:
     if "username" in form or form.get("password"):
         accounts = [dict(a) for a in new.get("account", [])] or [{}]
         name = form.get("username", accounts[0].get("username"))
-        _need(isinstance(name, str) and re.fullmatch(r"[!-~]{1,%d}" % MAX_LOGIN, name),
-              f"the username must be 1 to {MAX_LOGIN} letters, digits or signs, without spaces")
+        if name != accounts[0].get("username"):  # one from a hand-written file may be shorter
+            _need(check_username(name) not in usernames(data), f"the user {name} already exists")
         accounts[0]["username"] = name
         password = form.get("password")
         if password:
-            _need(isinstance(password, str) and re.fullmatch(r"[ -~]{%d,%d}" % (MIN_PASSWORD, MAX_LOGIN), password),
-                  f"the password must be {MIN_PASSWORD} to {MAX_LOGIN} characters, without accents")
             accounts[0].pop("password", None)
-            accounts[0]["password_sha256"] = hashlib.sha256(password.encode()).hexdigest()
+            accounts[0]["password_sha256"] = password_hash(password)
         _need("password" in accounts[0] or "password_sha256" in accounts[0], "choose a password")
         new["account"] = accounts
 

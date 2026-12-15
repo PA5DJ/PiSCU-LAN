@@ -10,15 +10,18 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
+import socket
 import time
 import urllib.request
 from collections import deque
 from collections.abc import Callable
+from dataclasses import replace
 from importlib.resources import files
 from pathlib import Path
 
 from .. import __version__, detect, settings
 from ..config import Config, ConfigError, parse
+from ..network import Network, NetworkError
 from ..protocol.messages import scope_main_row
 from ..probe import probe_radio
 from ..quietlog import NoRepeats
@@ -66,19 +69,22 @@ def newest_commit() -> str:
 
 
 class WebApp:
-    def __init__(self, path: Path, build: Callable[[Config], ScuLanServer], probe=probe_radio) -> None:
+    def __init__(self, path: Path, build: Callable[[Config], ScuLanServer], probe=probe_radio, network=None) -> None:
         self.path = path
         self.build = build
         self.probe = probe
+        self.network = network or Network()
         self.data = settings.load_raw(path)
         self.config = parse(self.data)
         self.server: ScuLanServer | None = None
         self.problem = ""
         self.log = RecentLog()
-        self.logins: dict[str, float] = {}
+        self.logins: dict[str, tuple[float, str]] = {}  # until when, and who
         self.code = self.config.web.setup_code or f"{secrets.randbelow(10**6):06d}"
         self._changing = asyncio.Lock()
         self._checking = asyncio.Lock()
+        self._networking = asyncio.Lock()
+        self._applying: asyncio.Task | None = None
         self._http: asyncio.Server | None = None
 
     @property
@@ -130,10 +136,13 @@ class WebApp:
             if not data.get("account"):
                 raise ConfigError("choose a username and password")
             data.get("web", {}).pop("setup_code", None)
-            await asyncio.to_thread(settings.save, self.path, data)
-            self.data, self.config = data, parse(data)
+            await self._save(data)
             await self._stop_server()
             await self._start_server()
+
+    async def _save(self, data: dict) -> None:
+        await asyncio.to_thread(settings.save, self.path, data)
+        self.data, self.config = data, parse(data)
 
     # -------------------------------------------------------------- requests
 
@@ -150,13 +159,16 @@ class WebApp:
         return await getattr(self, name)(request)
 
     def _logged_in(self, request: Request) -> bool:
-        return self.logins.get(request.cookie(COOKIE), 0.0) > time.monotonic()
+        return self.logins.get(request.cookie(COOKIE), (0.0, ""))[0] > time.monotonic()
 
-    def _log_in(self) -> Response:
+    def _user(self, request: Request) -> str:
+        return self.logins.get(request.cookie(COOKIE), (0.0, ""))[1]
+
+    def _log_in(self, user: str = "") -> Response:
         now = time.monotonic()
-        self.logins = {k: t for k, t in self.logins.items() if t > now}
+        self.logins = {k: v for k, v in self.logins.items() if v[0] > now}
         token = secrets.token_urlsafe(32)
-        self.logins[token] = now + LOGIN_HOURS * 3600
+        self.logins[token] = (now + LOGIN_HOURS * 3600, user)
         cookie = f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={LOGIN_HOURS * 3600}"
         return Response.json({}, **{"Set-Cookie": cookie})
 
@@ -165,6 +177,7 @@ class WebApp:
 
     async def login(self, request: Request) -> Response:
         form = request.json()
+        name = ""
         async with self._checking:  # one at a time, so guessing stays slow
             if self.new:
                 ok = secrets.compare_digest(str(form.get("code", "")).strip().encode(), self.code.encode())
@@ -174,7 +187,7 @@ class WebApp:
             if not ok:
                 await asyncio.sleep(1.0)
                 raise HttpError(403, "wrong setup code" if self.new else "wrong username or password")
-        return self._log_in()
+        return self._log_in(name)
 
     async def logout(self, request: Request) -> Response:
         request.json()
@@ -256,8 +269,111 @@ class WebApp:
             raise HttpError(500, f"cannot save: {exc}") from None
         if relogin:
             self.logins.clear()
-            return self._log_in()
+            return self._log_in(settings.usernames(self.data)[0])
         return Response.json({})
+
+    # ----------------------------------------------------------------- users
+
+    async def users(self, request: Request) -> Response:
+        return Response.json({"users": settings.usernames(self.data), "you": self._user(request)})
+
+    async def add_user(self, request: Request) -> Response:
+        form = request.json()
+        return await self._change_users(request, settings.add_user, form.get("username"), form.get("password"))
+
+    async def change_password(self, request: Request) -> Response:
+        form = request.json()
+        return await self._change_users(request, settings.change_password, form.get("username"), form.get("password"))
+
+    async def remove_user(self, request: Request) -> Response:
+        return await self._change_users(request, settings.remove_user, request.json().get("username"))
+
+    async def _change_users(self, request: Request, change: Callable[..., dict], name: object, *args: object) -> Response:
+        if self.new:
+            raise HttpError(409, "first finish the wizard")
+        async with self._changing:
+            try:
+                await self._save(change(self.data, name, *args))
+            except ConfigError as exc:
+                raise HttpError(400, str(exc)) from None
+            except OSError as exc:
+                raise HttpError(500, f"cannot save: {exc}") from None
+            if self.server is not None:
+                sessions = self.server.sessions
+                sessions.config = replace(sessions.config, accounts=self.config.server.session.accounts)
+                if change is not settings.add_user and sessions.session and sessions.session.username == name:
+                    log.info("login of %s changed: ending the connection", name)
+                    await self._stop_server()
+                    await self._start_server()
+        if change is settings.add_user:
+            return Response.json({})
+        # Logins with the old password end; who made the change stays logged in.
+        you = self._user(request)
+        self.logins = {k: v for k, v in self.logins.items() if v[1] != name}
+        return self._log_in(you) if you == name and change is settings.change_password else Response.json({})
+
+    # --------------------------------------------------------------- network
+
+    async def _net(self, do: Callable, *args: object) -> object:
+        try:
+            return await asyncio.to_thread(do, *args)
+        except NetworkError as exc:
+            raise HttpError(400, str(exc)) from None
+
+    async def get_network(self, request: Request) -> Response:
+        def look() -> dict:
+            return self.network.overview() | {"countries": self.network.countries(), "hostname": socket.gethostname()}
+
+        return Response.json(await self._net(look))
+
+    async def network_confirm(self, request: Request) -> Response:
+        return Response.json({"confirm": self.network.confirm_seconds()})
+
+    async def network_keep(self, request: Request) -> Response:
+        request.json()
+        await self._net(self.network.keep)
+        log.info("network change confirmed")
+        return Response.json({})
+
+    async def network_ip(self, request: Request) -> Response:
+        form = request.json()
+        if self.server and self.server.sessions.ptt.keyed:
+            raise HttpError(409, "the radio is transmitting")
+        async with self._networking:
+            apply = await self._net(self.network.set_ip, str(form.get("uuid", "")), form)
+            seconds = self.network.confirm_seconds()
+            if not seconds:
+                await self._net(apply)
+        if seconds:
+            log.info("network change: undone unless confirmed within %d s", seconds)
+
+            async def later() -> None:
+                await asyncio.sleep(1.0)  # first let the answer reach the browser
+                async with self._networking:
+                    await asyncio.to_thread(apply)
+
+            self._applying = asyncio.create_task(later())
+        return Response.json({"confirm": seconds})
+
+    async def wifi_scan(self, request: Request) -> Response:
+        return Response.json({"networks": await self._net(self.network.scan)})
+
+    async def _wifi(self, do: Callable, *args: object) -> Response:
+        async with self._networking:
+            await self._net(do, *args)
+        return Response.json({})
+
+    async def wifi_add(self, request: Request) -> Response:
+        return await self._wifi(self.network.add_wifi, request.json())
+
+    async def wifi_order(self, request: Request) -> Response:
+        return await self._wifi(self.network.order_wifi, request.json().get("uuids"))
+
+    async def wifi_forget(self, request: Request) -> Response:
+        return await self._wifi(self.network.forget_wifi, request.json().get("uuid"))
+
+    async def wifi_country(self, request: Request) -> Response:
+        return await self._wifi(self.network.set_country, request.json().get("country"))
 
     async def check_update(self, request: Request) -> Response:
         try:
@@ -301,6 +417,19 @@ class WebApp:
         ("POST", "/api/find-radio"): ("find_radio", False),
         ("GET", "/api/settings"): ("get_settings", False),
         ("POST", "/api/settings"): ("put_settings", False),
+        ("GET", "/api/users"): ("users", False),
+        ("POST", "/api/users/add"): ("add_user", False),
+        ("POST", "/api/users/password"): ("change_password", False),
+        ("POST", "/api/users/remove"): ("remove_user", False),
+        ("GET", "/api/network"): ("get_network", False),
+        ("GET", "/api/network/confirm"): ("network_confirm", False),
+        ("POST", "/api/network/keep"): ("network_keep", False),
+        ("POST", "/api/network/ip"): ("network_ip", False),
+        ("GET", "/api/wifi/scan"): ("wifi_scan", False),
+        ("POST", "/api/wifi/add"): ("wifi_add", False),
+        ("POST", "/api/wifi/order"): ("wifi_order", False),
+        ("POST", "/api/wifi/forget"): ("wifi_forget", False),
+        ("POST", "/api/wifi/country"): ("wifi_country", False),
         ("GET", "/api/update"): ("check_update", False),
         ("POST", "/api/update"): ("start_update", False),
         ("POST", "/api/restart"): ("restart", False),

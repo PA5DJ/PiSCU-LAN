@@ -9,7 +9,7 @@ setup_code = "@SETUP_CODE@"
 [radio]
 port = "auto"
 model = "FTDX10"
-baudrate = 38400
+baudrate = 115200
 
 [audio]
 source = "alsa"

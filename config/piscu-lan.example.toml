@@ -21,7 +21,7 @@ password = "defaultuser"
 # opening it can key the transmitter.
 port = "simulate"
 model = "FTDX10"          # FTDX10, FTDX101D, FTDX101MP, FT-710
-baudrate = 38400          # must match the radio menu CAT-1 RATE
+baudrate = 115200         # must match the radio menu CAT-1 RATE
 rtscts = false
 
 [cat]

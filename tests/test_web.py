@@ -13,9 +13,12 @@ from piscu_lan import __version__, settings
 from piscu_lan.cat import SimulatedRadio
 from piscu_lan.client import ScuLanClient
 from piscu_lan.config import ConfigError, parse
+from piscu_lan.network import Network
 from piscu_lan.probe import probe_radio
 from piscu_lan.server.udp import ScuLanServer
 from piscu_lan.web.app import RecentLog, WebApp
+
+from test_network import CLUB, FIXED, HOME, WIRED, FakeNmcli
 
 ROOT = Path(__file__).parents[1]
 WIZARD = {
@@ -23,7 +26,7 @@ WIZARD = {
     "baudrate": 38400,
     "transmit": True,
     "scope": True,
-    "username": "op",
+    "username": "oper",
     "password": "long enough",
 }
 ACCOUNT = {"account": [{"username": "op", "password": "x"}]}
@@ -115,13 +118,13 @@ def test_wizard_from_new_to_a_working_login(tmp_path):
 
         status = (await browser("/api/status"))[1]
         assert status["running"] and status["model"] == "FTDX101D" and status["client"] is None
-        async with ScuLanClient("127.0.0.1", base, "op", "long enough") as c:
+        async with ScuLanClient("127.0.0.1", base, "oper", "long enough") as c:
             assert await c.query("ID;") == "ID0681;"
-            assert (await browser("/api/status"))[1]["client"]["user"] == "op"
+            assert (await browser("/api/status"))[1]["client"]["user"] == "oper"
         assert (await browser("/api/find-radio", {}))[0] == 409  # in use
 
         # Saving restarts the server on the same ports, also with a client connected.
-        async with ScuLanClient("127.0.0.1", base, "op", "long enough") as c:
+        async with ScuLanClient("127.0.0.1", base, "oper", "long enough") as c:
             await c.query("ID;")
             for seconds in (100, 120):
                 assert (await browser("/api/settings", {"max_tx_seconds": seconds}))[0] == 200
@@ -131,7 +134,7 @@ def test_wizard_from_new_to_a_working_login(tmp_path):
         # The setup code no longer opens anything.
         other = Browser(browser.port)
         assert (await other("/api/login", {"code": "123456"}))[0] == 403
-        assert (await other("/api/login", {"username": "op", "password": "long enough"}))[0] == 200
+        assert (await other("/api/login", {"username": "oper", "password": "long enough"}))[0] == 200
         assert (await other("/api/status"))[0] == 200
         # A new password ends other logins, not this one.
         assert (await browser("/api/settings", {"password": "another one"}))[0] == 200
@@ -177,6 +180,82 @@ def test_scope_in_the_browser(tmp_path):
     with_app(tmp_path, test, "")
 
 
+def test_users(tmp_path):
+    base = free_udp_base()
+
+    async def test(app, browser, path):
+        assert (await browser("/api/users"))[0] == 401
+        await browser("/api/login", {"code": app.code})
+        # The wizard comes first: it also makes the setup code useless.
+        assert (await browser("/api/users/add", {"username": "guest", "password": "0123456789"}))[0] == 409
+        await browser("/api/settings", WIZARD | {"base_port": base})
+        guest = {"username": "guest", "password": "guest's password"}
+        assert await browser("/api/users/add", guest) == (200, {})
+        assert await browser("/api/users") == (200, {"users": ["oper", "guest"], "you": "oper"})
+        for wrong in (guest, {"username": "abc", "password": "0123456789"}, {"username": "other"}, {}):
+            assert (await browser("/api/users/add", wrong))[0] == 400
+        assert "guest's password" not in path.read_text()
+
+        # A new user can connect at once; adding one leaves a connection alone.
+        async with ScuLanClient("127.0.0.1", base, "guest", "guest's password") as c:
+            server = app.server
+            await browser("/api/users/add", {"username": "third", "password": "0123456789"})
+            assert app.server is server and await c.query("ID;") == "ID0681;"
+            assert (await browser("/api/status"))[1]["client"]["user"] == "guest"
+            # Removing the one that is connected ends the connection.
+            assert (await browser("/api/users/remove", {"username": "guest"}))[0] == 200
+            assert app.server is not server and (await browser("/api/status"))[1]["client"] is None
+
+        other = Browser(browser.port)
+        assert (await other("/api/login", guest))[0] == 403
+        await other("/api/login", {"username": "third", "password": "0123456789"})
+        # A new password: other logins of that user end, the one that changed it stays.
+        second = Browser(browser.port)
+        await second("/api/login", {"username": "third", "password": "0123456789"})
+        assert (await other("/api/users/password", {"username": "third", "password": "9876543210"}))[0] == 200
+        assert [(await b("/api/users"))[0] for b in (browser, other, second)] == [200, 200, 401]
+
+        assert (await browser("/api/users/remove", {"username": "third"}))[0] == 200
+        assert (await other("/api/users"))[0] == 401
+        status, answer = await browser("/api/users/remove", {"username": "oper"})
+        assert status == 400 and "last user" in answer["error"]
+        assert (await browser("/api/users/remove", {"username": "nobody"}))[0] == 400
+
+    with_app(tmp_path, test, "")
+
+
+def test_network_page(tmp_path, monkeypatch):
+    monkeypatch.setattr(Network, "available", staticmethod(lambda: True))
+
+    async def test(app, browser, path):
+        app.network = Network(FakeNmcli())
+        for page in ("/api/network", "/api/wifi/scan", "/api/network/confirm"):
+            assert (await browser(page))[0] == 401
+        await browser("/api/login", {"code": app.code})
+        status, net = await browser("/api/network")
+        assert status == 200 and net["wired"]["uuid"] == WIRED and net["hostname"] and net["confirm"] == 0
+        assert (await browser("/api/wifi/scan"))[1]["networks"][0]["ssid"] == "Open:one"
+
+        status, answer = await browser("/api/network/ip", {"uuid": WIRED, "method": "manual", "address": "x"})
+        assert status == 400 and "not valid" in answer["error"]
+        assert (await browser("/api/network/keep", {}))[0] == 400  # nothing to confirm
+        assert await browser("/api/network/ip", {"uuid": WIRED, **FIXED}) == (200, {"confirm": 180})
+        assert not any("modify" in c for c in app.network.run.calls)  # the answer goes first
+        await app._applying
+        assert any("modify" in c for c in app.network.run.calls)
+        assert (await browser("/api/network/confirm"))[1]["confirm"] > 170
+        assert await browser("/api/network/keep", {}) == (200, {})
+        assert await browser("/api/network/confirm") == (200, {"confirm": 0})
+
+        assert await browser("/api/wifi/order", {"uuids": [HOME, CLUB]}) == (200, {})
+        assert (await browser("/api/wifi/order", {"uuids": "x"}))[0] == 400
+        assert (await browser("/api/wifi/forget", {"uuid": WIRED}))[0] == 400
+        assert (await browser("/api/wifi/add", {"ssid": "New", "password": "12345678", "method": "auto"}))[0] == 200
+        assert (await browser("/api/wifi/country", {"country": "../x"}))[0] == 400
+
+    with_app(tmp_path, test, "")
+
+
 def test_udp_port_in_use_is_shown_not_fatal(tmp_path):
     async def main(base):
         path = tmp_path / "c.toml"
@@ -203,6 +282,8 @@ def test_udp_port_in_use_is_shown_not_fatal(tmp_path):
         {"audio_in": "a; rm"},
         {"username": "with space"},
         {"username": "x" * 33},
+        {"username": "abc"},
+        {"password": "nine char"},
         {"password": "short"},
         {"password": "é" * 10},
         {"username": ["op"]},

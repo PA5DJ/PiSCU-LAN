@@ -75,12 +75,14 @@ main() {
     udevadm control --reload
     udevadm trigger
     udevadm settle || true
-    install -m 644 "$src"/deploy/piscu-lan{.service,-update.service,-update.path} /etc/systemd/system/
+    install -D -m 644 "$src/deploy/50-piscu-lan.rules" /etc/polkit-1/rules.d/50-piscu-lan.rules
+    install -m 644 "$src"/deploy/piscu-lan{.service,-update.service,-update.path,-country.service,-country.path} \
+        /etc/systemd/system/
     systemctl daemon-reload
-    systemctl enable --quiet piscu-lan piscu-lan-update.path
+    systemctl enable --quiet piscu-lan piscu-lan-update.path piscu-lan-country.path
     echo "$commit" > "$APP/COMMIT"
     systemctl restart piscu-lan
-    systemctl restart piscu-lan-update.path
+    systemctl restart piscu-lan-update.path piscu-lan-country.path
 
     echo
     if [ ! -e /dev/pio0 ]; then

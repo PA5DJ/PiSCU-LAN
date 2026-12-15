@@ -137,7 +137,7 @@ card. It never falls back to the Standard port, and refuses to guess between sev
 | Part | Choice | Note |
 |---|---|---|
 | Computer | Raspberry Pi 5 | Required: only its RP1 chip has the PIO that reads the scope |
-| Network | Built-in Ethernet | No Wi-Fi for the audio |
+| Network | Built-in Ethernet, Wi-Fi as a spare | The cable is better for the audio |
 | Radio, CAT + audio | USB A-B cable to the radio | |
 | Radio, scope | ACC socket to the Pi's GPIO header | See the wiring below |
 | Power | 13.8 V → 5 V 5 A step-down | Preferably fused, with ferrite |
@@ -247,7 +247,7 @@ Modules:
 | `audio_bridge` | ALSA capture from the radio codec → resample to 16 kHz → 10 ms packets. TX: the reverse, with a jitter buffer |
 | `scope_source` | Read frames from the ACC socket through the PIO (FTDX10/FTDX101) or the FT4222 (FT-710); forward them unchanged (4096 bytes, ~25/s) |
 | `safety` | PTT off on session loss, maximum TX time, PTT off at startup |
-| `web` | Installation wizard, status, scope, settings, log, update |
+| `web` | Installation wizard, status, scope, settings, network, users, log, update |
 | `tools/` | Packet sniffer/decoder for Wireshark captures, scope frame dumper |
 
 Configuration in one file (`/etc/piscu-lan/piscu-lan.toml`): radio type, serial port, audio device, UDP base
@@ -335,12 +335,23 @@ Phase 5:
   and baud rate with `ID;`, shows the wiring, and sets the login.
 - The login is the same for the remote software and the web interface. Settings take effect at once;
   the file is rewritten without comments, unknown settings are kept.
+- **Network settings** (`network.py`): through NetworkManager's `nmcli`, allowed for the service's user
+  by a polkit rule. DHCP is the default; a real SCU-LAN10 has 192.168.49.1 and no DHCP. A change to a
+  connection in use is made under a NetworkManager checkpoint of 180 s: NetworkManager itself goes
+  back if nobody confirms, also when this program has stopped. The Wi-Fi country needs root, so a
+  systemd unit sets it on request. Wi-Fi passwords are on `nmcli`'s command line for a moment,
+  visible to other programs on the Pi. No 802.1X, no IPv6 settings, no own access point.
+- **Users**: limits of 4 to 32 and 10 to 32 characters as in Yaesu's setting tool, which allows two
+  accounts; here ten. The last one cannot be removed, where the SCU-LAN10 returns to its factory login.
+- **Defaults from Yaesu's installation manual** (2310-C): UDP 50000, PCM 16 kHz, buffers 200/100 ms
+  and the radio menu list in the wizard. For the CAT rate the manual contradicts itself: the text
+  says 38400, the menu line 115200bps. The default is 115200; "Find the radio" tries all rates.
 - **Scope in the browser**: spectrum and waterfall of the main receiver, about 10 frames per second,
   also without a client connected. The VFO frequency is shown for the FTDX10 and FTDX101, whose
   frames have it at a known place.
 - **Automatic tests** (`.github/workflows/test.yml`): the unit tests on Linux, and the installer on
-  a 64-bit ARM machine with systemd, followed by the wizard, a client login and a second install. The
-  radio is simulated there, and the hardware (PIO, USB) is not covered.
+  a 64-bit ARM machine with systemd, followed by the wizard, a client login, network changes with
+  a real NetworkManager and a second install. The radio is simulated there, and the hardware (PIO, USB) is not covered.
 - **Update**: the service has no root rights. The web interface only creates
   `/run/piscu-lan/update`; a systemd path unit then runs the installer from GitHub.
 - No `rigctld`: the CAT channel is a plain tunnel, like on the real SCU-LAN10.
@@ -393,12 +404,12 @@ Still open:
 | `rp1-pio` kernel driver, piolib | scope from the ACC socket (FTDX10/FTDX101) | `/dev/pio0` with current firmware, package `libpio-dev` |
 | libusb / FTDI `libft4222` (arm64, **glibc**) | scope via the FT4222 (FT-710 only) | FTDI's binary library; it is built for glibc |
 | Python ≥ 3.11 | the daemon (`tomllib`, asyncio) | distribution package |
-| Ethernet, DHCP or static IP | the network side | standard |
+| Ethernet or Wi-Fi, DHCP or static IP | the network side | NetworkManager, standard |
 | WireGuard | safe remote access | kernel module + `wireguard-tools` |
 | Read-only root | survive power cuts in the shack | overlayfs |
 | SSH (optional) | maintenance | `openssh-server` |
 
-Not needed: desktop, Wi-Fi, Bluetooth, HDMI/GPU, printing, a real-time kernel (the client already
+Not needed: desktop, Bluetooth, HDMI/GPU, printing, a real-time kernel (the client already
 buffers 100–200 ms of audio).
 
 The glibc requirement for `libft4222` rules out musl-based systems such as Alpine for the FT-710,
@@ -419,7 +430,7 @@ unless the scope is read with an own libusb implementation. For the ACC socket i
 1. **Phases 0–4: Raspberry Pi OS Lite 64-bit.** Fastest way to get going; hardware questions
    (FT4222, audio codec, serial port) are answered on a standard system first.
    Slim it down:
-   - disable Wi-Fi and Bluetooth (`dtoverlay=disable-wifi`, `dtoverlay=disable-bt`), HDMI and the
+   - disable Bluetooth (`dtoverlay=disable-bt`), Wi-Fi if not used (`dtoverlay=disable-wifi`), HDMI and the
      audio jack (`dtparam=audio=off`);
    - remove or mask unneeded services (`ModemManager`, `triggerhappy`, `cups`, `avahi-daemon` if
      not used);

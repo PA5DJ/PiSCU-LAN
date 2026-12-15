@@ -2,8 +2,26 @@
 
 const $ = (id) => document.getElementById(id);
 const MODELS = ["FTDX10", "FTDX101D", "FTDX101MP", "FT-710"];
+const DX_MENU = [
+  ["RADIO SETTING, MODE SSB, AM and FM: MOD SOURCE", "REAR"],
+  ["RADIO SETTING, MODE SSB, AM and FM: REAR SELECT", "USB"],
+  ["OPERATION SETTING, GENERAL: CAT-1 RATE", "115200bps"],
+  ["OPERATION SETTING, GENERAL: CAT TIME OUT TIMER", "10msec"],
+  ["OPERATION SETTING, GENERAL: CAT RTS", "ON"],
+  ["OPERATION SETTING, TX GENERAL: VOX SELECT", "DATA"],
+  ["OPERATION SETTING, GENERAL: TX TIME OUT TIMER", "1 to 30 min"],
+];
+const FT710_MENU = [
+  ["RADIO SETTING, MODE SSB, AM and FM: MOD SOURCE", "AUTO or USB"],
+  ["RADIO SETTING, MODE SSB, AM and FM: USB MOD GAIN", "95"],
+  ["OPERATION SETTING, GENERAL: CAT-1 RATE", "115200bps"],
+  ["OPERATION SETTING, GENERAL: CAT-1 TIME OUT TIMER", "10msec"],
+  ["OPERATION SETTING, TX GENERAL: VOX SELECT", "USB"],
+  ["OPERATION SETTING, GENERAL: TX TIME OUT TIMER", "1 to 30 min"],
+  ["OPERATION SETTING, GENERAL: SCU-LAN10", "ON"],
+];
 const BAUDS = [4800, 9600, 19200, 38400, 115200];
-const PAGES = ["status", "scope", "settings", "update"];
+const PAGES = ["status", "scope", "settings", "network", "users", "update"];
 // GPIO number to pin on the 40-pin header.
 const HEADER = { 2: 3, 3: 5, 4: 7, 14: 8, 15: 10, 17: 11, 18: 12, 27: 13, 22: 15, 23: 16, 24: 18, 10: 19, 9: 21, 25: 22,
   11: 23, 8: 24, 7: 26, 5: 29, 6: 31, 12: 32, 13: 33, 19: 35, 16: 36, 26: 37, 20: 38, 21: 40 };
@@ -22,7 +40,7 @@ async function api(path, body) {
     throw new Error("The Pi does not answer.");
   }
   const data = await response.json();
-  if (response.status === 401) show("login");
+  if (response.status === 401 && path !== "network/confirm") show("login");
   if (!response.ok) throw new Error(data.error);
   return data;
 }
@@ -112,8 +130,20 @@ function goTo(n) {
   const usb = $("w-model").value === "FT-710";
   $("wiring").hidden = usb;
   $("wiring-usb").hidden = !usb;
+  showMenu();
   scrollTo(0, 0);
 }
+
+function rows(body, lines) {
+  body.replaceChildren(...lines.map((cells) => {
+    const tr = document.createElement("tr");
+    for (const text of cells) tr.insertCell().textContent = text;
+    return tr;
+  }));
+}
+
+const showMenu = () => rows($("menu"), $("w-model").value === "FT-710" ? FT710_MENU : DX_MENU);
+$("w-model").addEventListener("change", showMenu);
 
 function device(element, ok, text) {
   element.textContent = text;
@@ -132,14 +162,9 @@ async function wizard() {
   steps.slice(0, 3).forEach(fill);
   $("w-transmit").checked = $("w-scope").checked = true;
   const g = settings.gpio;
-  $("wires").replaceChildren(...[
+  rows($("wires"), [
     ["Data (DATA2)", "pin 4", g], ["CS", "pin 6", g + 1], ["Clock", "pin 5", g + 2], ["Ground, no resistor", "pin 2", null],
-  ].map(([signal, acc, gpio]) => {
-    const tr = document.createElement("tr");
-    for (const text of [signal, acc, gpio === null ? "pin 20 (GND)" : `pin ${HEADER[gpio]} (GPIO ${gpio})`])
-      tr.insertCell().textContent = text;
-    return tr;
-  }));
+  ].map(([signal, acc, gpio]) => [signal, acc, gpio === null ? "pin 20 (GND)" : `pin ${HEADER[gpio]} (GPIO ${gpio})`]));
   show("wizard");
   goTo(0);
   await lookForDevices();
@@ -151,6 +176,7 @@ $("find-radio").addEventListener("click", () => run($("find-radio"), async () =>
     const radio = await api("find-radio", {});
     $("w-baud").value = radio.baudrate;
     if (radio.model) $("w-model").value = radio.model;
+    showMenu();
     device($("found"), !!radio.model, radio.model ? `Found: ${radio.model} at ${radio.baudrate} baud.` :
       `A radio answers, but its type (ID ${radio.id}) is not supported.`);
   } catch (error) {
@@ -167,8 +193,11 @@ onSubmit(steps[2], async () => {
   $("w-pass").value = $("w-pass2").value = "";
   settings = await api("settings");
   connection();
+  $("network-wizard").append($("network-panel"));
   goTo(3);
+  await network();
 });
+$("network-next").addEventListener("click", () => { showError(null); goTo(4); });
 for (const button of document.querySelectorAll("[data-back]")) button.addEventListener("click", () => goTo(step - 1));
 
 // ----------------------------------------------------------------- pages
@@ -261,6 +290,245 @@ async function scope() {
   if (!$("scope").hidden) timer = setTimeout(scope, wait);
 }
 
+// --------------------------------------------------------------- network
+
+const OTHER = "\n"; // in the list of networks: type the name
+let net = {};
+let found = [];
+let confirmTimer = 0;
+
+for (const place of document.querySelectorAll(".ip")) {
+  place.append($("ip-fields").content.cloneNode(true));
+  const method = place.querySelector("[name=method]");
+  method.addEventListener("change", () => showFixed(place));
+}
+
+function showFixed(place) {
+  const fixed = place.querySelector("fieldset");
+  fixed.hidden = fixed.disabled = place.querySelector("[name=method]").value === "auto";
+}
+
+// Shows a profile's settings. With DHCP the fields get the address it has now, ready to make it fixed.
+function fillIp(place, profile, type) {
+  const now = net.devices.find((d) => d.type === type && d.address);
+  const source = profile.address ? profile : now ? { ...now, dns: now.gateway } : { netmask: "255.255.255.0" };
+  for (const name of ["address", "netmask", "gateway", "dns"]) place.querySelector(`[name=${name}]`).value = source[name] || "";
+  place.querySelector("[name=method]").value = profile.method || "auto";
+  showFixed(place);
+}
+
+function readIp(place) {
+  const values = {};
+  for (const field of place.querySelectorAll("select, input")) values[field.name] = field.value.trim();
+  return values;
+}
+
+async function saveIp(uuid, place) {
+  const values = readIp(place);
+  const answer = await api("network/ip", { uuid, ...values });
+  if (!answer.confirm) return network();
+  const port = location.port ? ":" + location.port : "";
+  const url = `http://${values.method === "manual" ? values.address : net.hostname + ".local"}${port}/`;
+  showConfirm(answer.confirm, url);
+}
+
+function showConfirm(seconds, url) {
+  clearTimeout(confirmTimer);
+  const box = $("confirm"), text = $("confirm-text");
+  if (url !== undefined) box.dataset.url = url;
+  if (!seconds) {
+    if (!box.hidden) {
+      box.hidden = true;
+      showError(new Error("The change was not confirmed or did not work, so the old network settings are back."));
+      if (!$("network").hidden) network().catch(showError);
+    }
+    return;
+  }
+  text.textContent = `The network settings were changed. Keep them? Without an answer the old settings come back in ${seconds} seconds.`;
+  if (box.dataset.url && new URL(box.dataset.url).host !== location.host) {
+    const link = document.createElement("a");
+    link.href = link.textContent = box.dataset.url;
+    text.append(" If this page stops working, open ", link, ", log in and confirm there.");
+  }
+  box.hidden = false;
+  const until = Date.now() + seconds * 1000;
+  confirmTimer = setTimeout(async () => {
+    let left = Math.max(0, Math.round((until - Date.now()) / 1000));
+    try {
+      left = (await api("network/confirm")).confirm;
+    } catch { /* the address may be changing right now */ }
+    showConfirm(left);
+  }, 3000);
+}
+
+$("keep").addEventListener("click", () => run($("keep"), async () => {
+  await api("network/keep", {});
+  clearTimeout(confirmTimer);
+  $("confirm").hidden = true;
+  if (!$("network-panel").closest("section").hidden) await network();
+}));
+
+const STATES = { connected: "connected", connecting: "connecting…", disconnected: "not connected", unavailable: "not connected", unmanaged: "not managed" };
+
+function button(text, label, action) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "plain";
+  b.textContent = text;
+  b.setAttribute("aria-label", label);
+  b.addEventListener("click", () => run(b, action));
+  return b;
+}
+
+function item(name, ...buttons) {
+  const li = document.createElement("li"), row = document.createElement("div"), span = document.createElement("span");
+  row.className = "row";
+  span.textContent = name;
+  row.append(span, ...buttons);
+  li.append(row);
+  return li;
+}
+
+function wifiItem(profile, i) {
+  const move = (by) => async () => {
+    const uuids = net.wifi.map((p) => p.uuid);
+    uuids.splice(i + by, 0, ...uuids.splice(i, 1));
+    await api("wifi/order", { uuids });
+    await network();
+  };
+  const up = button("↑", `Move ${profile.ssid} up`, move(-1)), down = button("↓", `Move ${profile.ssid} down`, move(1));
+  up.disabled = i === 0;
+  down.disabled = i === net.wifi.length - 1;
+  const form = document.createElement("form"), place = document.createElement("div"), save = document.createElement("button");
+  const address = button("IP address", `IP address for ${profile.ssid}`, async () => { form.hidden = !form.hidden; });
+  const forget = button("Forget", `Forget ${profile.ssid}`, async () => {
+    if (!confirm(`Forget the network ${profile.ssid}?`)) return;
+    await api("wifi/forget", { uuid: profile.uuid });
+    await network();
+  });
+  const li = item(profile.ssid + (profile.device ? " (in use)" : "") + (profile.method === "manual" ? `, ${profile.address}` : ""),
+    up, down, address, forget);
+  place.append($("ip-fields").content.cloneNode(true));
+  place.querySelector("[name=method]").addEventListener("change", () => showFixed(place));
+  fillIp(place, profile, "wifi");
+  save.textContent = "Save address";
+  form.hidden = true;
+  form.append(place, save);
+  onSubmit(form, () => saveIp(profile.uuid, place));
+  li.append(form);
+  return li;
+}
+
+async function network() {
+  net = await api("network");
+  $("net-missing").hidden = net.available;
+  $("net-ok").hidden = !net.available;
+  if (!net.available) return;
+  list($("net-devices"), net.devices.map((d) => {
+    const state = STATES[d.state.split(" ")[0]] || d.state;
+    return [d.type === "wifi" ? "Wi-Fi" : `Cable (${d.name})`, d.address ? `${state}, ${d.address}` : state, d.address ? "good" : ""];
+  }));
+  fillIp($("wired").querySelector(".ip"), net.wired, "ethernet");
+  const hasWifi = net.devices.some((d) => d.type === "wifi"), onWifi = net.devices.some((d) => d.type === "wifi" && d.address);
+  $("country").replaceChildren(new Option("Choose…", ""), ...net.countries.map(([code, name]) => new Option(name, code)));
+  $("country").value = net.country;
+  $("no-wifi").hidden = net.wifi.length > 0;
+  $("wifi-hint").hidden = net.wifi.length < 2;
+  $("wifi-list").replaceChildren(...net.wifi.map(wifiItem));
+  $("wifi-connect").checked = hasWifi && !onWifi;
+  $("connect-hint").hidden = !onWifi;
+  fillIp($("wifi-add").querySelector(".ip"), {}, "wifi");
+  showNetworks();
+  if (net.confirm) showConfirm(net.confirm);
+}
+
+function showNetworks() {
+  $("ssid-list").replaceChildren(
+    ...found.map((n) => new Option(`${n.ssid} (${n.signal}%${n.security ? "" : ", open"})`, n.ssid)), new Option("Another name…", OTHER));
+  showOther();
+}
+
+function showOther() {
+  const other = $("ssid-list").value === OTHER;
+  $("ssid-other").hidden = $("ssid-hidden").hidden = !other;
+  $("ssid").required = other;
+}
+
+$("ssid-list").addEventListener("change", showOther);
+$("scan").addEventListener("click", () => run($("scan"), async () => {
+  $("wifi-done").textContent = "";
+  $("scan").textContent = "Searching…";
+  try {
+    found = (await api("wifi/scan")).networks;
+  } finally {
+    $("scan").textContent = "Search for networks";
+  }
+  showNetworks();
+  if (!found.length) throw new Error("No Wi-Fi networks found. Is the country set?");
+}));
+
+onSubmit($("wired"), () => saveIp(net.wired.uuid, $("wired").querySelector(".ip")));
+onSubmit($("country-form"), async () => {
+  await api("wifi/country", { country: $("country").value });
+  await new Promise((done) => setTimeout(done, 4000)); // systemd does it
+  await network();
+});
+onSubmit($("wifi-add"), async () => {
+  const form = $("wifi-add"), other = $("ssid-list").value === OTHER;
+  const known = found.find((n) => n.ssid === $("ssid-list").value);
+  $("wifi-done").textContent = $("wifi-connect").checked ? "Connecting…" : "";
+  try {
+    const ssid = other ? $("ssid").value : known.ssid;
+    await api("wifi/add", {
+      ssid, security: other ? "" : known.security, password: form.elements.password.value,
+      hidden: other && form.elements.hidden.checked, connect: $("wifi-connect").checked, ...readIp(form.querySelector(".ip")),
+    });
+    form.reset();
+    await network();
+    $("wifi-done").textContent = `Saved ${ssid}.`;
+  } catch (error) {
+    $("wifi-done").textContent = "";
+    throw error;
+  }
+});
+
+// ----------------------------------------------------------------- users
+
+async function users() {
+  const { users: names, you } = await api("users");
+  $("user-list").replaceChildren(...names.map((name) => {
+    const form = document.createElement("form"), label = document.createElement("label");
+    const input = document.createElement("input"), save = document.createElement("button");
+    Object.assign(input, { type: "password", minLength: 10, maxLength: 32, autocomplete: "new-password", required: true });
+    label.append("New password", input);
+    save.textContent = "Save password";
+    form.hidden = true;
+    form.append(label, save);
+    onSubmit(form, async () => {
+      await api("users/password", { username: name, password: input.value });
+      await users();
+    });
+    const change = button("Change password", `Change the password of ${name}`, async () => {
+      form.hidden = !form.hidden;
+      if (!form.hidden) input.focus();
+    });
+    const remove = button("Remove", `Remove ${name}`, async () => {
+      if (!confirm(`Remove the user ${name}? A connection of this user ends.`)) return;
+      await api("users/remove", { username: name });
+      await start();
+    });
+    const li = item(name + (name === you ? " (you)" : ""), change, ...(names.length > 1 ? [remove] : []));
+    li.append(form);
+    return li;
+  }));
+}
+
+onSubmit($("user-add"), async () => {
+  await api("users/add", read($("user-add")));
+  $("user-add").reset();
+  await users();
+});
+
 async function update() {
   const text = $("update-text"), button = $("start-update");
   text.textContent = "Asking GitHub…";
@@ -293,6 +561,11 @@ async function openPage() {
   } else if (page === "settings") {
     $("saved").textContent = "";
     fill($("settings").querySelector("form"));
+  } else if (page === "network") {
+    $("network-page").append($("network-panel"));
+    await network();
+  } else if (page === "users") {
+    await users();
   } else {
     await update();
   }
@@ -301,11 +574,7 @@ async function openPage() {
 onSubmit($("settings").querySelector("form"), async () => {
   $("saved").textContent = "";
   const values = read($("settings").querySelector("form"));
-  // A new login logs other browsers out, so only send it when it changed.
-  if (!values.password) delete values.password;
-  if (values.username === settings.username) delete values.username;
   await api("settings", values);
-  $("s-pass").value = "";
   settings = await api("settings");
   $("saved").textContent = "Saved.";
 });
@@ -335,7 +604,11 @@ async function start() {
   const state = await api("state");
   if (!state.login) show(state.new ? "code" : "login");
   else if (state.new) await wizard();
-  else await openPage();
+  else {
+    const { confirm: seconds } = await api("network/confirm");
+    if (seconds) showConfirm(seconds);
+    await openPage();
+  }
 }
 
 for (const select of document.querySelectorAll("[data-models]")) select.append(...MODELS.map((m) => new Option(m)));

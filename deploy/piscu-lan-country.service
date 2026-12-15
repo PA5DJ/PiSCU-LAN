@@ -1,0 +1,7 @@
+[Unit]
+Description=Set the Wi-Fi country for PiSCU-LAN
+
+[Service]
+Type=oneshot
+# The request is removed first. Only two capital letters are accepted.
+ExecStart=/bin/bash -c 'c=$(head -c 2 /run/piscu-lan/wifi-country); rm -f /run/piscu-lan/wifi-country; [[ $c =~ ^[A-Z][A-Z]$ ]] && raspi-config nonint do_wifi_country "$c" && nmcli radio wifi on'

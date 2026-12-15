@@ -22,6 +22,15 @@ h2 { font-size: 20px; margin: 32px 0 10px; }
 label { display: block; margin: 16px 0; font-weight: 600; }
 input, select { display: block; width: 100%; max-width: 400px; min-height: 44px; margin-top: 4px; padding: 8px 10px; font: inherit; font-weight: 400; color: inherit; background: var(--bg); border: 1px solid var(--soft); border-radius: 6px; }
 small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); margin-top: 4px; }
+h3 { font-size: 17px; margin: 24px 0 8px; }
+fieldset { border: 0; border-left: 3px solid var(--line); margin: 0; padding: 0 0 0 16px; }
+summary { cursor: pointer; min-height: 44px; padding: 10px 0; font-weight: 600; }
+#confirm { border: 2px solid var(--warn); border-radius: 6px; padding: 12px 16px; margin-bottom: 24px; }
+#confirm p { margin: 0 0 10px; }
+#wifi-list, #user-list { padding: 0; margin: 0; list-style: none; max-width: 560px; }
+#wifi-list li, #user-list li { border-bottom: 1px solid var(--line); padding: 8px 0; }
+#wifi-list .row > span, #user-list .row > span { margin-right: auto; font-weight: 600; overflow-wrap: anywhere; }
+#wifi-list .plain, #user-list .plain { padding: 8px 12px; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .check input { width: 22px; min-height: 22px; margin: 0; accent-color: var(--brand); }
 button, .button { display: inline-block; min-height: 44px; padding: 10px 20px; font: inherit; font-weight: 600; border: 1px solid var(--brand); border-radius: 6px; background: var(--brand); color: #fff; text-decoration: none; cursor: pointer; }

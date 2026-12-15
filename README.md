@@ -29,8 +29,17 @@ curl -fsSL https://raw.githubusercontent.com/PA5DJ/PiSCU-LAN/main/deploy/install
 ```
 
 At the end it shows a web address and a setup code. Open the address in a browser; the wizard finds
-the radio, shows how to wire the scope and sets your login. After that the same address shows the
-status, a live scope, settings, log and updates.
+the radio, shows how to wire the scope, sets your login and, if you want, the network. After that the
+same address shows the status, a live scope, settings, network, users, log and updates.
+
+- **Network:** the router gives the Pi its address (DHCP) unless you choose a fixed one, for the cable
+  and for each Wi-Fi network. Several Wi-Fi networks can be saved, in order of preference. A changed
+  address must be confirmed within 3 minutes, otherwise the old settings come back, so a mistake does
+  not lock you out. A cable is better for the radio's sound than Wi-Fi.
+- **Users:** up to 10, each with a username of 4 to 32 and a password of 10 to 32 characters. One can be
+  connected at a time, and each can change all settings.
+- **Radio menu:** the wizard lists the settings from Yaesu's SCU-LAN10 manual, such as CAT-1 RATE
+  115200bps.
 
 The installer has not been run on a Pi yet.
 

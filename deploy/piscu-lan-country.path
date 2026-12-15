@@ -1,0 +1,8 @@
+[Unit]
+Description=Sets the Wi-Fi country when the PiSCU-LAN web interface asks for it
+
+[Path]
+PathExists=/run/piscu-lan/wifi-country
+
+[Install]
+WantedBy=multi-user.target
