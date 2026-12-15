@@ -114,7 +114,7 @@ jobs:
           sudo PISCU_MODEL_FILE="$RUNNER_TEMP/model" bash deploy/install.sh
           sudo grep -q 'username = "oper"' /etc/piscu-lan/piscu-lan.toml
           systemctl is-active piscu-lan piscu-lan-update.path piscu-lan-country.path
-          NetworkManager --print-config | grep -A2 connection-piscu-lan | grep powersave=2
+          sudo NetworkManager --print-config | grep -A2 connection-piscu-lan | grep powersave=2
       - name: A program that hangs is restarted
         run: |
           set -x
