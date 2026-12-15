@@ -520,5 +520,5 @@ to the CAT port through the same PTT guard as the network.
   web interface, where the code is shown. Outside the three minutes of pairing the Pi is invisible and
   every pairing request is refused. Devices without a screen pair without a code.
 - The service's user is in the group `bluetooth`, which some D-Bus policies for BlueZ ask for.
-- Tested with a fake BlueZ only. Still to try on a real Pi: pairing, the COM port in Windows and the time
-  that a lost link takes.
+- Works on a real Pi 5 with an FTDX10 (December 2026). Still to measure: how long it takes before a lost
+  link stops a transmission.

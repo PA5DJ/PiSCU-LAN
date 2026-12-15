@@ -16,7 +16,7 @@ In development. Tried in December 2026 on a Raspberry Pi 5 with an FTDX10:
 | ShackAssistant | CAT works and RX audio arrives |
 | FT-Control | Not tried yet |
 | Transmitting, TX audio | Not confirmed on a radio yet: use a dummy load |
-| CAT over Bluetooth | Tested with a simulated Bluetooth service only |
+| CAT over Bluetooth | Works: pairing and CAT. Transmitting and a lost link not confirmed yet |
 | Spectrum scope | Tested in simulation only, the ACC cable has not been tried yet |
 | FTDX101D/MP, FT-710 | Not tried yet |
 
