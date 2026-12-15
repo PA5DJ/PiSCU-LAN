@@ -80,6 +80,20 @@ static void start(PIO pio, uint sm, uint offset, const pio_sm_config *config)
     pio_sm_set_enabled(pio, sm, true);
 }
 
+/* Says how far a short frame came: that tells a dead wire from a disturbed one. */
+static void describe_cut(const uint32_t *words)
+{
+    int used = FRAME_WORDS;
+
+    while (used && !words[used - 1]) /* the rest was filled with zeros */
+        used--;
+    if (used)
+        fprintf(stderr, "the last one has data up to byte %d of %d and starts with %08lx %08lx\n", used * 4,
+                FRAME_WORDS * 4, (unsigned long)words[0], (unsigned long)words[1]);
+    else
+        fprintf(stderr, "CS works, but no data comes in: check CLOCK (ACC pin 5) and DATA 2 (ACC pin 4)\n");
+}
+
 int main(int argc, char **argv)
 {
     static uint32_t words[FRAME_WORDS + STATUS_WORDS];
@@ -166,6 +180,8 @@ int main(int argc, char **argv)
         }
         if ((good + cut) % 250 == 0 && cut != reported) {
             fprintf(stderr, "%lu good frames, %lu cut short: check the wiring\n", good, cut);
+            if (words[FRAME_WORDS + STATUS_WORDS - 1] == 0)
+                describe_cut(words);
             reported = cut;
         }
     }
