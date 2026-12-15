@@ -201,8 +201,7 @@ ACC ──470 Ω──► GPIO 23-25 ──► PIO program ──DMA──► pi
 | The instruction codes | Compared with Adafruit's pioasm |
 | The C program | Compiled for arm64 against piolib; its loop run with a stand-in for piolib |
 | The helper's loop | `tests/test_acc_pio.py` compiles it with a stand-in for piolib, also with old words in front |
-| On a real Pi 5 with an FTDX10 | December 2026: wiring, levels and timing are right, no clock pulse is lost. DMA began with 8 old words, so each transfer was 32 bytes out of step and every good frame was refused; the helper now finds the frames itself |
-| **Not yet** | The corrected helper on a real Pi 5 |
+| On a real Pi 5 with an FTDX10 | December 2026: wiring, levels and timing are right, no clock pulse is lost. DMA began with 8 old words, so each transfer was 32 bytes out of step and every good frame was refused. Since the helper finds the frames itself: 25 per second, none lost |
 
 The Pi 5 also has a real SPI slave (RP1 SPI4), but its driver is only in Raspberry Pi's kernel
 branches 6.19 and later (checked December 2026). That is the alternative on the same hardware if

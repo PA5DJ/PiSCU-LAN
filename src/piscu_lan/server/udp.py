@@ -27,6 +27,7 @@ from .session import (
     TxAudioToRadio,
     TxState,
 )
+from .sockets import open_udp
 
 log = logging.getLogger(__name__)
 
@@ -102,12 +103,11 @@ class ScuLanServer:
         return {c: self.config.base_port + c.port_offset for c in PORT_ORDER}
 
     async def start(self) -> None:
-        loop = asyncio.get_running_loop()
         try:
             for ch in PORT_ORDER:
-                transport, protocol = await loop.create_datagram_endpoint(
+                transport, protocol = await open_udp(
                     lambda ch=ch: _PortProtocol(self, ch),
-                    local_addr=(self.config.bind, self.config.base_port + ch.port_offset),
+                    (self.config.bind, self.config.base_port + ch.port_offset),
                 )
                 self._transports[ch] = transport
                 self._closing.append(protocol.closed)
