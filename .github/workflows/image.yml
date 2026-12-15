@@ -3,6 +3,10 @@ name: SD card image
 # Started by hand, and when the way the image is made changes.
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Also publish it, as this release (for example v0.1.0). Empty: only build"
+        default: ""
   push:
     paths: [deploy/image.sh, .github/workflows/image.yml]
 
@@ -38,3 +42,21 @@ jobs:
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
+
+  release:
+    if: inputs.release != ''
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: piscu-lan-image
+          path: out
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
+        run: |
+          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "PiSCU-LAN $TAG, SD card image" --notes "SD card image for a Raspberry Pi 5: Raspberry Pi OS Lite (64-bit) with PiSCU-LAN installed. Not made or supported by Raspberry Pi or Yaesu. Not yet tested on a Pi or with a radio. How to use it: see the README."

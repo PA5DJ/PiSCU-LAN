@@ -21,14 +21,37 @@ hardware, the software architecture, the phases and the open questions.
 
 ## Install
 
-You need a Raspberry Pi 5 with Raspberry Pi OS (64-bit, Lite is enough), on your network. Log in on
-the Pi and run:
+You need a Raspberry Pi 5. There are two ways; both end in the same wizard in your browser.
+
+### With the SD card image
+
+1. Download `piscu-lan-….img.xz` from the [releases](https://github.com/PA5DJ/PiSCU-LAN/releases), if
+   there is one yet.
+2. Write it to an SD card (8 GB or larger) with [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
+   choose **Use custom** as the operating system.
+3. Put the card in the Pi, connect it to your router **with a cable**, connect the radio and switch
+   both on. Wait two minutes.
+4. Open <http://piscu-lan.local> in a browser, or the Pi's address from your router's device list.
+
+The image has no setup code, so do this within 30 minutes after switching the Pi on. After that the
+wizard stays closed until the Pi starts again. Wi-Fi can be set in the wizard.
+
+A screen on the Pi may ask for a new user. PiSCU-LAN does not need one; it is only for logging in on
+the Pi itself, and there is no login for that until you make it.
+
+### On an existing Raspberry Pi OS
+
+This needs the 64-bit version; Lite is enough. Log in on the Pi and run:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/PA5DJ/PiSCU-LAN/main/deploy/install.sh | sudo bash
 ```
 
-At the end it shows a web address and a setup code. Open the address in a browser; the wizard finds
+At the end it shows a web address and a setup code. Open the address in a browser.
+
+### The web interface
+
+The wizard finds
 the radio, shows how to wire the scope, sets your login and, if you want, the network. After that the
 same address shows the status, a live scope, settings, network, users, log and updates.
 
@@ -41,7 +64,7 @@ same address shows the status, a live scope, settings, network, users, log and u
 - **Radio menu:** the wizard lists the settings from Yaesu's SCU-LAN10 manual, such as CAT-1 RATE
   38400bps.
 
-The installer has not been run on a Pi yet.
+Neither the installer nor the image has been run on a real Pi yet, only on other 64-bit ARM computers.
 
 The radio's USB cable provides:
 

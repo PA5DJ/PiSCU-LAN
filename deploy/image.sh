@@ -83,6 +83,13 @@ build() {
     sed -i "s/\b$(cat "$ROOT/etc/hostname")\b/piscu-lan/g" "$ROOT/etc/hosts"
     echo piscu-lan > "$ROOT/etc/hostname"
 
+    echo "== The kernel and fstab find the partitions"
+    grep -o "root=PARTUUID=$(blkid -p -s PART_ENTRY_UUID -o value "${LOOP}p2") " "$ROOT/boot/firmware/cmdline.txt"
+    local part
+    for part in 1 2; do
+        grep "^PARTUUID=$(blkid -p -s PART_ENTRY_UUID -o value "${LOOP}p$part") " "$ROOT/etc/fstab"
+    done
+
     echo "== Nothing that must differ per Pi"
     [ -z "$(compgen -G "$ROOT/etc/ssh/ssh_host_*_key")" ]
     refuse grep -q setup_code "$ROOT/etc/piscu-lan/piscu-lan.toml"

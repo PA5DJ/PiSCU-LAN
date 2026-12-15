@@ -332,7 +332,7 @@ Phase 4, software part (PTT safety and TX audio; tested with the simulated radio
 
 Phase 5:
 
-- **Installer** (`deploy/install.sh`): one command from GitHub. It installs the packages, the
+- **Installer** (`deploy/install.sh`): one command from GitHub, or already done in the SD card image. It installs the packages, the
   program, the PIO helper (compiled on the Pi), a systemd service under its own user, and udev rules
   that keep ModemManager off the radio's serial ports. **Not yet run on a Pi.**
 - **Web interface** (`web/`, port 80, standard library only). As long as there is no account it shows
@@ -359,6 +359,13 @@ Phase 5:
 - **Automatic tests** (`.github/workflows/test.yml`): the unit tests on Linux, and the installer on
   a 64-bit ARM machine with systemd, followed by the wizard, a client login, network changes with
   a real NetworkManager, a second install, a hanging daemon and the update button. The radio is simulated there, and the hardware (PIO, USB) is not covered.
+- **SD card image** (`deploy/image.sh`, `.github/workflows/image.yml`): the official Raspberry Pi OS
+  Lite with the installer run in it, about 580 MB. Before it is kept, a copy is started with
+  `systemd-nspawn` (the image's own systemd and programs, not its kernel) and goes through the
+  wizard, a client login and Wi-Fi settings. Everybody gets the same image, so it has no setup
+  code. Instead the wizard is open for the first 30 minutes after the Pi starts
+  (`web.setup_minutes`), so claiming it takes someone who can restart the Pi. It can be published
+  as a GitHub release by starting the workflow by hand with a version.
 - **Update**: the service has no root rights. The web interface only creates
   `/run/piscu-lan/update`; a systemd path unit then runs the installer from GitHub.
 - No `rigctld`: the CAT channel is a plain tunnel, like on the real SCU-LAN10.
