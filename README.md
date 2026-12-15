@@ -3,11 +3,25 @@
 An open replacement for the Yaesu **SCU-LAN10** network interface, built on a Raspberry Pi 5.
 
 The Pi connects to the radio (FTDX10, FTDX101D/MP or FT-710) by USB and speaks
-the same UDP protocol on the network as the real SCU-LAN10. The existing Yaesu remote software and
-FT-Control therefore work unchanged, with CAT, RX/TX audio and the spectrum scope.
+the same UDP protocol on the network as the real SCU-LAN10. The existing Yaesu remote software
+therefore works unchanged, with CAT, RX/TX audio and the spectrum scope.
 
-Status: in development, tested with simulated hardware only. See [docs/DESIGN.md](docs/DESIGN.md) for how the SCU-LAN10 works, the
-hardware, the software architecture, the phases and the open questions.
+## Status
+
+In development. Tried in December 2026 on a Raspberry Pi 5 with an FTDX10:
+
+| | |
+|---|---|
+| Yaesu's LAN software | Works: login, CAT, meters, RX audio and switching the radio on |
+| ShackAssistant | CAT works and RX audio arrives |
+| FT-Control | Not tried yet |
+| Transmitting, TX audio | Not confirmed on a radio yet: use a dummy load |
+| Spectrum scope | Tested in simulation only, the ACC cable has not been tried yet |
+| FTDX101D/MP, FT-710 | Not tried yet |
+
+The answers to Yaesu's software were compared with a capture of a real SCU-LAN10. See
+[docs/DESIGN.md](docs/DESIGN.md) for how the SCU-LAN10 works, the hardware, the software
+architecture, the phases and the open questions.
 
 ## In short
 
@@ -64,7 +78,7 @@ same address shows the status, a live scope, settings, network, users, log and u
 - **Radio menu:** the wizard lists the settings from Yaesu's SCU-LAN10 manual, such as CAT-1 RATE
   38400bps.
 
-Neither the installer nor the image has been run on a real Pi yet, only on other 64-bit ARM computers.
+Updating from the web interface runs the installer again; that works on a real Raspberry Pi 5.
 
 The radio's USB cable provides:
 
@@ -155,11 +169,14 @@ Done so far:
   radio's serial port, plus a simulated radio and a test client `piscu-client`.
 - **Phase 3:** RX audio (ALSA via `arecord`, 16 kHz stereo, 10 ms packets) and the spectrum scope
   (ACC socket through the Pi 5's PIO, or FT4222; 25 frames/s), plus simulated sources. The PIO
-  program is tested in simulation with real FTDX10 frames; neither has run on hardware here yet.
+  program is tested in simulation with real FTDX10 frames. RX audio works with an FTDX10; the scope
+  has not run on hardware here yet.
 - **Phase 4, software part:** PTT safety (maximum transmit time, unkey on link loss, stop repeated
-  until the radio confirms) and TX audio (ALSA via `aplay`). Not yet tried on a
-  radio: test into a dummy load first. A program or Pi that hangs is restarted and then unkeys
-  the radio; also set the radio's own TX TIME OUT TIMER. Remote power-on is still to do.
+  until the radio confirms) and TX audio (ALSA via `aplay`). Not yet confirmed on a
+  radio: test into a dummy load first, and check that the log says "transmitting". If it does not,
+  the PTT safety does not recognise how your software keys the radio. A program or Pi that hangs is restarted and then unkeys
+  the radio; also set the radio's own TX TIME OUT TIMER. Yaesu's software can switch on an
+  FTDX10 through the Pi.
 - **Phase 5, mostly done:** installer and web interface with installation wizard, network settings and
   users, tested automatically on 64-bit ARM Linux. A read-only SD card is still to do.
 
@@ -189,7 +206,8 @@ python -m venv .venv
 Settings are in [config/piscu-lan.example.toml](config/piscu-lan.example.toml).
 
 The protocol implementation follows the reverse-engineered
-[sculan10-protocol](https://github.com/greenclock/sculan10-protocol) specification (MIT).
+[sculan10-protocol](https://github.com/greenclock/sculan10-protocol) specification (MIT), completed
+with captures of Yaesu's own software and a real SCU-LAN10.
 
 ## Security
 
