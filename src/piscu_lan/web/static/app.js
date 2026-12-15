@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const MODELS = ["FTDX10", "FTDX101D", "FTDX101MP", "FT-710"];
 const BAUDS = [4800, 9600, 19200, 38400, 115200];
-const PAGES = ["status", "settings", "update"];
+const PAGES = ["status", "scope", "settings", "update"];
 // GPIO number to pin on the 40-pin header.
 const HEADER = { 2: 3, 3: 5, 4: 7, 14: 8, 15: 10, 17: 11, 18: 12, 27: 13, 22: 15, 23: 16, 24: 18, 10: 19, 9: 21, 25: 22,
   11: 23, 8: 24, 7: 26, 5: 29, 6: 31, 12: 32, 13: 33, 19: 35, 16: 36, 26: 37, 20: 38, 21: 40 };
@@ -207,6 +207,60 @@ async function refresh() {
   if (!$("status").hidden) timer = setTimeout(refresh, 2000);
 }
 
+// Colours of the waterfall, weak to strong: dark blue, blue, green, yellow, white.
+const COLOURS = Array.from({ length: 256 }, (_, level) => {
+  const stops = [[4, 20, 26], [10, 60, 130], [20, 160, 110], [245, 210, 70], [255, 255, 255]];
+  const at = level / 255 * (stops.length - 1), i = Math.min(Math.floor(at), stops.length - 2);
+  return stops[i].map((c, k) => c + (stops[i + 1][k] - c) * (at - i));
+});
+let lastFrame = "";
+
+function drawScope(row) {
+  // The radio's levels are upside down. Spread what is above the noise over the full range.
+  const noise = 255 - [...row].sort((a, b) => a - b)[row.length >> 1];
+  const levels = [...row].map((v) => Math.max(0, Math.min(255, (255 - v - noise + 12) * 1.6)));
+  const top = $("spectrum"), g = top.getContext("2d");
+  g.clearRect(0, 0, top.width, top.height);
+  g.beginPath();
+  g.moveTo(0, top.height);
+  levels.forEach((v, x) => g.lineTo(x, top.height - 2 - v / 255 * (top.height - 12)));
+  g.lineTo(top.width, top.height);
+  g.fillStyle = "#14808f";
+  g.fill();
+  g.strokeStyle = "#a5ecf5";
+  g.stroke();
+  const fall = $("waterfall"), w = fall.getContext("2d");
+  w.drawImage(fall, 0, 2);
+  const line = w.createImageData(fall.width, 2);
+  for (let i = 0; i < line.width * 2; i++) line.data.set([...COLOURS[Math.round(levels[i % line.width])], 255], i * 4);
+  w.putImageData(line, 0, 0);
+}
+
+async function scope() {
+  clearTimeout(timer);
+  let wait = 100;
+  try {
+    if (document.hidden) {
+      wait = 1000;
+    } else {
+      const response = await fetch("/api/scope");
+      if (response.status === 401) return show("login");
+      const row = new Uint8Array(await response.arrayBuffer());
+      const frame = response.headers.get("X-Frame"), vfo = Number(response.headers.get("X-VFO"));
+      $("no-scope").hidden = row.length > 0;
+      $("vfo").textContent = vfo ? `${(vfo / 1e6).toFixed(6)} MHz` : "Scope";
+      if (row.length && frame !== lastFrame) drawScope(row);
+      lastFrame = frame;
+      if (!row.length) wait = 1000;
+      showError(null);
+    }
+  } catch {
+    showError(new Error("The Pi does not answer."));
+    wait = 3000;
+  }
+  if (!$("scope").hidden) timer = setTimeout(scope, wait);
+}
+
 async function update() {
   const text = $("update-text"), button = $("start-update");
   text.textContent = "Asking GitHub…";
@@ -234,6 +288,8 @@ async function openPage() {
     last = null;
     connection();
     await refresh();
+  } else if (page === "scope") {
+    await scope();
   } else if (page === "settings") {
     $("saved").textContent = "";
     fill($("settings").querySelector("form"));

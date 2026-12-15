@@ -186,6 +186,9 @@ ACC ──470 Ω──► GPIO 23-25 ──► PIO program ──DMA──► pi
 - **Always in step**: a frame starts when CS goes low after having been high. If CS rises early, the
   PIO program fills the frame with zeros and marks it as short, so each DMA transfer is exactly one
   frame and a disturbance costs one frame. The helper drops the short ones.
+- **Time between frames**: CS is high for only 3.45 ms (measured by Yaesu_ACC_Spectrum) and the FIFO
+  holds another 0.5 ms, so the next read must start within about 4 ms. The helper therefore runs with
+  real-time priority (`LimitRTPRIO` in the service). Too late costs one frame.
 - **DMA size**: the driver moves 8 words at a time, so a transfer is 1024 data words plus 8 status
   words.
 - **Radio off**: piolib ends the program when a read gets no data for a second. So the helper first
@@ -244,7 +247,7 @@ Modules:
 | `audio_bridge` | ALSA capture from the radio codec → resample to 16 kHz → 10 ms packets. TX: the reverse, with a jitter buffer |
 | `scope_source` | Read frames from the ACC socket through the PIO (FTDX10/FTDX101) or the FT4222 (FT-710); forward them unchanged (4096 bytes, ~25/s) |
 | `safety` | PTT off on session loss, maximum TX time, PTT off at startup |
-| `web` | Installation wizard, status, settings, log, update |
+| `web` | Installation wizard, status, scope, settings, log, update |
 | `tools/` | Packet sniffer/decoder for Wireshark captures, scope frame dumper |
 
 Configuration in one file (`/etc/piscu-lan/piscu-lan.toml`): radio type, serial port, audio device, UDP base
@@ -332,12 +335,21 @@ Phase 5:
   and baud rate with `ID;`, shows the wiring, and sets the login.
 - The login is the same for the remote software and the web interface. Settings take effect at once;
   the file is rewritten without comments, unknown settings are kept.
+- **Scope in the browser**: spectrum and waterfall of the main receiver, about 10 frames per second,
+  also without a client connected. The VFO frequency is shown for the FTDX10 and FTDX101, whose
+  frames have it at a known place.
+- **Automatic tests** (`.github/workflows/test.yml`): the unit tests on Linux, and the installer on
+  a 64-bit ARM machine with systemd, followed by the wizard, a client login and a second install. The
+  radio is simulated there, and the hardware (PIO, USB) is not covered.
 - **Update**: the service has no root rights. The web interface only creates
   `/run/piscu-lan/update`; a systemd path unit then runs the installer from GitHub.
 - No `rigctld`: the CAT channel is a plain tunnel, like on the real SCU-LAN10.
 
 Still open:
 
+- Read-only SD card. The overlay file system of `raspi-config` would also throw away the settings
+  that the web interface saves, and updates. It needs a small writable partition and changes the way
+  the Pi starts, so it has to be developed on a real Pi.
 - Pausing the scope during TX (the FT-710 write-up says frames are garbled while
   transmitting; what the ACC stream does during TX is not known yet).
 

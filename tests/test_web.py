@@ -156,6 +156,27 @@ def test_bad_requests(tmp_path):
     with_app(tmp_path, test, "")
 
 
+def test_scope_in_the_browser(tmp_path):
+    async def test(app, browser, path):
+        assert (await browser("/api/scope"))[0] == 401
+        await browser("/api/login", {"code": app.code})
+        assert await browser("/api/scope") == (200, b"")  # no server yet
+        app.server = build(parse(ACCOUNT))
+        frame = bytearray(4096)
+        frame[:850] = bytes(i % 256 for i in range(850))
+        frame[3038:3042] = (14074000).to_bytes(4, "big")
+        app.server._on_scope_frame(bytes(frame))
+        assert await browser("/api/scope") == (200, bytes(frame[:850]))
+        _, head, _ = await browser.raw(f"GET /api/scope HTTP/1.1\r\nCookie: {browser.cookie}\r\n\r\n".encode())
+        assert "X-VFO: 14074000" in head and "X-Frame: 1" in head
+        app.server._on_scope_frame(b"\xe9" * 4096)  # no believable frequency
+        _, head, _ = await browser.raw(f"GET /api/scope HTTP/1.1\r\nCookie: {browser.cookie}\r\n\r\n".encode())
+        assert "X-VFO: 0" in head.split("\r\n")
+        app.server = None
+
+    with_app(tmp_path, test, "")
+
+
 def test_udp_port_in_use_is_shown_not_fatal(tmp_path):
     async def main(base):
         path = tmp_path / "c.toml"

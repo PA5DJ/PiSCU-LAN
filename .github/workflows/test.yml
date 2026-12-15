@@ -1,0 +1,68 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"] # Raspberry Pi OS 12 and 13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  # The real installer on 64-bit ARM Linux with systemd. Only the hardware is
+  # missing: no radio, no /dev/pio0.
+  installer:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make it look like a Raspberry Pi 5
+        run: |
+          printf 'Raspberry Pi 5 Model B Rev 1.0\0' > "$RUNNER_TEMP/model"
+          getent group gpio || sudo groupadd gpio
+          git clone --quiet --depth 1 https://github.com/raspberrypi/utils "$RUNNER_TEMP/utils"
+          cmake -S "$RUNNER_TEMP/utils/piolib" -B "$RUNNER_TEMP/piolib" -DBUILD_SHARED_LIBS=1 -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build "$RUNNER_TEMP/piolib"
+          sudo cmake --install "$RUNNER_TEMP/piolib"
+          sudo ldconfig
+          # The installer asks apt for libpio-dev: an empty package of that name.
+          mkdir -p "$RUNNER_TEMP/deb/DEBIAN"
+          printf 'Package: libpio-dev\nVersion: 99\nArchitecture: arm64\nMaintainer: test\nDescription: test\n' \
+            > "$RUNNER_TEMP/deb/DEBIAN/control"
+          dpkg-deb --build "$RUNNER_TEMP/deb" "$RUNNER_TEMP/libpio-dev.deb"
+          sudo dpkg -i "$RUNNER_TEMP/libpio-dev.deb"
+      - name: Install
+        run: sudo PISCU_MODEL_FILE="$RUNNER_TEMP/model" bash deploy/install.sh
+      - name: Go through the wizard
+        run: |
+          set -x
+          code=$(sudo sed -n 's/^setup_code = "\(.*\)"$/\1/p' /etc/piscu-lan/piscu-lan.toml)
+          post() { curl -fsS -b jar -c jar -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1/api/$1"; }
+          curl -fsS http://127.0.0.1/ | grep -q '<title>PiSCU-LAN</title>'
+          post login "{\"code\": \"$code\"}"
+          post settings '{"model": "FTDX10", "port": "simulate", "scope": true, "transmit": true, "username": "op", "password": "only-a-test"}'
+          curl -fsS -b jar http://127.0.0.1/api/status | tee status.json
+          grep -q '"running": true' status.json
+          /opt/piscu-lan/bin/piscu-client 127.0.0.1 --user op --password only-a-test "ID;" | tee id.txt
+          grep -q 'ID0761;' id.txt
+      - name: Install again, as an update, and restart
+        run: |
+          sudo PISCU_MODEL_FILE="$RUNNER_TEMP/model" bash deploy/install.sh
+          sudo grep -q 'username = "op"' /etc/piscu-lan/piscu-lan.toml
+          systemctl is-active piscu-lan piscu-lan-update.path
+      - name: Log
+        if: always()
+        run: |
+          systemd-analyze verify /etc/systemd/system/piscu-lan*.service || true
+          sudo journalctl -u piscu-lan -u piscu-lan-update --no-pager | tail -100

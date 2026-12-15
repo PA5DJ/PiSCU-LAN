@@ -16,6 +16,7 @@
  *
  * Build: gcc -O2 -I/usr/include/piolib -o piscu-acc-pio piscu-acc-pio.c -lpio
  */
+#include <sched.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -123,6 +124,15 @@ int main(int argc, char **argv)
     sm_config_set_out_shift(&config, true, false, 32);
     sm_config_set_fifo_join(&config, PIO_FIFO_JOIN_RX);
     sm_config_set_clkdiv(&config, 1);
+
+    /*
+     * There are only about 3.5 ms between two frames, and the next read must
+     * wait by then. Go before normal programs; without permission it works too,
+     * but a busy Pi may lose a frame now and then.
+     */
+    struct sched_param priority = {.sched_priority = 10};
+    if (sched_setscheduler(0, SCHED_FIFO, &priority))
+        fprintf(stderr, "no real-time priority\n");
 
     /*
      * A read that gets no data within a second makes piolib end the program.

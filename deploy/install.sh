@@ -11,6 +11,7 @@ REPO=PA5DJ/PiSCU-LAN
 APP=/opt/piscu-lan
 CONFIG_DIR=/etc/piscu-lan
 CONFIG=$CONFIG_DIR/piscu-lan.toml
+MODEL_FILE=${PISCU_MODEL_FILE:-/proc/device-tree/model} # another file only for tests
 
 fail() {
     echo "$*" >&2
@@ -22,7 +23,7 @@ main() {
     [ "$(id -u)" -eq 0 ] || fail "Run as root (with sudo)"
     [ "$(dpkg --print-architecture)" = arm64 ] || fail "The 64-bit version of Raspberry Pi OS is needed"
     local model=unknown
-    [ ! -r /proc/device-tree/model ] || model=$(tr -d '\0' < /proc/device-tree/model)
+    [ ! -r "$MODEL_FILE" ] || model=$(tr -d '\0' < "$MODEL_FILE")
     case "$model" in
         "Raspberry Pi 5"* | "Raspberry Pi 500"* | "Raspberry Pi Compute Module 5"*) ;;
         *) fail "PiSCU-LAN needs a Raspberry Pi 5 (this is: $model)" ;;

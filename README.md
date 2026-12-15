@@ -30,7 +30,7 @@ curl -fsSL https://raw.githubusercontent.com/PA5DJ/PiSCU-LAN/main/deploy/install
 
 At the end it shows a web address and a setup code. Open the address in a browser; the wizard finds
 the radio, shows how to wire the scope and sets your login. After that the same address shows the
-status, settings, log and updates.
+status, a live scope, settings, log and updates.
 
 The installer has not been run on a Pi yet.
 

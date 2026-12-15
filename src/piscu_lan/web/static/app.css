@@ -45,4 +45,7 @@ dt, dd { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
 dt { color: var(--soft); }
 dd { font-weight: 600; overflow-wrap: anywhere; }
 pre { margin: 0; height: 280px; overflow: auto; padding: 12px; border: 1px solid var(--line); border-radius: 6px; font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+canvas { display: block; width: 100%; background: #04141a; }
+#spectrum { height: 180px; }
+#waterfall { height: 280px; }
 code { overflow-wrap: anywhere; }

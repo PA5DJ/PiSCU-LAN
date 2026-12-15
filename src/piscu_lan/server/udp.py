@@ -86,6 +86,7 @@ class ScuLanServer:
         self._poll_task: asyncio.Task | None = None
         self._radio_writes: asyncio.Queue[str] = asyncio.Queue()
         self.audio_chunks = self.scope_frames = 0  # from the radio, for the status page
+        self.last_scope = b""
         self.events: list[Action] = []  # session events, for tests and status
 
     @property
@@ -165,6 +166,7 @@ class ScuLanServer:
 
     def _on_scope_frame(self, body: bytes) -> None:
         self.scope_frames += 1
+        self.last_scope = body
         self._execute(self.sessions.scope_frame(body))
 
     # --------------------------------------------------------------- actions

@@ -19,6 +19,7 @@ from pathlib import Path
 
 from .. import __version__, detect, settings
 from ..config import Config, ConfigError, parse
+from ..protocol.messages import scope_main_row
 from ..probe import probe_radio
 from ..quietlog import NoRepeats
 from ..server.udp import ScuLanServer
@@ -33,6 +34,8 @@ REPO = "PA5DJ/PiSCU-LAN"
 COMMIT_FILE = Path("/opt/piscu-lan/COMMIT")
 #: systemd (piscu-lan-update.path) starts the installer when this file appears.
 UPDATE_REQUEST = Path("/run/piscu-lan/update")
+#: Where a scope frame holds the VFO frequency, in Hz.
+VFO_OFFSETS = {"FTDX10": 3038, "FTDX101D": 3068, "FTDX101MP": 3068}
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
@@ -200,6 +203,19 @@ class WebApp:
             }
         )
 
+    async def scope(self, request: Request) -> Response:
+        """The main receiver's row: 850 levels, 0 = strongest. Empty without a scope."""
+        server = self.server
+        frame = server.last_scope if server else b""
+        if not frame:
+            return Response(b"", type="application/octet-stream")
+        at = VFO_OFFSETS.get(self.config.radio.model)
+        vfo = int.from_bytes(frame[at : at + 4], "big") if at else 0
+        if not 30_000 <= vfo <= 75_000_000:  # the radios' tuning range
+            vfo = 0
+        headers = {"X-Frame": str(server.scope_frames), "X-VFO": str(vfo)}
+        return Response(bytes(scope_main_row(frame)), type="application/octet-stream", headers=headers)
+
     async def devices(self, request: Request) -> Response:
         def look(find) -> dict:
             try:
@@ -280,6 +296,7 @@ class WebApp:
         ("POST", "/api/login"): ("login", True),
         ("POST", "/api/logout"): ("logout", False),
         ("GET", "/api/status"): ("status", False),
+        ("GET", "/api/scope"): ("scope", False),
         ("GET", "/api/devices"): ("devices", False),
         ("POST", "/api/find-radio"): ("find_radio", False),
         ("GET", "/api/settings"): ("get_settings", False),

@@ -12,6 +12,7 @@
   <strong>PiSCU-LAN</strong>
   <nav id="nav" hidden>
     <a href="#status">Status</a>
+    <a href="#scope">Scope</a>
     <a href="#settings">Settings</a>
     <a href="#update">Update</a>
     <button id="logout" type="button">Log out</button>
@@ -100,6 +101,13 @@
     <dl class="connection"></dl>
     <div class="row"><h2>Log</h2><button type="button" id="restart" class="plain">Restart the connection</button></div>
     <pre id="log" tabindex="0"></pre>
+  </section>
+
+  <section id="scope" hidden>
+    <h1 id="vfo">Scope</h1>
+    <p id="no-scope" class="hint">Waiting for scope data…</p>
+    <canvas id="spectrum" width="850" height="200" role="img" aria-label="Spectrum"></canvas>
+    <canvas id="waterfall" width="850" height="300" role="img" aria-label="Waterfall, newest at the top"></canvas>
   </section>
 
   <section id="settings" hidden>

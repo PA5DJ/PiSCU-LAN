@@ -12,6 +12,8 @@ ExecStart=/opt/piscu-lan/bin/piscu-lan -c /etc/piscu-lan/piscu-lan.toml
 Restart=always
 RestartSec=2
 Nice=-10
+# For the scope reader, piscu-acc-pio.
+LimitRTPRIO=10
 # The web interface is on port 80 and saves its settings.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
