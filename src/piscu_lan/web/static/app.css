@@ -17,6 +17,8 @@ nav { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
 nav a, nav button { color: #fff; background: none; border: 0; padding: 10px 0; min-height: 44px; font: inherit; text-decoration: none; }
 nav a[aria-current] { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 3px; }
 main { max-width: 712px; margin: auto; padding: 28px 16px 64px; }
+#credits { max-width: 712px; margin: auto; padding: 16px 16px 32px; border-top: 1px solid var(--line); color: var(--soft); font-size: 14px; }
+#credits a { color: inherit; }
 h1 { font-size: 32px; line-height: 1.1; margin: 0 0 18px; text-wrap: balance; }
 h2 { font-size: 20px; margin: 32px 0 10px; }
 label { display: block; margin: 16px 0; font-weight: 600; }
