@@ -45,20 +45,61 @@ The radio's USB cable provides:
 Do the first transmit tests into a dummy load, and keep the radio's VOX off: with audio always
 streaming it could key the transmitter.
 
-### Scope wiring (FTDX10/FTDX101)
+### Wiring the 13-pin ACC socket to the Pi (FTDX10/FTDX101)
 
-Switch off the radio and the Pi first. The Pi's pins take 3.3 V at most, and other ACC pins carry
-13.8 V: connect only these.
+This cable carries the scope only; CAT and audio go over USB. The FT-710 does not need it. You need
+a 13-pin DIN plug, four 470 Ω resistors and five wires. **Switch off the radio and the Pi first.**
 
-| Signal | Radio, ACC socket | Pi, 40-pin header |
+```
+ Radio, 13-pin ACC plug                   Raspberry Pi 5, 40-pin header
+
+  4  DATA 2 ─────[ 470 Ω ]─────────────── pin 16  (GPIO 23)
+  6  CS ─────────[ 470 Ω ]─────────────── pin 18  (GPIO 24)
+  2  GND ──────────────────────────────── pin 20  (GND)
+  5  CLOCK ──────[ 470 Ω ]─────────────── pin 22  (GPIO 25)
+
+ 11  CNT RX ─────[ 470 Ω ]───┐
+ 12  CNT TX ─────────────────┘            inside the plug, not to the Pi
+```
+
+On the Pi, the four wires sit next to each other in the outer row (the even pins):
+
+```
+            inner row   outer row (edge of the board)
+                 15  |  16   DATA 2
+                 17  |  18   CS
+                 19  |  20   GND
+                 21  |  22   CLOCK
+```
+
+All 13 pins of the radio's socket:
+
+| ACC pin | Name | Connect to |
 |---|---|---|
-| Data (DATA2) | pin 4 | pin 16, through 470 Ω |
-| CS | pin 6 | pin 18, through 470 Ω |
-| Clock | pin 5 | pin 22, through 470 Ω |
-| Ground | pin 2 | pin 20 |
+| 1 | POWER ON | nothing |
+| **2** | GND | **Pi pin 20** |
+| 3 | DATA 1 | nothing |
+| **4** | DATA 2 | **Pi pin 16**, through 470 Ω |
+| **5** | CLOCK | **Pi pin 22**, through 470 Ω |
+| **6** | CS | **Pi pin 18**, through 470 Ω |
+| 7 | 3.3 V | nothing |
+| 8 | 13.8 V | **nothing: this destroys the Pi** |
+| 9 | (PTT) | nothing |
+| 10 | (SEND) | nothing |
+| **11** | CNT RX | **ACC pin 12**, through 470 Ω |
+| **12** | CNT TX | **ACC pin 11**, through 470 Ω (the same resistor) |
+| 13 | GND | nothing |
 
-Also join ACC pin 12 to ACC pin 11 through 470 Ω: without it the radio sends no scope data. This
-wiring has not been tried on a Pi yet; measure the signal levels first.
+- **Pin numbers:** use the numbers moulded in the plug or the drawing in the radio's manual. The
+  solder side is the mirror image of the front.
+- **The link between 11 and 12** answers the radio's once-a-second "alive" message. Without it the
+  radio sends no scope data.
+- **Before connecting the Pi,** check with a multimeter that there is no 13.8 V on the four wires
+  and no short to pin 8. The Pi's pins take 3.3 V at most. The
+  [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum) project measured 3.3 V on
+  these signals, but this cable has not been tried on a Pi yet.
+- **To test:** `sudo systemctl stop piscu-lan`, then `sudo /opt/piscu-lan/bin/piscu-acc-dump`. It
+  should show about 25 frames per second. Afterwards: `sudo systemctl start piscu-lan`.
 
 ### Connecting
 
