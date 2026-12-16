@@ -69,7 +69,8 @@ FTdx101MP and FTDX10) measured on each line:
 | 12 | CNT TX | out | Control serial out of the radio: heartbeat `alive\0` once a second | **Yes** |
 | 13 | GND | | Second ground | No |
 
-All logic is 3.3 V. The project puts a 470 Ω resistor in series with every signal line.
+All logic is 3.3 V. The project puts a 470 Ω resistor in series with every signal line;
+here the three lines to the Pi have one.
 
 **The heartbeat.** The radio only streams while something answers its heartbeat: once a second it
 sends `alive` and a zero byte on pin 12. Echoing that back on pin 11 within about 10 ms is enough,
@@ -155,7 +156,7 @@ card. It never falls back to the Standard port, and refuses to guess between sev
 | CS | 6 | pin 18 (GPIO 24), through 470 Ω |
 | CLOCK | 5 | pin 22 (GPIO 25), through 470 Ω |
 | GND | 2 | pin 20 |
-| Heartbeat | 12 to 11 | not to the Pi: a link through 470 Ω |
+| Heartbeat | 12 to 11 | not to the Pi: a plain wire link |
 
 Connect nothing else. The Pi's GPIO takes 3.3 V at most. The Yaesu_ACC_Spectrum project connects
 these lines to a 3.3 V ESP32 in the same way, and an FTDX10 works with a Pi 5 like this; measure them

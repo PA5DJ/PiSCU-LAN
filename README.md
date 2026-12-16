@@ -106,7 +106,7 @@ streaming it could key the transmitter.
 ### Wiring the 13-pin ACC socket to the Pi (FTDX10/FTDX101)
 
 This cable carries the scope only; CAT and audio go over USB. The FT-710 does not need it. You need
-a 13-pin DIN plug, four 470 Ω resistors and five wires. **Switch off the radio and the Pi first.**
+a 13-pin DIN plug, three 470 Ω resistors and five wires. **Switch off the radio and the Pi first.**
 
 ![Wiring between the radio and the Pi 5: the ACC plug with four wires and three resistors to the 40-pin header, the link between ACC pins 11 and 12, and the USB cable](docs/images/wiring.svg)
 
@@ -134,8 +134,8 @@ All 13 pins of the radio's socket:
 | 8 | 13.8 V | **nothing: this destroys the Pi** |
 | 9 | (PTT) | nothing |
 | 10 | (SEND) | nothing |
-| **11** | CNT RX | **ACC pin 12**, through 470 Ω |
-| **12** | CNT TX | **ACC pin 11**, through 470 Ω (the same resistor) |
+| **11** | CNT RX | **ACC pin 12**, with a plain wire |
+| **12** | CNT TX | **ACC pin 11**, the same wire |
 | 13 | GND | nothing |
 
 - **Pin numbers:** use the numbers moulded in the plug or the drawing in the radio's manual. The

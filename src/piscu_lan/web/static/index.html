@@ -93,12 +93,12 @@
         <div id="wiring" class="frame wide">
           <h2>Wiring</h2>
           <p class="warning">Switch off both the radio and the Pi before wiring. Connect nothing else: other ACC pins carry 13.8&nbsp;V and can destroy the Pi.</p>
-          <p>Put a 470&nbsp;Ω resistor in each signal line.</p>
+          <p>Put a 470&nbsp;Ω resistor in each signal line to the Pi.</p>
           <table>
             <thead><tr><th>Signal</th><th>Radio, ACC socket</th><th>Pi, 40-pin header</th></tr></thead>
             <tbody id="wires"></tbody>
           </table>
-          <p>Also join ACC pin 12 to ACC pin 11 through 470&nbsp;Ω. Without this link the radio sends no scope data.</p>
+          <p>Also join ACC pin 12 to ACC pin 11 with a plain wire. Without this link the radio sends no scope data.</p>
           <p id="w-pio" class="device"></p>
         </div>
       </div>
@@ -160,15 +160,10 @@
   <section id="scope" hidden>
     <h1 id="vfo">Scope</h1>
     <p id="no-scope" class="hint">Waiting for scope data…</p>
-    <div class="frames">
-      <div class="frame wide">
-        <h2>Spectrum</h2>
-        <canvas id="spectrum" width="850" height="200" role="img" aria-label="Spectrum"></canvas>
-      </div>
-      <div class="frame wide">
-        <h2>Waterfall</h2>
-        <canvas id="waterfall" width="850" height="300" role="img" aria-label="Waterfall, newest at the top"></canvas>
-      </div>
+    <div class="frame">
+      <h2>Spectrum and waterfall</h2>
+      <canvas id="spectrum" width="850" height="200" role="img" aria-label="Spectrum"></canvas>
+      <canvas id="waterfall" width="850" height="300" role="img" aria-label="Waterfall, newest at the top"></canvas>
     </div>
   </section>
 

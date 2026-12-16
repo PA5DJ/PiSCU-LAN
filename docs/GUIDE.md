@@ -17,13 +17,13 @@ The pictures were made with a simulated radio and example addresses. Yours will 
 - Raspberry Pi 5 with a 5 V, 5 A power supply and an SD card of 8 GB or larger
 - USB A-B cable to the radio
 - Network cable to your router
-- For the scope of an FTDX10 or FTDX101: a 13-pin DIN plug, four 470 Ω resistors and five wires
+- For the scope of an FTDX10 or FTDX101: a 13-pin DIN plug, three 470 Ω resistors and five wires
 
 ## 2. Connect the radio
 
 > **Switch off the radio and the Pi first.** ACC pin 8 carries 13.8 V and destroys the Pi.
 
-![Wiring: ACC pin 5 CLOCK, pin 6 CS and pin 4 DATA 2 go through 470 ohm to Pi pins 22, 18 and 16. ACC pin 2 GND goes to Pi pin 20. ACC pins 11 and 12 are joined through 470 ohm. A USB cable goes from the radio to the Pi.](images/wiring.svg)
+![Wiring: ACC pin 5 CLOCK, pin 6 CS and pin 4 DATA 2 go through 470 ohm to Pi pins 22, 18 and 16. ACC pin 2 GND goes to Pi pin 20. ACC pins 11 and 12 are joined with a plain wire. A USB cable goes from the radio to the Pi.](images/wiring.svg)
 
 - **USB cable:** CAT and sound, both ways. Always needed.
 - **ACC cable:** the spectrum scope of the FTDX10 and FTDX101 only. You can leave it out and add it later.
