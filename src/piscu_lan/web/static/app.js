@@ -156,23 +156,22 @@ function device(element, ok, text) {
   element.className = "device " + (ok ? "good" : "bad");
 }
 
-// The header with the pins of the wiring table marked; ``free``: pins to leave unconnected.
-function drawHeader(place, wiring, free = []) {
+// The header with the pins of the wiring table marked.
+function drawHeader(place, wiring) {
   const used = {};
   for (const [signal, acc, pi] of wiring) {
     const pin = /^pin (\d+)/.exec(pi);
     if (pin) used[pin[1]] = `${signal.split(/[ ,(]/)[0]} ← ACC ${acc.replace("pin ", "")}`;
   }
-  for (const pin of free) used[pin] ??= "keep free";
   const row = 22, mid = 280, svg = [`<svg viewBox="0 0 560 ${20 * row + 8}" role="img" aria-label="40-pin header">`];
   svg.push(`<rect x="${mid - 24}" y="2" width="48" height="${20 * row + 4}" rx="4" fill="#1b1b1b"/>`);
   for (let pin = 1; pin <= 40; pin++) {
     const left = pin % 2 === 1, y = 4 + row * ((pin - 1) >> 1) + row / 2, x = mid + (left ? -11 : 11);
     const name = PINOUT[pin], use = used[pin];
-    const colour = use === "keep free" ? "#757575" : use ? "#0a8f5a" : PAD_COLOURS[name] ?? "#4f7f6a";
+    const colour = use ? "#0a8f5a" : PAD_COLOURS[name] ?? "#4f7f6a";
     const side = left ? `x="${mid - 28}" text-anchor="end"` : `x="${mid + 28}"`;
     const far = left ? `x="${mid - 100}" text-anchor="end"` : `x="${mid + 100}"`;
-    svg.push(`<g class="${use === "keep free" ? "free" : use ? "used" : ""}">`,
+    svg.push(`<g class="${use ? "used" : ""}">`,
       `<circle class="pad" cx="${x}" cy="${y}" r="9" fill="${colour}"/>`,
       `<text class="num" x="${x}" y="${y}">${pin}</text>`,
       `<text class="name" ${side} y="${y}">${name}</text>`,
@@ -188,7 +187,7 @@ function showWiring() {
   $("w-pins-choice").hidden = !choose;
   const wiring = choose ? hardware.wirings[$("w-pins").value] : hardware.wiring;
   rows($("wires"), wiring);
-  drawHeader($("w-header"), wiring, hardware.scope.method === "pcm" ? [35, 40] : []);
+  drawHeader($("w-header"), wiring);
 }
 
 async function lookForDevices() {
