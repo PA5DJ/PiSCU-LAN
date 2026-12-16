@@ -17,8 +17,9 @@ def probe_radio(
     """``{"port", "baudrate", "model"}``; model is None for an unknown radio.
 
     Patient, because on a Raspberry Pi 3 the radio did not answer the wizard,
-    though CAT worked on the same port once PiSCU-LAN kept it open. So the
-    port is opened as the CAT transport does, it waits ``settle``, drops what
+    though CAT worked on the same port once PiSCU-LAN kept it open: it asked
+    ";ID;", and the radio answered the lone ";" with "?;". So it asks "ID;"
+    only. The port is opened as the CAT transport does, it waits ``settle``, drops what
     came in meanwhile, and asks every ``ask_every`` seconds: ``first_wait``
     long at 38400, the radios' default, ``wait`` at the other rates. If no
     answer comes, the error says what did come, to find out why.
@@ -38,7 +39,9 @@ def probe_radio(
             asked = start - ask_every
             while (now := time.monotonic()) < start + (first_wait if baudrate == 38400 else wait):
                 if now - asked >= ask_every:
-                    ser.write(b";ID;")  # the first ; ends whatever was half sent
+                    # Only "ID;": an FTDX10 answers a lone ";" with "?;" and drops the rest of
+                    # what came with it, so ";ID;" was never answered (seen on a Pi 3).
+                    ser.write(b"ID;")
                     asked = now
                 got = ser.read(64)
                 if got and first is None:

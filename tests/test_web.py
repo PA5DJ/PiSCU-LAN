@@ -406,6 +406,27 @@ def test_probe_finds_baud_rate_and_model():
     assert probe_radio("/dev/x", FakeSerial, wait=0.04, first_wait=0.04, settle=0) == expected
 
 
+class Ftdx10Serial(FakeSerial):
+    """As an FTDX10 on 38400: an empty command gives "?;", and the rest of that write is dropped."""
+
+    def __init__(self, url, baudrate, **kw):
+        super().__init__(url, baudrate)
+        self.ok, self.out = baudrate == 38400, b""
+
+    def write(self, data):
+        if not self.ok:
+            self.out += b"\xde{"
+        elif data.startswith(b";"):
+            self.out += b"?;"
+        elif data == b"ID;":
+            self.out += b"ID0761;"
+
+
+def test_probe_asks_only_id_which_the_radio_answers():
+    found = probe_radio("/dev/ttyUSB0", Ftdx10Serial, wait=0.04, first_wait=0.2, settle=0)
+    assert found == {"port": "/dev/ttyUSB0", "baudrate": 38400, "id": "0761", "model": "FTDX10"}
+
+
 def test_probe_asks_again_when_the_first_question_is_lost(monkeypatch):
     monkeypatch.setattr(FakeSerial, "deaf", 1)
     assert probe_radio("/dev/x", FakeSerial, wait=0.2, first_wait=0.04, ask_every=0.05, settle=0)["model"] == "FTDX10"
