@@ -377,8 +377,10 @@ def test_log_drops_repeated_warnings():
 
 
 class FakeSerial:
+    deaf = 0  # how many requests after opening the port get lost
+
     def __init__(self, url, baudrate, **kw):
-        self.ok, self.out = baudrate == 4800, b""
+        self.ok, self.out, self.lost = baudrate == 4800, b"\x00old", 0
 
     def __enter__(self):
         return self
@@ -386,8 +388,13 @@ class FakeSerial:
     def __exit__(self, *exc):
         pass
 
+    def reset_input_buffer(self):
+        self.out = b""
+
     def write(self, data):
-        self.out = b"?;ID0761;" if self.ok else b"\xff\x00"
+        self.lost += 1
+        if self.lost > self.deaf:
+            self.out = b"?;ID0761;" if self.ok else b"\xff\x00"
 
     def read(self, n):
         out, self.out = self.out[:4], self.out[4:]
@@ -396,7 +403,15 @@ class FakeSerial:
 
 def test_probe_finds_baud_rate_and_model():
     expected = {"port": "/dev/x", "baudrate": 4800, "id": "0761", "model": "FTDX10"}
-    assert probe_radio("/dev/x", FakeSerial, wait=0.02) == expected
+    assert probe_radio("/dev/x", FakeSerial, wait=0.04, settle=0) == expected
+
+
+def test_probe_asks_again_when_the_first_question_is_lost(monkeypatch):
+    monkeypatch.setattr(FakeSerial, "deaf", 1)
+    assert probe_radio("/dev/x", FakeSerial, wait=0.2, settle=0)["model"] == "FTDX10"
+    monkeypatch.setattr(FakeSerial, "deaf", 2)
+    with pytest.raises(OSError, match="CAT RATE"):
+        probe_radio("/dev/x", FakeSerial, wait=0.04, settle=0)
 
 
 def test_update_progress_outlives_the_login_and_old_files(tmp_path, monkeypatch):
