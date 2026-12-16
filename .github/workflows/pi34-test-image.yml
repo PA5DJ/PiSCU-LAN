@@ -1,0 +1,67 @@
+name: Pi 3/4 scope test image
+
+# The SD card image for the experiment in tools/pi34-scope-test. Not PiSCU-LAN itself.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Also publish it, as this pre-release (for example pi34-test-1). Empty: only build"
+        default: ""
+  push:
+    paths: [tools/pi34-scope-test/**, .github/workflows/pi34-test-image.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q systemd-container parted xz-utils
+      - name: Make the image
+        run: sudo bash tools/pi34-scope-test/image/make.sh pi34-test.img
+      - name: Start it
+        run: sudo bash tools/pi34-scope-test/image/make.sh --test pi34-test.img
+      - name: Compress
+        run: |
+          name=pi34-scope-test-$(date +%Y-%m-%d)-${GITHUB_SHA::7}.img
+          sudo mv pi34-test.img "$name"
+          mkdir out
+          xz -T0 -6 -c "$name" > "out/$name.xz"
+          cd out
+          sha256sum "$name.xz" | tee "$name.xz.sha256"
+          ls -l
+      - uses: actions/upload-artifact@v5
+        with:
+          name: pi34-scope-test-image
+          path: out/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+  release:
+    if: inputs.release != ''
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: pi34-scope-test-image
+          path: out
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
+        run: |
+          cat > notes.md <<EOF
+          SD card image for an experiment: can a Raspberry Pi 3, 4 or Zero 2 W read the spectrum scope of an FTDX10 or FTDX101? This is not PiSCU-LAN itself, which needs a Raspberry Pi 5. Built from commit ${GITHUB_SHA::7}.
+
+          Flash it, wire the ACC socket as described in tools/pi34-scope-test/README.md, and start the Pi with the radio on. The test runs by itself; the result is in the folder pi34-scope-test on the SD card. Instructions are in PI34-SCOPE-TEST.txt on the card.
+          EOF
+          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Pi 3/4 scope test $TAG, SD card image" --notes-file notes.md

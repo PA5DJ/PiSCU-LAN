@@ -22,7 +22,22 @@ the audio port drives them during the test. Remove any audio HAT.
 
 The USB cable to the radio is not needed for this test.
 
-## Running it
+## With the test image
+
+The easiest way. The image is Raspberry Pi OS Lite (64-bit) with only this test on it; it is made by the
+workflow "Pi 3/4 scope test image" ([image/make.sh](image/make.sh)).
+
+1. Flash `pi34-scope-test-….img.xz` to an SD card, for example with Raspberry Pi Imager, without its
+   OS customisation.
+2. Wire the radio as above and switch it on. No USB cable, network, screen or keyboard is needed.
+3. Start the Pi. The green ACT light: a slow double blink while testing (about a minute), on when IT WORKS,
+   blinking evenly when it did not.
+4. Put the SD card in a computer. On the drive `bootfs`, the folder `pi34-scope-test` has
+   `LAST-RESULT.txt` and a folder `run-N` for every start, with the recordings and `scope.png`.
+
+Every start tests again. `PI34-SCOPE-TEST.txt` on the card says the same.
+
+## Running it yourself
 
 On a Raspberry Pi 3, 4 or Zero 2 W with Raspberry Pi OS (64-bit), with this folder on the Pi and the radio
 switched on:
