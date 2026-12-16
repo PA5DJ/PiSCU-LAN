@@ -1,8 +1,9 @@
 """Switching SSH on or off from the web interface.
 
 It needs root, so PiSCU-LAN only writes a request; systemd (piscu-lan-ssh.path) runs
-deploy/piscu-lan-ssh.sh. Switching it on makes the user "pi" with the password "pisculan" if
-there is no such user yet; that password has to be changed at the first login.
+deploy/piscu-lan-ssh.sh. Switching it on gives the user "pi" the password "pisculan" if it has
+no password yet (Raspberry Pi OS comes with a pi without one); that password has to be changed at the
+first login.
 """
 
 from __future__ import annotations

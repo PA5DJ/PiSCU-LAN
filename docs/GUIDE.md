@@ -137,8 +137,8 @@ A live view of the main receiver, also without a client connected.
 - **Transmitting:** after the longest transmission PiSCU-LAN switches the radio back to receive.
 - **UDP ports:** control, CAT, audio and scope each have their own port. Change them only if you must, and
   enter the same ports in the remote software.
-- **Log in with SSH** switches SSH on or off, for a terminal on the Pi (`ssh pi@piscu-lan.local`). If the Pi has
-  no user `pi` yet, it gets one with the password `pisculan`, which must be changed at the first login.
+- **Log in with SSH** switches SSH on or off, for a terminal on the Pi (`ssh pi@piscu-lan.local`). If the user
+  `pi` has no password yet (as in Raspberry Pi OS), it gets the password `pisculan`, which must be changed at the first login.
 - **Start over:** **Reset to defaults** puts back the standard settings, removes all users and opens the
   wizard again in this browser. The radio cannot be used until the wizard is finished. The network settings,
   Bluetooth pairings and the address of the web interface stay. Note the setup code it shows: you need it if
