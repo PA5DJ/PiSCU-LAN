@@ -6,6 +6,10 @@ The Pi connects to the radio (FTDX10, FTDX101D/MP or FT-710) by USB and speaks
 the same UDP protocol on the network as the real SCU-LAN10. The existing Yaesu remote software
 therefore works unchanged, with CAT, RX/TX audio and the spectrum scope.
 
+> [!IMPORTANT]
+> **PiSCU-LAN only works on a Raspberry Pi 5.** A Pi 4, Pi 3 or Zero will not do:
+> [why](#why-only-a-raspberry-pi-5).
+
 **[Guide with pictures](docs/GUIDE.md):** wiring, installation, the wizard and every page.
 
 ![Status page of the web interface](docs/images/status.png)
@@ -44,9 +48,25 @@ architecture and the open questions.
 - **Software:** Python/asyncio daemon with four UDP channels (CTRL, CAT, AUDIO, SCOPE) and a web
   interface.
 
+## Why only a Raspberry Pi 5?
+
+Because of the spectrum scope of the FTDX10 and FTDX101:
+
+- The radio sends the scope over its ACC socket at about 2 million bits per second, and sets the pace
+  itself. The Pi has to keep up with every clock pulse; one missed pulse spoils the picture.
+- Linux cannot do that with ordinary GPIO pins, however fast the processor is.
+- The Pi 5 has a separate chip for its pins, the RP1, with **PIO**: small programs that read the pins in
+  hardware, apart from Linux. PiSCU-LAN uses that.
+- The Pi 4, Pi 3 and Zero do not have this chip. Their audio port (PCM) may be able to read the scope in
+  another way, but that has not been built or tried.
+
+CAT and sound go over USB and do not need the PIO. Still, PiSCU-LAN is made and tested for the Pi 5 only, and
+the installer stops on any other model. The Pi 500 and Compute Module 5 have the same chip and are accepted
+by the installer, but have not been tried.
+
 ## Install
 
-You need a Raspberry Pi 5. There are two ways; both end in the same wizard in your browser.
+You need a [Raspberry Pi 5](#why-only-a-raspberry-pi-5). There are two ways; both end in the same wizard in your browser.
 
 ### With the SD card image
 

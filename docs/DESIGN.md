@@ -84,7 +84,7 @@ the FTDX10:
 |---|---|
 | 0–849 | Main receiver scope row, 850 points, low frequency first, inverted (0 = strongest) |
 | 850–1699 | Sub receiver row (all zero on an FTDX10) |
-| 1700–1899 | Main AF-FFT; byte 1700 is its DC point and always `01` |
+| 1700–1899 | Main AF-FFT; byte 1700 is its DC point: `01` in the FTdx101MP capture, `ff` in all FTDX10 captures |
 | 1900–2299 | Main audio oscilloscope (max/min pairs around 128) |
 | 2300–2899 | Sub audio scope (zero on an FTDX10) |
 | 2900–3101 | Settings: VFO, span, scope mode, left edge, audio-scope settings (positions differ per model) |
@@ -142,7 +142,7 @@ card. It never falls back to the Standard port, and refuses to guess between sev
 
 | Part | Choice | Note |
 |---|---|---|
-| Computer | Raspberry Pi 5 | Required: only its RP1 chip has the PIO that reads the scope |
+| Computer | Raspberry Pi 5 | Required: the scope is read with the PIO of its RP1 chip |
 | Network | Built-in Ethernet, Wi-Fi as a spare | The cable is better for the audio |
 | Radio, CAT + audio | USB A-B cable to the radio | |
 | Radio, scope | ACC socket to the Pi's GPIO header | See the wiring below |
@@ -180,7 +180,7 @@ Not built. A small board on the GPIO header could hold:
 
 On the FTDX10 and FTDX101 the radio is the SPI master on the ACC socket: it drives the ~2 MHz
 clock and sends a 4096-byte frame 25 times a second. The reader must be an SPI **slave**. Linux
-cannot do that in software, and a Pi 4 has no usable hardware for it. The Pi 5's RP1 chip has a PIO
+cannot do that in software. The Pi 5's RP1 chip has a PIO
 block like the Raspberry Pi Pico: small programs that sample the lines in hardware.
 
 ```

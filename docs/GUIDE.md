@@ -14,7 +14,7 @@ The pictures were made with a simulated radio and example addresses. Yours will 
 
 ## 1. What you need
 
-- Raspberry Pi 5 with a 5 V, 5 A power supply and an SD card of 8 GB or larger
+- Raspberry Pi 5 ([no other model works](../README.md#why-only-a-raspberry-pi-5)) with a 5 V, 5 A power supply and an SD card of 8 GB or larger
 - USB A-B cable to the radio
 - Network cable to your router
 - For the scope of an FTDX10 or FTDX101: a 13-pin DIN plug, three 470 Ω resistors and five wires
