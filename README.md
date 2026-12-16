@@ -1,6 +1,6 @@
 # PiSCU-LAN
 
-An open replacement for the Yaesu **SCU-LAN10** network interface, built on a Raspberry Pi 3, 4 or 5.
+An open replacement for the Yaesu **SCU-LAN10** network interface, built on a Raspberry Pi 3, 4, 5 or Zero 2 W.
 
 The Pi connects to the radio (FTDX10, FTDX101D/MP or FT-710) by USB and speaks
 the same UDP protocol on the network as the real SCU-LAN10. The existing Yaesu remote software
@@ -27,6 +27,8 @@ All planned parts are built. Tried in December 2026 on a Raspberry Pi 5 with an 
 | Spectrum scope | Works on the ACC cable: 25 frames per second |
 | CAT over Bluetooth | Works: pairing and CAT |
 | SD card image, wizard, updates | Work |
+
+And on a Raspberry Pi 3 B+ with an FTDX10: CAT, and the scope through its audio port. Bluetooth switches on.
 
 Still to be tried:
 
@@ -65,7 +67,7 @@ and FTDX101:
 |---|---|---|---|
 | **Pi 5**, Pi 500, CM5 | **PIO** in its RP1 chip: small programs that read the pins apart from Linux | 16, 18, 22 and GND 20; or, your choice, as a Pi 3 or 4 | Pi 5: everything, with the first wiring |
 | **Pi 4**, Pi 400, CM4 | its **audio port** (PCM), which can follow the radio's clock | 12, 38 and GND 14; CS not connected | the scope, with a [separate test](tools/pi34-scope-test/README.md) |
-| **Pi 3**, CM3 | the same | the same | the same, on a Pi 3 B+ |
+| **Pi 3**, CM3 | the same | the same | Pi 3 B+: PiSCU-LAN with CAT and the scope |
 | **Zero 2 W** | the same | the same | not yet |
 
 PiSCU-LAN finds out which Pi it runs on, and the wizard shows the wiring for that Pi. The installer sets
@@ -73,8 +75,8 @@ up the audio port of a Pi 3, 4 or Zero 2 W (`deploy/piscu-scope-overlay.dts`); t
 HAT possible, and Pi pins 35 and 40 must stay free. The Pi 1, 2 and the first Zero cannot run the
 64-bit system and are not supported.
 
-On the Pi 3, 4 and Zero 2 W, PiSCU-LAN as a whole has not been tried yet: only the scope test above.
-The Pi 3 and Zero 2 W are also slower and have less memory than a Pi 5.
+On the Pi 4 and Zero 2 W, PiSCU-LAN as a whole has not been tried yet: only the scope test above. The
+Pi 3 and Zero 2 W are slower and have less memory than a Pi 5.
 
 ## Install
 
@@ -85,7 +87,7 @@ You need a [Raspberry Pi 3, 4, 5 or Zero 2 W](#which-raspberry-pi). There are tw
 1. Download `piscu-lan-….img.xz` from the [releases](https://github.com/PA5DJ/PiSCU-LAN/releases), if
    there is one yet.
 2. Write it to an SD card (8 GB or larger) with [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
-   choose **Use custom** as the operating system.
+   choose **Use custom** as the operating system. One image serves every Pi.
 3. Put the card in the Pi, connect it to your router **with a cable**, connect the radio and switch
    both on. Wait two minutes.
 4. Open <http://piscu-lan.local> in a browser, or the Pi's address from your router's device list.
@@ -93,8 +95,10 @@ You need a [Raspberry Pi 3, 4, 5 or Zero 2 W](#which-raspberry-pi). There are tw
 The image has no setup code, so do this within 30 minutes after switching the Pi on. After that the
 wizard stays closed until the Pi starts again. Wi-Fi can be set in the wizard.
 
-A screen on the Pi may ask for a new user. PiSCU-LAN does not need one; it is only for logging in on
-the Pi itself, and there is no login for that until you make it.
+Imager offers no OS customisation (user, SSH, Wi-Fi) for a custom image, and PiSCU-LAN does not need
+it. For a terminal on the Pi, switch on SSH in the web interface under **Settings**, then log in with
+`ssh pi@piscu-lan.local`, password `pisculan`, which you must change at the first login. A screen on the
+Pi may ask for a new user; you can ignore it.
 
 ### On an existing Raspberry Pi OS
 
@@ -120,6 +124,9 @@ updates.
   connected at a time, and each can change all settings.
 - **Radio menu:** the wizard lists the settings from Yaesu's SCU-LAN10 manual, such as CAT-1 RATE
   38400bps.
+- **Hardware:** the wizard says which Pi it is, and draws the 40-pin header with the pins for the scope.
+- **SSH:** off until you switch it on under **Settings**. See above for the first login.
+- **Start over:** **Settings** can put back the standard settings and open the wizard again.
 
 Updating from the web interface runs the installer again. Do this once after installing from an SD card
 image, as the image can be older than the newest version.
@@ -290,7 +297,8 @@ The PTT safety works here too, but Bluetooth has no keepalives: when the link dr
 
 The SCU-LAN10 protocol has no real encryption. Do not expose it directly to the internet; use a
 VPN (for example WireGuard on the Pi). The same goes for the web interface: it uses plain HTTP. The
-login is shared by both, so choose a password you use nowhere else.
+login is shared by both, so choose a password you use nowhere else. Leave SSH off when you do not need it,
+and change its first password `pisculan` at once (the Pi asks for that).
 
 ## Disclaimer
 

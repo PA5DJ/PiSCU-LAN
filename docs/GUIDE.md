@@ -33,7 +33,10 @@ The pictures were made with a simulated radio and example addresses. Yours will 
 - Before connecting the Pi, check with a multimeter that none of the four wires carries 13.8 V.
 - **Pi 3, 4 or Zero 2 W:** the drawing is for the Pi 5. These read the scope with their audio port, on other
   pins: ACC pin 5 CLOCK to Pi pin 12, ACC pin 4 DATA 2 to Pi pin 38 (each through 470 Ω), ACC pin 2 GND to
-  Pi pin 14, ACC pin 6 CS not connected. Keep Pi pins 35 and 40 free. The wizard shows the pins for your Pi.
+  Pi pin 14, ACC pin 6 CS not connected. All wires go to the outer row. Keep Pi pins 35 and 40 free.
+- **The wizard shows the pins for your Pi,** in a table and on a drawing of the 40-pin header.
+- **One cable for every Pi:** a Pi 5 can also be wired as a Pi 3 or 4. Choose **As a Pi 3 or 4** under
+  *Pins on the Pi* in the wizard or in Settings.
 
 A table of all 13 pins is in the [README](../README.md#wiring-the-13-pin-acc-socket-to-the-pi-ftdx10ftdx101).
 
@@ -41,7 +44,9 @@ A table of all 13 pins is in the [README](../README.md#wiring-the-13-pin-acc-soc
 
 **With the SD card image,** if there is one in the [releases](https://github.com/PA5DJ/PiSCU-LAN/releases):
 write it to the card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (**Use custom**), put
-the card in the Pi and connect the network cable. Switch on the radio and the Pi, and wait two minutes.
+the card in the Pi and connect the network cable. Switch on the radio and the Pi, and wait two minutes. One
+image serves every Pi. Imager offers no OS customisation for it, and you need none: SSH can be switched on
+later under [Settings](#settings).
 
 **On an existing 64-bit Raspberry Pi OS:** log in on the Pi and run
 
@@ -74,6 +79,9 @@ Keep the radio's VOX off: sound streams to the radio all the time, so VOX could 
 ### Step 2: Scope
 
 ![Wizard, step 2: the wiring of the scope](images/wizard-scope.png)
+
+The wizard names the Pi it runs on and shows the wiring for it, as a table and on a drawing of the 40-pin
+header. On a Pi 5 you choose the wiring under **Pins on the Pi**: its own pins, or those of a Pi 3 or 4.
 
 Switch **Use the spectrum scope** off if the ACC cable is not connected.
 
@@ -162,7 +170,8 @@ settings come back by themselves.
 
 ![Bluetooth page while a device is pairing](images/bluetooth.png)
 
-Only in the menu when the Pi has Bluetooth. Gives a program the radio's CAT port as a serial port, without sound or scope. Switch it on, choose **Pair a
+Only in the menu when the Pi has Bluetooth. Raspberry Pi OS keeps Bluetooth blocked until the Wi-Fi country
+is set; PiSCU-LAN unblocks it by itself. Gives a program the radio's CAT port as a serial port, without sound or scope. Switch it on, choose **Pair a
 new device** and compare the codes.
 
 ### Users
@@ -186,6 +195,8 @@ Installs the newest version from GitHub. Your settings stay. The connection is g
 | The radio is not found | Switch the radio on. Try another USB cable: some only charge. Check CAT-1 RATE in the radio's menu |
 | No scope | Check the link between ACC pins 11 and 12: without it the radio sends nothing. Then the wires to CLOCK, CS and DATA 2 |
 | The sound stutters | Use a network cable instead of Wi-Fi. The log on the Status page says on which side it stuttered |
+| Bluetooth cannot be switched on | Update PiSCU-LAN. Or, on the Pi: `sudo rfkill unblock bluetooth` |
+| No login on the Pi itself | Switch on SSH under Settings and log in as `pi` with `pisculan` |
 | The software does not log in | Check the username, password and ports on the Status page, and that nobody else is connected |
 
 For the scope there is a test on the Pi itself. It should show about 25 frames per second:
