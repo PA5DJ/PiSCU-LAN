@@ -52,10 +52,9 @@ class AccPioScope:
         max_fps: float = 25.0,
         retry: float = 2.0,
         command: Sequence[str] | None = None,
-        pcm_pins: bool = False,
     ) -> None:
         usb_to_network(bytes(SCOPE_BODY_LEN), transform)  # validate early
-        self.command = list(command or helper_command(gpio, pcm_pins))
+        self.command = list(command or helper_command(gpio))
         self.transform = transform
         self.limiter = RateLimiter(max_fps)
         self.retry = retry
@@ -165,7 +164,7 @@ async def dump(scope: AccPioScope, count: int, out: Path | None) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     from .. import detect
-    from .acc_pcm import AccPcmScope
+    from .acc_pcm import AccPcmScope, AccPioStreamScope
 
     ap = argparse.ArgumentParser(description="Show scope frames from the radio's ACC socket")
     ap.add_argument("--method", choices=["auto", detect.PIO, detect.PCM], default="auto",
@@ -181,8 +180,10 @@ def main(argv: list[str] | None = None) -> int:
     print("Stop the service first if it runs: sudo systemctl stop piscu-lan")
     if method == detect.PCM:
         scope = AccPcmScope(max_fps=0)
+    elif args.pcm_pins:
+        scope = AccPioStreamScope(max_fps=0)
     else:
-        scope = AccPioScope(args.gpio, max_fps=0, pcm_pins=args.pcm_pins)
+        scope = AccPioScope(args.gpio, max_fps=0)
     return asyncio.run(dump(scope, args.frames, args.out))
 
 

@@ -21,7 +21,7 @@ from pathlib import Path
 
 from .. import detect
 from ..protocol.constants import SCOPE_BODY_LEN
-from .acc_pio import AccPioScope
+from .acc_pio import AccPioScope, helper_command
 
 FRAME = SCOPE_BODY_LEN
 FRAME_BITS = FRAME * 8
@@ -46,15 +46,16 @@ def bits_at(buf: bytes | bytearray, p: int, n: int) -> int:
 
 
 class FrameFinder:
-    """Finds the radio's frames in what ``arecord`` gives: 16-bit little-endian
-    words, so every two bytes are the wrong way round.
+    """Finds the radio's frames in a stream of bits. From ``arecord`` (``swap``) they come as 16-bit
+    little-endian words, so every two bytes are the wrong way round; from a Pi 5's PIO in order.
 
     Once a frame is found, the next one starts exactly 4096 bytes later. A
     frame is only passed on when the one after it is in its place, so a clock
     that was missed or counted twice costs a few frames but gives no wrong one.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, swap: bool = True) -> None:
+        self.swap = swap
         self.buf = bytearray()  # the bits in the order they came in
         self.start: int | None = None  # bit where the next frame starts, once found
         self.search = 0  # byte from which to look for a frame
@@ -64,12 +65,15 @@ class FrameFinder:
         self._odd = b""
 
     def feed(self, data: bytes) -> list[bytes]:
-        data = self._odd + data
-        cut = len(data) // 2 * 2
-        self._odd = data[cut:]
-        words = bytearray(data[:cut])
-        words[0::2], words[1::2] = data[1:cut:2], data[0:cut:2]
-        self.buf += words
+        if self.swap:
+            data = self._odd + data
+            cut = len(data) // 2 * 2
+            self._odd = data[cut:]
+            words = bytearray(data[:cut])
+            words[0::2], words[1::2] = data[1:cut:2], data[0:cut:2]
+            self.buf += words
+        else:
+            self.buf += data
         found = []
         while self.start is not None or self._hunt():
             frame = self._next()
@@ -160,14 +164,16 @@ class AccPcmScope(AccPioScope):
     ) -> None:
         super().__init__(transform=transform, max_fps=max_fps, retry=retry, command=command or arecord_command())
         self.cards_file = cards_file if command is None else None  # another command needs no sound card
-        self.finder = FrameFinder()
+        self.finder = FrameFinder(self.swap)
+
+    swap = True  # arecord's 16-bit words
 
     async def _run_once(self, on_frame) -> None:
         if self.cards_file is not None:
             ready, why = detect.scope_ready(detect.PCM, self.cards_file)
             if not ready:
                 raise OSError(why)
-        self.finder = FrameFinder()  # after a restart, the bits do not follow on
+        self.finder = FrameFinder(self.swap)  # after a restart, the bits do not follow on
         await super()._run_once(on_frame)
 
     async def _read(self, stream: asyncio.StreamReader, on_frame) -> None:
@@ -175,3 +181,19 @@ class AccPcmScope(AccPioScope):
             for frame in self.finder.feed(data):
                 self._pass_on(frame, on_frame)
         raise asyncio.IncompleteReadError(b"", None)
+
+
+class AccPioStreamScope(AccPcmScope):
+    """A Pi 5 wired as a Pi 3 or 4 (no CS): its PIO passes on every bit (``piscu-acc-pio -p``),
+    and the frames are found as on a Pi 3 or 4."""
+
+    swap = False
+
+    def __init__(
+        self,
+        transform: str = "passthrough",
+        max_fps: float = 25.0,
+        retry: float = 2.0,
+        command: Sequence[str] | None = None,
+    ) -> None:
+        super().__init__(transform=transform, max_fps=max_fps, retry=retry, command=command or helper_command(pcm_pins=True))

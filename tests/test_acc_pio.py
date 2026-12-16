@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from piscu_lan.protocol.messages import find_spectrum_end, scope_main_row, scope_sub_row
+from piscu_lan.scope.acc_pcm import FrameFinder
 from piscu_lan.scope.acc_pio import AccPioScope, describe_acc_frame
 
 ROOT = Path(__file__).parents[1]
@@ -46,7 +47,7 @@ def program(name):
 
 
 PROGRAM = program("acc_instructions")
-GAP_PROGRAM = program("gap_instructions")  # wired as a Pi 3 or 4: no CS
+STREAM_PROGRAM = program("stream_instructions")  # wired as a Pi 3 or 4: no CS
 DATA_PIN, CS_PIN, CLOCK_PIN = 1, 2, 4
 MASK = 0xFFFFFFFF
 
@@ -142,7 +143,7 @@ def transfers(pio):
 
 def test_program_fits_and_has_no_gaps():
     assert len(PROGRAM) == 24  # RP1 has room for 32
-    assert len(GAP_PROGRAM) == 24
+    assert len(STREAM_PROGRAM) == 4
 
 
 def test_pio_reads_real_frames():
@@ -187,71 +188,52 @@ def test_pio_counts_the_missing_bits(bits):
 
 # ------------------------------------- without CS, on the pins of a Pi 3 or 4
 
-PAUSE = 140_000  # steps of clock high between frames: 3.5 ms on the Pi would be 700 000
-BYTE_PAUSE = 1_000  # after every 8 clock pulses: about 5 us
 
-
-def send_bytes(pio, data, skip_bits=0, drop=None):
-    """As the radio sends it, without CS: a pause after every byte, a long one after the frame.
-    ``drop``: the bit whose clock pulse the Pi misses."""
+def send_bits(pio, data, byte_pause=0, frame_pause=0, idle=CLOCK_PIN, drop=None):
+    """As the radio may send it without CS: optional pauses after each byte and after the frame,
+    the clock resting at ``idle``. ``drop``: the bit whose clock pulse the Pi misses."""
     every = [b >> i & 1 for b in data for i in range(7, -1, -1)]
     for i, bit in enumerate(every):
-        if i < skip_bits:
-            continue
-        if i == drop:
-            play(pio, CLOCK_PIN | bit, 2 * HALF_BIT)
-        else:
-            play(pio, bit, HALF_BIT)
-            play(pio, CLOCK_PIN | bit, HALF_BIT)
-        if i % 8 == 7:
-            play(pio, CLOCK_PIN, BYTE_PAUSE)
-    play(pio, CLOCK_PIN, PAUSE)
+        play(pio, CLOCK_PIN | bit, HALF_BIT)  # the data is set while the clock is high
+        play(pio, bit | (CLOCK_PIN if i == drop else 0), HALF_BIT)  # and taken when it falls
+        if byte_pause and i % 8 == 7:
+            play(pio, idle, byte_pause)
+    play(pio, idle, frame_pause)
 
 
-def gap_transfers(pio):
-    """Frames as DMA delivers them; the status words are always all ones."""
-    assert len(pio.fifo) % 1032 == 0
-    out = []
-    for i in range(0, len(pio.fifo), 1032):
-        words = pio.fifo[i : i + 1032]
-        assert words[1024:] == [MASK] * 8
-        out.append(b"".join(w.to_bytes(4, "big") for w in words[:1024]))
-    return out
+def stream_bytes(pio):
+    """As the helper writes them: each word big-endian, the first bit on top."""
+    return b"".join(w.to_bytes(4, "big") for w in pio.fifo)
 
 
-def ends_right(frame):
-    """As the helper checks it: the zeros every frame ends with."""
-    return not any(frame[-240 * 4 :])
+@pytest.mark.parametrize(
+    "how",
+    [{"byte_pause": 300}, {}, {"frame_pause": 3000, "idle": 0}, {"frame_pause": 3000}],
+    ids=["byte pauses", "no pauses", "clock low between frames", "clock high between frames"],
+)
+def test_without_cs_every_bit_and_the_frames_are_found(how):
+    a, b, c = ftdx10_frames()  # the capture has three
+    pio = Pio(STREAM_PROGRAM)
+    send_bits(pio, a[1234:], **how)  # the radio was already sending
+    for f in (b, c, a, b):
+        send_bits(pio, f, **how)
+    finder = FrameFinder(swap=False)
+    found = []
+    data = stream_bytes(pio)
+    for i in range(0, len(data), 1000):
+        found += finder.feed(data[i : i + 1000])
+    # The last one is only passed on once the next one is in its place.
+    assert found == [b, c, a] and finder.resyncs == 0
 
 
-def test_without_cs_the_pause_marks_the_frames():
-    frames = ftdx10_frames()[:2]
-    pio = Pio(GAP_PROGRAM)
-    play(pio, CLOCK_PIN, PAUSE)
-    for f in frames:
-        send_bytes(pio, f)
-    assert gap_transfers(pio) == frames and all(ends_right(f) for f in frames)
-
-
-def test_without_cs_a_start_halfway_waits_for_the_pause():
-    good = ftdx10_frames()[0]
-    pio = Pio(GAP_PROGRAM)
-    send_bytes(pio, good, skip_bits=20000)  # radio was already sending: nothing yet
-    assert pio.fifo == []
-    send_bytes(pio, good)
-    assert gap_transfers(pio) == [good]
-
-
-def test_without_cs_a_missed_clock_spoils_two_frames_that_the_helper_refuses():
-    a, b, c = ftdx10_frames()[:3]
-    pio = Pio(GAP_PROGRAM)
-    play(pio, CLOCK_PIN, PAUSE)
-    send_bytes(pio, a, drop=5000)
-    send_bytes(pio, b)
-    send_bytes(pio, c)
-    got = gap_transfers(pio)
-    # The spoiled one takes the start of the next frame: it does not end in zeros.
-    assert not ends_right(got[0]) and got[-1] == c and all(ends_right(f) == (f in (b, c)) for f in got)
+def test_without_cs_a_missed_clock_costs_frames_not_a_wrong_one():
+    frames = ftdx10_frames() * 3
+    pio = Pio(STREAM_PROGRAM)
+    for i, f in enumerate(frames):
+        send_bits(pio, f, byte_pause=300, drop=5000 if i == 3 else None)
+    finder = FrameFinder(swap=False)
+    found = finder.feed(stream_bytes(pio))
+    assert set(found) <= set(frames) and 3 <= len(found) <= len(frames) - 3 and finder.resyncs >= 1
 
 
 # ------------------------------------------------- the helper around the PIO
@@ -275,6 +257,8 @@ def helper(tmp_path_factory):
         env = {**os.environ, "PISCU_TEST_DMA": str(folder / "dma")}
         done = subprocess.run([str(exe), *args], env=env, capture_output=True)
         out = done.stdout
+        if "-p" in args:  # every bit, not frames
+            return [out], done.stderr.decode()
         assert len(out) % 4096 == 0
         return [out[i : i + 4096] for i in range(0, len(out), 4096)], done.stderr.decode()
 
@@ -306,12 +290,11 @@ def test_helper_gets_in_step_by_itself(helper, old):
     assert frames == [a, b, silent, c, a, b, c]
 
 
-def test_helper_without_cs_refuses_frames_out_of_step(helper):
-    a, b, c = ftdx10_frames()[:3]
-    shifted = a[1:] + b[:1]  # as a missed clock pulse leaves it: the end is the start of the next
-    frames, log = helper(dma(a, missing=0) + dma(shifted) + dma(b) + dma(c), "-p")
-    assert frames == [a, b, c]
-    assert "1 frames out of step" in log and "without CS" in log
+def test_helper_without_cs_passes_on_every_bit(helper):
+    words = [*range(0x01020304, 0x01020304 + 1032 * 3)]
+    out, log = helper(words, "-p")
+    assert b"".join(out) == struct.pack(f">{len(words)}I", *words)  # in the order the bits came
+    assert "without CS" in log and "receiving" in log
 
 
 def test_helper_refuses_bad_arguments(helper):

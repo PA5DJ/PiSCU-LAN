@@ -201,8 +201,9 @@ All three wires go to the outer row (the even pins), as on the Pi 5. Connect not
 40: the audio port uses them. Remove any audio HAT.
 
 A **Pi 5** can also be wired this way: choose **As a Pi 3 or 4** under *Pins on the Pi* in the wizard or in
-**Settings** (`pins = "pi3"` in `[scope]`). One cable then fits every Pi. Its PIO finds the frames by the
-pause between them instead of by CS; this has been checked in a simulator, not yet on a Pi 5 with a radio.
+**Settings** (`pins = "pi3"` in `[scope]`). One cable then fits every Pi. Its PIO then passes on every bit,
+and PiSCU-LAN finds the frames in them as on a Pi 3 or 4. This has been checked in a simulator, not yet on
+a Pi 5 with a radio.
 
 #### For every Pi
 

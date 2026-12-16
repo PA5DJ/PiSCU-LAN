@@ -20,7 +20,7 @@ from .bluetooth import BluetoothSerial
 from .cat import SerialTransport, SimulatedRadio
 from .config import SIMULATE, AudioConfig, Config, ConfigError, ScopeConfig, load
 from .quietlog import NoRepeats
-from .scope import AccPcmScope, AccPioScope, FT4222Scope, SimulatedScope
+from .scope import AccPcmScope, AccPioScope, AccPioStreamScope, FT4222Scope, SimulatedScope
 from .server.udp import ScuLanServer
 from .web.app import WebApp
 
@@ -58,7 +58,9 @@ def make_scope(cfg: ScopeConfig):
             return AccPcmScope(transform=cfg.transform, max_fps=cfg.max_fps)
         pcm_pins = cfg.pins == "pi3"
         log.info("scope from the ACC socket through the PIO, %s", "pins 12 and 38 as a Pi 3 or 4" if pcm_pins else f"GPIO {cfg.gpio} to {cfg.gpio + 2}")
-        return AccPioScope(cfg.gpio, transform=cfg.transform, max_fps=cfg.max_fps, pcm_pins=pcm_pins)
+        if pcm_pins:
+            return AccPioStreamScope(transform=cfg.transform, max_fps=cfg.max_fps)
+        return AccPioScope(cfg.gpio, transform=cfg.transform, max_fps=cfg.max_fps)
     if cfg.source == "ft4222":
         from .scope.ft4222 import FT4222Device
 

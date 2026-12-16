@@ -12,8 +12,7 @@
  *     piscu-acc-pio -p            DATA = GPIO 20, CLOCK = GPIO 18, no CS
  *
  * -p is the wiring of a Raspberry Pi 3 or 4, on the pins of their audio port.
- * Without CS a frame starts after the pause between frames: the clock stays
- * high for about 3.5 ms there, and within a frame for only a few microseconds.
+ * Without CS it writes every bit it gets, and PiSCU-LAN finds the frames.
  *
  * Writes complete frames to stdout, 4096 bytes each and nothing else;
  * messages go to stderr. Exits when the radio stops sending: PiSCU-LAN starts
@@ -85,58 +84,28 @@ static const pio_program_t acc_program = {
 };
 
 /*
- * For -p, without CS. A frame starts after the clock has been high for 65536
- * turns of a two-instruction loop: about 0.65 ms at 200 MHz. The status words
- * are always all ones; a frame that a lost clock pulse shifted is known by the
- * zeros it must end with.
+ * For -p, without CS: every bit, on every falling edge of the clock, with no
+ * idea where a frame starts. PiSCU-LAN finds the frames in the bits, as on a
+ * Pi 3 or 4 (scope/acc_pcm.py): each ends with 994 zero bytes.
  *
  * Input pin 0 = DATA. The jump pin is CLOCK.
  * tests/test_acc_pio.py runs these very words in a simulator.
  */
-static const uint16_t gap_instructions[] = {
-    0xe021, /*  0 gap:    set  x, 1                                             */
-    0xa0c1, /*  1         mov  isr, x                                           */
-    0x4070, /*  2         in   null, 16                                         */
-    0xa026, /*  3         mov  x, isr       ; x = 65536                         */
-    0xa0c3, /*  4         mov  isr, null    ; also clears the bit counter       */
-    0x00c7, /*  5 count:  jmp  pin still    ; clock high                        */
-    0x0000, /*  6         jmp  gap          ; clock low: no pause, count again  */
-    0x0045, /*  7 still:  jmp  x-- count                                        */
-    0xe021, /*  8         set  x, 1         ; the pause: a frame comes          */
-    0xa0c1, /*  9         mov  isr, x                                           */
-    0x406f, /* 10         in   null, 15                                         */
-    0xa026, /* 11         mov  x, isr       ; x = 32768, the bits in a frame   */
-    0xa0c3, /* 12         mov  isr, null                                        */
-    0x004e, /* 13         jmp  x-- fall     ; always jumps, x = bits left - 1   */
-    0x00ce, /* 14 fall:   jmp  pin fall     ; clock still high                  */
-    0x4001, /* 15         in   pins, 1      ; falling edge: take the bit        */
-    0x0052, /* 16         jmp  x-- rise                                         */
-    0x0014, /* 17         jmp  done                                             */
-    0x00ce, /* 18 rise:   jmp  pin fall     ; clock high again                  */
-    0x0012, /* 19         jmp  rise                                             */
-    0xa041, /* 20 done:   mov  y, x         ; x ran out, so y = all ones        */
-    0xe027, /* 21         set  x, 7                                             */
-    0x4040, /* 22 status: in   y, 32        ; 8 times                           */
-    0x0056, /* 23         jmp  x-- status                                       */
+static const uint16_t stream_instructions[] = {
+    0x00c2, /*  0 rise:   jmp  pin fall     ; wait until the clock is high      */
+    0x0000, /*  1         jmp  rise                                             */
+    0x00c2, /*  2 fall:   jmp  pin fall     ; clock high: wait for it to drop   */
+    0x4001, /*  3         in   pins, 1      ; falling edge: take the bit        */
 };
-#define GAP_LENGTH (sizeof(gap_instructions) / sizeof(gap_instructions[0]))
+#define STREAM_LENGTH (sizeof(stream_instructions) / sizeof(stream_instructions[0]))
 #define PCM_DATA 20  /* a Pi 3's or 4's PCM DIN, pin 38 */
 #define PCM_CLOCK 18 /* their PCM CLK, pin 12 */
 
-static const pio_program_t gap_program = {
-    .instructions = gap_instructions,
-    .length = GAP_LENGTH,
+static const pio_program_t stream_program = {
+    .instructions = stream_instructions,
+    .length = STREAM_LENGTH,
     .origin = -1,
 };
-
-/* Without CS, a frame is only right if it ends with the zeros that every frame ends with. */
-static int ends_right(const uint32_t *words)
-{
-    for (int i = FRAME_WORDS - TAIL_WORDS; i < FRAME_WORDS; i++)
-        if (words[i])
-            return 0;
-    return 1;
-}
 
 static void start(PIO pio, uint sm, uint offset, const pio_sm_config *config)
 {
@@ -193,7 +162,6 @@ int main(int argc, char **argv)
     unsigned long fewest = FRAME_BITS, most = 0; /* bits missing in short frames */
     uint gpio = DEFAULT_GPIO;
     int pcm_pins = 0; /* -p: wired as a Pi 3 or 4, without CS */
-    unsigned long shifted = 0;
 
     if (argc == 3 && !strcmp(argv[1], "-g")) {
         gpio = (uint)atoi(argv[2]);
@@ -215,7 +183,7 @@ int main(int argc, char **argv)
         return 1;
     }
     uint sm = (uint)pio_claim_unused_sm(pio, true);
-    uint offset = pio_add_program(pio, pcm_pins ? &gap_program : &acc_program);
+    uint offset = pio_add_program(pio, pcm_pins ? &stream_program : &acc_program);
     uint data = pcm_pins ? PCM_DATA : gpio, clock = pcm_pins ? PCM_CLOCK : gpio + 2;
 
     if (pcm_pins) {
@@ -238,7 +206,7 @@ int main(int argc, char **argv)
     gpio_pull_up(clock);
 
     pio_sm_config config = pio_get_default_sm_config();
-    sm_config_set_wrap(&config, offset, offset + (pcm_pins ? GAP_LENGTH : ACC_LENGTH) - 1);
+    sm_config_set_wrap(&config, offset, offset + (pcm_pins ? STREAM_LENGTH : ACC_LENGTH) - 1);
     sm_config_set_in_pins(&config, data);
     sm_config_set_jmp_pin(&config, clock);
     sm_config_set_in_shift(&config, false, true, 32);
@@ -272,6 +240,23 @@ int main(int argc, char **argv)
     }
     start(pio, sm, offset, &config);
 
+    while (pcm_pins) {
+        /* Every bit as it came, the first one in the top bit of the first byte. */
+        int err = pio_sm_xfer_data(pio, sm, PIO_DIR_FROM_SM, TRANSFER_BYTES, newest);
+        if (err) {
+            fprintf(stderr, "read error %d\n", err);
+            return 1;
+        }
+        for (int i = 0; i < TRANSFER_WORDS; i++)
+            newest[i] = __builtin_bswap32(newest[i]);
+        if (fwrite(newest, 4, TRANSFER_WORDS, stdout) != TRANSFER_WORDS || fflush(stdout))
+            return 0; /* PiSCU-LAN stopped */
+        if (first) {
+            first = 0;
+            fprintf(stderr, "receiving\n");
+        }
+    }
+
     for (;;) {
         int err = pio_sm_xfer_data(pio, sm, PIO_DIR_FROM_SM, TRANSFER_BYTES, newest);
         if (err) {
@@ -292,10 +277,7 @@ int main(int argc, char **argv)
             continue;
         }
         first = 0;
-        if (found && pcm_pins && !ends_right(words)) {
-            if (++shifted % 250 == 1) /* a few at the start are normal */
-                fprintf(stderr, "%lu frames out of step: check CLOCK (ACC pin 5) and DATA (ACC pin 4)\n", shifted);
-        } else if (found) {
+        if (found) {
             for (int i = 0; i < FRAME_WORDS; i++)
                 words[i] = __builtin_bswap32(words[i]); /* first bit is the top bit */
             if (fwrite(words, 4, FRAME_WORDS, stdout) != FRAME_WORDS || fflush(stdout))

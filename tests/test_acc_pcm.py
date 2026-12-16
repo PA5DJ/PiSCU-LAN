@@ -17,7 +17,7 @@ import pytest
 from piscu_lan import detect
 from piscu_lan.config import ConfigError, parse
 from piscu_lan.daemon import make_scope
-from piscu_lan.scope import AccPcmScope, AccPioScope
+from piscu_lan.scope import AccPcmScope, AccPioScope, AccPioStreamScope
 from piscu_lan.scope.acc_pcm import FRAME_BITS, FrameFinder
 from test_acc_pio import ROOT
 from test_pi34_scope_test import SETS, pi34, recorded, stream
@@ -163,7 +163,7 @@ def test_pi5_can_be_wired_as_a_pi3():
     assert detect.scope_wiring("pio", 23, "pi3") == detect.scope_wiring("pcm")
     cfg = parse(tomllib.loads('[scope]\nsource = "acc"\nmethod = "pio"\npins = "pi3"\n'))
     scope = make_scope(cfg.scope)
-    assert type(scope) is AccPioScope and scope.command[1:] == ["-p"]
+    assert type(scope) is AccPioStreamScope and scope.command[1:] == ["-p"] and not scope.finder.swap
     assert make_scope(parse(tomllib.loads('[scope]\nsource = "acc"\nmethod = "pio"\n')).scope).command[1:] == ["-g", "23"]
     with pytest.raises(ConfigError):
         parse(tomllib.loads('[scope]\npins = "pi4"\n'))

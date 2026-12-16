@@ -245,16 +245,17 @@ ACC ──470 Ω──► GPIO 18 (clock), 20 (data) ──► audio port ──
 ### A Pi 5 wired as a Pi 3 or 4
 
 With `scope.pins = "pi3"` a Pi 5 reads the same wires (clock GPIO 18, data GPIO 20, no CS) with a second
-PIO program in `native/piscu-acc-pio.c`, started with `-p`. Within a frame the clock is never high for
-long (a few microseconds between bytes); between frames it stays high for about 3.5 ms. The program
-counts 65 536 turns of a two-instruction loop with the clock high (about 0.65 ms) and then takes the next
-32 768 bits as a frame. The helper only passes on a frame that ends in zeros: one that a missed clock
-pulse shifted does not, and the next pause puts it back in step.
+PIO program in `native/piscu-acc-pio.c`, started with `-p`: four instructions that take a bit on every
+falling edge of the clock and pass all of them on, by DMA, to stdout. `AccPioStreamScope` then finds the
+frames with the same `FrameFinder` as on a Pi 3 or 4, without its byte swap.
+
+A first version waited for a pause of 0.65 ms with the clock high before each frame. On a real Pi 5 with
+an FTDX10 it never found one: the radio has no such pause between frames.
 
 | Checked | How |
 |---|---|
-| The PIO program | `tests/test_acc_pio.py` runs its very words in a simulator with real FTDX10 frames: starting halfway, and with a clock pulse missed |
-| The helper | the same file compiles it against a stand-in for piolib and feeds it frames out of step |
+| The PIO program | `tests/test_acc_pio.py` runs its very words in a simulator with real FTDX10 frames, with and without pauses, the clock high or low between frames, and with a clock pulse missed; `FrameFinder` finds the frames in what it gives |
+| The helper | the same file compiles it against a stand-in for piolib: `-p` writes every word, first bit on top |
 | On a real Pi 5 with a radio | Not yet |
 
 | Checked | How |
