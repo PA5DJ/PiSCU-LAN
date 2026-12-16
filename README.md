@@ -250,18 +250,6 @@ The SCU-LAN10 protocol has no real encryption. Do not expose it directly to the 
 VPN (for example WireGuard on the Pi). The same goes for the web interface: it uses plain HTTP. The
 login is shared by both, so choose a password you use nowhere else.
 
-## Credits
-
-Reading the scope from the ACC socket builds on the work of others:
-
-- [mm5agm](https://github.com/mm5agm), author of
-  [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum) (GPL-3.0), for measuring the ACC
-  socket and the layout of the scope frames.
-- [Eugene YO9VA](https://github.com/Eugen68), for the FTDX10 support and captures in that project.
-
-PiSCU-LAN contains no code from that project. Two excerpts of its captures are used as
-[test data](tests/data/README.md).
-
 ## Disclaimer
 
 Not affiliated with Yaesu Musen. "Yaesu", "SCU-LAN10", "FTDX10", "FTDX101" and "FT-710" are
