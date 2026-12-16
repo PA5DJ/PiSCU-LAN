@@ -20,7 +20,7 @@ frames. The waterfall shows real signals. The Zero 2 W has not been tried yet.
 |---|---|---|
 | 5 CLOCK | **12** (GPIO 18) | through 470 Ω |
 | 4 DATA 2 | **38** (GPIO 20) | through 470 Ω |
-| 2 GND | **39** (GND) | |
+| 2 GND | **14** (GND) | any GND pin works; 14 is beside the clock |
 | 11 and 12 | not to the Pi | joined with a plain wire |
 
 These are **not** the pins that the Pi 5 uses. Leave ACC pin 6 (CS) open. Connect nothing to Pi pins 35 and 40:

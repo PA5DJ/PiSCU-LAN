@@ -64,7 +64,7 @@ and FTDX101:
 | Pi | Reads the scope with | Scope wired to Pi pins | Tried |
 |---|---|---|---|
 | **Pi 5**, Pi 500, CM5 | **PIO** in its RP1 chip: small programs that read the pins apart from Linux | 16, 18, 22 and GND 20; or, your choice, as a Pi 3 or 4 | Pi 5: everything, with the first wiring |
-| **Pi 4**, Pi 400, CM4 | its **audio port** (PCM), which can follow the radio's clock | 12, 38 and GND 39; CS not connected | the scope, with a [separate test](tools/pi34-scope-test/README.md) |
+| **Pi 4**, Pi 400, CM4 | its **audio port** (PCM), which can follow the radio's clock | 12, 38 and GND 14; CS not connected | the scope, with a [separate test](tools/pi34-scope-test/README.md) |
 | **Pi 3**, CM3 | the same | the same | the same, on a Pi 3 B+ |
 | **Zero 2 W** | the same | the same | not yet |
 
@@ -183,14 +183,15 @@ The same plug and the same link between ACC pins 11 and 12, but other pins on th
 
 | ACC pin | Name | Connect to |
 |---|---|---|
-| **2** | GND | **Pi pin 39** |
+| **2** | GND | **Pi pin 14**, beside the clock |
 | **4** | DATA 2 | **Pi pin 38** (GPIO 20), through 470 Ω |
 | **5** | CLOCK | **Pi pin 12** (GPIO 18), through 470 Ω |
 | 6 | CS | nothing |
 | **11** and **12** | CNT RX, CNT TX | each other, with a plain wire |
 | all others | | nothing, as on the Pi 5 |
 
-Connect nothing to Pi pins 35 and 40: the audio port uses them. Remove any audio HAT.
+All three wires go to the outer row (the even pins), as on the Pi 5. Connect nothing to Pi pins 35 and
+40: the audio port uses them. Remove any audio HAT.
 
 A **Pi 5** can also be wired this way: choose **As a Pi 3 or 4** under *Pins on the Pi* in the wizard or in
 **Settings** (`pins = "pi3"` in `[scope]`). One cable then fits every Pi. Its PIO finds the frames by the

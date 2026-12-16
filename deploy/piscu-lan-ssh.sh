@@ -25,6 +25,15 @@ on)
         rm -f /etc/ssh/sshd_config.d/rename_user.conf
         systemctl disable userconfig 2>/dev/null || true
     fi
+    # Raspberry Pi OS's pi has no shell either ("This account is currently not available").
+    case "$(getent passwd pi | cut -d: -f7)" in
+    */nologin | */false | "") usermod --shell /bin/bash pi ;;
+    esac
+    home=$(getent passwd pi | cut -d: -f6)
+    if [ -n "$home" ] && [ ! -d "$home" ]; then
+        cp -rT /etc/skel "$home"
+        chown -R pi: "$home"
+    fi
     systemctl enable --now ssh
     systemctl reload ssh
     ;;

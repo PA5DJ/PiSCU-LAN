@@ -114,7 +114,7 @@ def scope_wiring(method: str, gpio: int = 23, pins: str = "pi5") -> list[list[st
     if method == PCM or pins == "pi3":
         # The audio port's own pins: on a Pi 3 or 4 they cannot be chosen.
         return [["Clock", "pin 5", pin(18)], ["Data (DATA2)", "pin 4", pin(20)],
-                ["CS", "pin 6", "not connected"], ["Ground, no resistor", "pin 2", "pin 39 (GND)"]]
+                ["CS", "pin 6", "not connected"], ["Ground, no resistor", "pin 2", "pin 14 (GND)"]]
     return [["Data (DATA2)", "pin 4", pin(gpio)], ["CS", "pin 6", pin(gpio + 1)],
             ["Clock", "pin 5", pin(gpio + 2)], ["Ground, no resistor", "pin 2", "pin 20 (GND)"]]
 

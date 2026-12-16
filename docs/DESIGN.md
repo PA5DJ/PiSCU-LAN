@@ -170,7 +170,7 @@ A Pi 3, 4 or Zero 2 W uses fixed pins, those of its audio port, and no CS:
 | DATA2 | 4 | pin 38 (GPIO 20, PCM DIN), through 470 Ω |
 | CS | 6 | not connected |
 | CLOCK | 5 | pin 12 (GPIO 18, PCM CLK), through 470 Ω |
-| GND | 2 | pin 39 |
+| GND | 2 | pin 14, beside the clock: all three on the outer row |
 | Heartbeat | 12 to 11 | not to the Pi: a plain wire link |
 
 The audio port drives pin 35 (GPIO 19, PCM FS) and pin 40 (GPIO 21, PCM DOUT): connect nothing there.

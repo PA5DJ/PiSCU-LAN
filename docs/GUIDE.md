@@ -33,7 +33,7 @@ The pictures were made with a simulated radio and example addresses. Yours will 
 - Before connecting the Pi, check with a multimeter that none of the four wires carries 13.8 V.
 - **Pi 3, 4 or Zero 2 W:** the drawing is for the Pi 5. These read the scope with their audio port, on other
   pins: ACC pin 5 CLOCK to Pi pin 12, ACC pin 4 DATA 2 to Pi pin 38 (each through 470 Ω), ACC pin 2 GND to
-  Pi pin 39, ACC pin 6 CS not connected. Keep Pi pins 35 and 40 free. The wizard shows the pins for your Pi.
+  Pi pin 14, ACC pin 6 CS not connected. Keep Pi pins 35 and 40 free. The wizard shows the pins for your Pi.
 
 A table of all 13 pins is in the [README](../README.md#wiring-the-13-pin-acc-socket-to-the-pi-ftdx10ftdx101).
 

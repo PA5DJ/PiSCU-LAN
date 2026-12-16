@@ -178,10 +178,12 @@ def test_wiring_per_method():
     assert [row[2] for row in pio] == ["pin 16 (GPIO 23)", "pin 18 (GPIO 24)", "pin 22 (GPIO 25)", "pin 20 (GND)"]
     pcm = dict((signal, pi) for signal, _, pi in detect.scope_wiring("pcm", 5))  # the GPIO setting plays no part
     assert pcm == {"Clock": "pin 12 (GPIO 18)", "Data (DATA2)": "pin 38 (GPIO 20)", "CS": "not connected",
-                   "Ground, no resistor": "pin 39 (GND)"}
+                   "Ground, no resistor": "pin 14 (GND)"}
     # The same as the tested tool tells.
     readme = (ROOT / "tools/pi34-scope-test/README.md").read_text("utf-8")
-    assert "**12** (GPIO 18)" in readme and "**38** (GPIO 20)" in readme and "**39** (GND)" in readme
+    assert "**12** (GPIO 18)" in readme and "**38** (GPIO 20)" in readme and "**14** (GND)" in readme
+    # All three on the outer row (even pins), the ground right beside the clock.
+    assert all(int(pi.split()[1]) % 2 == 0 for pi in pcm.values() if pi.startswith("pin"))
 
 
 def test_ready_when_the_overlay_made_the_sound_card(tmp_path):
