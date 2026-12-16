@@ -1,0 +1,3 @@
+(fp_lib_table
+  (lib (name "PiSCU")(type "KiCad")(uri "${KIPRJMOD}/PiSCU.pretty")(options "")(descr "PiSCU-LAN HAT"))
+)

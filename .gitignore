@@ -8,3 +8,8 @@ dist/
 *.pcap
 *.pcapng
 /image/
+# KiCad: local view settings, backups, locks
+*.kicad_prl
+*-backups/
+*.lck
+fp-info-cache
