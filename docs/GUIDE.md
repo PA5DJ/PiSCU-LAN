@@ -137,6 +137,10 @@ A live view of the main receiver, also without a client connected.
 - **Transmitting:** after the longest transmission PiSCU-LAN switches the radio back to receive.
 - **UDP ports:** control, CAT, audio and scope each have their own port. Change them only if you must, and
   enter the same ports in the remote software.
+- **Start over:** **Reset to defaults** puts back the standard settings, removes all users and opens the
+  wizard again in this browser. The radio cannot be used until the wizard is finished. The network settings,
+  Bluetooth pairings and the address of the web interface stay. Note the setup code it shows: you need it if
+  you are logged out before the wizard is finished.
 
 ### Network
 

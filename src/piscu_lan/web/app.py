@@ -497,6 +497,20 @@ class WebApp:
         late = not percent and time.time() - self._update_asked > UPDATE_START_TIME
         return Response.json({"percent": percent, "step": step, "failed": late})
 
+    async def reset(self, request: Request) -> Response:
+        """Back to the defaults, and through the wizard again. Only this browser stays logged in."""
+        if request.json().get("confirm") is not True:
+            raise HttpError(400, "confirm the reset")
+        token, user = request.cookie(COOKIE), self._user(request)
+        async with self._changing:
+            code = f"{secrets.randbelow(10**6):06d}"
+            await self._save(settings.reset(self.data, code))
+            self.code = code
+            await self._stop_server()
+            self.logins = {token: (self.logins[token][0], "")}
+        log.warning("settings reset to the defaults by %s: the wizard is open, setup code %s", user or "the wizard", code)
+        return Response.json({"code": code})
+
     async def restart(self, request: Request) -> Response:
         request.json()
         async with self._changing:
@@ -536,4 +550,5 @@ class WebApp:
         ("GET", "/api/update/progress"): ("update_progress", True),
         ("POST", "/api/update"): ("start_update", False),
         ("POST", "/api/restart"): ("restart", False),
+        ("POST", "/api/reset"): ("reset", False),
     }

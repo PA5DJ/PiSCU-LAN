@@ -674,6 +674,13 @@ onSubmit($("settings").querySelector("form"), async () => {
 });
 
 $("restart").addEventListener("click", () => run($("restart"), () => api("restart", {})));
+$("reset").addEventListener("click", () => run($("reset"), async () => {
+  if (!confirm("Reset all settings to the defaults and start the wizard again? All users are removed, " +
+    "and the radio cannot be used until the wizard is finished.")) return;
+  const { code } = await api("reset", { confirm: true });
+  alert(`The wizard starts now. Should this browser be logged out before it is finished, the setup code is ${code}.`);
+  await start();
+}));
 $("start-update").addEventListener("click", () => run($("start-update"), async () => {
   await api("update", {});
   await followUpdate();

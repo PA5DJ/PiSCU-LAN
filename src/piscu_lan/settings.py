@@ -29,6 +29,20 @@ MIN_PASSWORD = 10
 MAX_USERS = 10
 #: The UDP port of each channel, as named in the file and in the web interface.
 UDP_PORTS = {"base_port": Channel.CTRL, "cat_port": Channel.CAT, "audio_port": Channel.AUDIO, "scope_port": Channel.SCOPE}
+#: What a reset brings back: the installer's deploy/piscu-lan.toml, without its [web] table.
+DEFAULTS = {
+    "radio": {"port": "auto", "model": "FTDX10", "baudrate": 38400},
+    "audio": {"source": "alsa", "device": "auto", "tx": "alsa", "tx_device": "auto"},
+    "scope": {"source": "acc", "gpio": 23},
+    "safety": {"max_tx_seconds": 180, "link_timeout": 2.5},
+}
+
+
+def reset(data: dict, code: str) -> dict:
+    """The factory settings, with no users, so the wizard opens again, with ``code``.
+    The web interface stays where it is, so the browser can still reach it."""
+    web = {k: v for k, v in data.get("web", {}).items() if k in ("port", "bind")}
+    return {"web": web | {"setup_code": code}, **{name: dict(table) for name, table in DEFAULTS.items()}}
 
 
 def load_raw(path: Path) -> dict:

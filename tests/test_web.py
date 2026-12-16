@@ -447,6 +447,44 @@ def test_update_progress_outlives_the_login_and_old_files(tmp_path, monkeypatch)
     with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n')
 
 
+def test_reset_to_defaults_starts_the_wizard_again(tmp_path):
+    base = free_udp_base()
+
+    async def test(app, browser, path):
+        assert (await browser("/api/login", {"code": "123456"}))[0] == 200
+        assert (await browser("/api/settings", WIZARD | {"base_port": base, "max_tx_seconds": 60}))[0] == 200
+        other = Browser(browser.port)
+        assert (await other("/api/login", {"username": "oper", "password": "long enough"}))[0] == 200
+        assert app.server is not None
+
+        assert (await browser("/api/reset", {}))[0] == 400  # not without confirming
+        assert (await other("/api/status"))[0] == 200
+        status, answer = await browser("/api/reset", {"confirm": True})
+        assert status == 200 and re.fullmatch(r"\d{6}", answer["code"])
+
+        saved = tomllib.loads(path.read_text())
+        assert "account" not in saved and "network" not in saved and "cat" not in saved
+        assert saved["web"] == {"port": 80, "setup_code": answer["code"]}
+        assert {k: saved[k] for k in settings.DEFAULTS} == settings.DEFAULTS
+        assert app.server is None  # the radio is free, nobody can connect
+        # This browser goes on with the wizard; every other login has ended.
+        assert await browser("/api/state") == (200, {"new": True, "login": True, "version": __version__, "setup": "code"})
+        assert (await other("/api/status"))[0] == 401
+        assert (await other("/api/login", {"username": "oper", "password": "long enough"}))[0] == 403
+        assert (await Browser(browser.port)("/api/login", {"code": answer["code"]}))[0] == 200
+
+        assert (await browser("/api/settings", WIZARD | {"base_port": base}))[0] == 200
+        assert app.server is not None and "setup_code" not in tomllib.loads(path.read_text())["web"]
+
+    with_app(tmp_path, test, '[web]\nport = 80\nsetup_code = "123456"\n[cat]\npoll_interval = 0.5\n')
+
+
+def test_defaults_are_the_installers():
+    installed = tomllib.loads((ROOT / "deploy/piscu-lan.toml").read_text("utf-8"))
+    assert {k: v for k, v in installed.items() if k != "web"} == settings.DEFAULTS
+    assert settings.reset({"web": {"port": 8080, "setup_minutes": 30}}, "000001")["web"] == {"port": 8080, "setup_code": "000001"}
+
+
 def test_wiring_follows_the_pi(tmp_path, monkeypatch):
     monkeypatch.setattr(detect, "pi_model", lambda: "Raspberry Pi 4 Model B Rev 1.1")
 
