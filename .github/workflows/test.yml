@@ -140,7 +140,7 @@ jobs:
           # Installs what is on GitHub's main branch, which may be older than this checkout.
           for i in $(seq 60); do
             sleep 3
-            grep -Eq '^[0-9a-f]{40}$' /opt/piscu-lan/COMMIT && ! systemctl is-active piscu-lan-update && break
+            grep -Eq '^[0-9a-f]{40}$' /opt/piscu-lan/COMMIT && [ "$(systemctl show -p ActiveState --value piscu-lan-update)" != activating ] && break
           done
           grep -E '^[0-9a-f]{40}$' /opt/piscu-lan/COMMIT
           [ "$(systemctl show -p Result --value piscu-lan-update)" = success ]
