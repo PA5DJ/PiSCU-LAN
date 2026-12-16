@@ -5,10 +5,10 @@ An experiment, not part of PiSCU-LAN. PiSCU-LAN itself needs a Raspberry Pi 5.
 The Pi 3 and 4 lack the hardware with which the Pi 5 reads the scope of an FTDX10 or FTDX101. Their digital
 audio port (PCM/I²S) may do it too: it can follow a clock from outside. This program tests that.
 
-**Tested:** on a Raspberry Pi 3 Model B Plus (Rev 1.3) with an FTDX10, through the test image, it worked on
-the first try: data on the falling clock edge, 499 good frames in 20 seconds at 25.0 frames per second,
-none lost, and the right frequency read from the frames. The waterfall shows real signals. The Pi 4 and
-Zero 2 W have not been tried yet.
+**Tested:** with an FTDX10, through the test image, it worked on the first try on both a Raspberry Pi 3
+Model B Plus (Rev 1.3) and a Raspberry Pi 4 Model B (Rev 1.1). Both times: data on the falling clock edge,
+499 good frames in 20 seconds at 25.0 frames per second, none lost, and the right frequency read from the
+frames. The waterfall shows real signals. The Zero 2 W has not been tried yet.
 
 ## Wiring
 

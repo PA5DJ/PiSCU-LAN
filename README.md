@@ -59,9 +59,9 @@ Because of the spectrum scope of the FTDX10 and FTDX101:
 - Linux cannot do that with ordinary GPIO pins, however fast the processor is.
 - The Pi 5 has a separate chip for its pins, the RP1, with **PIO**: small programs that read the pins in
   hardware, apart from Linux. PiSCU-LAN uses that.
-- The Pi 4, Pi 3 and Zero do not have this chip. Their audio port (PCM) may be able to read the scope in
-  another way. A [separate test](tools/pi34-scope-test/README.md) read the scope of an FTDX10 this way on a
-  Pi 3 B+, but PiSCU-LAN itself does not support it.
+- The Pi 4, Pi 3 and Zero do not have this chip. Their audio port (PCM) can read the scope in another
+  way: a [separate test](tools/pi34-scope-test/README.md) read the scope of an FTDX10 this way on a
+  Pi 3 B+ and a Pi 4, but PiSCU-LAN itself does not support it.
 
 CAT and sound go over USB and do not need the PIO. Still, PiSCU-LAN is made and tested for the Pi 5 only, and
 the installer stops on any other model. The Pi 500 and Compute Module 5 have the same chip and are accepted
