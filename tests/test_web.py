@@ -558,3 +558,35 @@ def test_newest_version_comes_from_gits_list_of_branches():
     assert commit_of_main(refs) == b
     with pytest.raises(ValueError):
         commit_of_main(b"<html>no</html>")
+
+
+def test_ssh_is_switched_through_a_request_file(tmp_path, monkeypatch):
+    from piscu_lan import ssh
+
+    request = tmp_path / "ssh"
+    monkeypatch.setattr(ssh, "REQUEST", request)
+    monkeypatch.setattr(ssh.request, "__defaults__", (request,))
+    monkeypatch.setattr(ssh, "state", lambda: {"on": request.exists(), "user": "pi", "user_exists": False, "password": "pisculan"})
+
+    async def test(app, browser, path):
+        assert (await browser("/api/login", {"code": "123456"}))[0] == 200
+        assert (await browser("/api/ssh"))[1]["on"] is False
+        assert (await browser("/api/ssh", {"on": "yes"}))[0] == 400
+        assert (await browser("/api/ssh", {"on": True}))[0] == 200
+        assert request.read_text() == "on"
+        assert (await browser("/api/ssh", {"on": False}))[0] == 200
+        assert request.read_text() == "off"
+
+    with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n[network]\nbase_port = %d\n' % free_udp_base())
+
+
+def test_ssh_state_without_systemd():
+    from piscu_lan import ssh
+
+    assert ssh.state(lambda: True, lambda: False) == {"on": True, "user": "pi", "user_exists": False, "password": "pisculan"}
+
+
+def test_ssh_state_works_anywhere():
+    from piscu_lan import ssh
+
+    assert set(ssh.state()) == {"on", "user", "user_exists", "password"}

@@ -213,6 +213,15 @@
     </form>
     <div class="frames">
       <div class="frame wide">
+        <h2>Log in with SSH</h2>
+        <p id="ssh-state" role="status"></p>
+        <p id="ssh-first" class="hint" hidden>User <b>pi</b>, first password <b>pisculan</b>: at the first login you
+          must choose a new one. A user pi that already existed keeps its own password.</p>
+        <p class="hint">For a terminal on the Pi, for example with <code>ssh pi@piscu-lan.local</code>. Leave it
+          off if you do not need it.</p>
+        <footer><button type="button" id="ssh-switch" class="plain"></button></footer>
+      </div>
+      <div class="frame wide">
         <h2>Start over</h2>
         <p>Back to the standard settings, and through the wizard again. All users and their passwords are removed.
           The network settings and Bluetooth pairings stay.</p>

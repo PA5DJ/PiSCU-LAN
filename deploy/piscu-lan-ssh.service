@@ -1,0 +1,6 @@
+[Unit]
+Description=Switch SSH on or off for PiSCU-LAN
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/piscu-lan-ssh

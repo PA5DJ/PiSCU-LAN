@@ -704,6 +704,7 @@ async function openPage() {
     hardware = await api("devices");
     $("s-pins-choice").hidden = $("s-pinout").hidden = hardware.board_method !== "pio";
     showSettingsWiring();
+    await showSsh();
   } else if (page === "network") {
     $("network-page").append($("network-panel"));
     await network();
@@ -716,6 +717,26 @@ async function openPage() {
     await update();
   }
 }
+
+async function showSsh() {
+  const s = await api("ssh");
+  $("ssh-state").textContent = s.on ? "SSH is on." : "SSH is off.";
+  $("ssh-first").hidden = !s.on;
+  $("ssh-switch").textContent = s.on ? "Switch SSH off" : "Switch SSH on";
+  $("ssh-switch").dataset.on = s.on;
+  return s;
+}
+
+$("ssh-switch").addEventListener("click", () => run($("ssh-switch"), async () => {
+  const on = $("ssh-switch").dataset.on !== "true";
+  await api("ssh", { on });
+  $("ssh-state").textContent = on ? "Switching SSH on…" : "Switching SSH off…";
+  for (let i = 0; i < 10; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    if ((await api("ssh")).on === on) break;
+  }
+  await showSsh();
+}));
 
 function showSettingsWiring() {
   if (hardware?.board_method === "pio") drawHeader($("s-header"), hardware.wirings[$("s-pins").value]);

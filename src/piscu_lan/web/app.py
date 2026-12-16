@@ -20,7 +20,7 @@ from dataclasses import replace
 from importlib.resources import files
 from pathlib import Path
 
-from .. import __version__, detect, settings
+from .. import __version__, detect, settings, ssh
 from ..bluetooth import BluetoothError
 from ..config import SCOPE_PINS, Config, ConfigError, parse
 from ..network import Network, NetworkError
@@ -430,6 +430,20 @@ class WebApp:
     async def wifi_country(self, request: Request) -> Response:
         return await self._wifi(self.network.set_country, request.json().get("country"))
 
+    # ------------------------------------------------------------------- SSH
+
+    async def get_ssh(self, request: Request) -> Response:
+        return Response.json(ssh.state())
+
+    async def set_ssh(self, request: Request) -> Response:
+        on = request.json().get("on")
+        try:
+            ssh.request(on)
+        except ssh.SshError as exc:
+            raise HttpError(400, str(exc)) from None
+        log.warning("SSH switched %s from the web interface", "on" if on else "off")
+        return Response.json({"ok": True})
+
     # ------------------------------------------------------------- Bluetooth
 
     async def get_bluetooth(self, request: Request) -> Response:
@@ -546,6 +560,8 @@ class WebApp:
         ("POST", "/api/wifi/order"): ("wifi_order", False),
         ("POST", "/api/wifi/forget"): ("wifi_forget", False),
         ("POST", "/api/wifi/country"): ("wifi_country", False),
+        ("GET", "/api/ssh"): ("get_ssh", False),
+        ("POST", "/api/ssh"): ("set_ssh", False),
         ("GET", "/api/bluetooth"): ("get_bluetooth", False),
         ("POST", "/api/bluetooth/pair"): ("bluetooth_pair", False),
         ("POST", "/api/bluetooth/answer"): ("bluetooth_answer", False),
