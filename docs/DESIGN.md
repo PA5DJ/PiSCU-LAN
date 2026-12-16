@@ -270,7 +270,7 @@ port, accounts. Passwords are stored as a SHA-256 hash, although they cross the 
 | RX audio | Yaesu's software, ShackAssistant | |
 | Scope from the ACC socket | 25 frames per second, none lost | FTDX101D/MP |
 | Scope from the FT4222 | | FT-710 |
-| TX audio and PTT safety | | Everything; tested with the simulated radio only |
+| TX audio and PTT safety | Transmitting and TX audio over the network | The PTT safety limits; tested with the simulated radio only |
 | Radio on and off through CAT | On (`PS1;`) | Off (`PS0;`) |
 | CAT over Bluetooth | Pairing and CAT | Transmitting, a lost link |
 | SD card image, wizard, update | Yes | |

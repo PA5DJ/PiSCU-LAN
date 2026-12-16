@@ -21,6 +21,7 @@ All planned parts are built. Tried in December 2026 on a Raspberry Pi 5 with an 
 | | |
 |---|---|
 | Yaesu's LAN software | Works: login, CAT, meters, RX audio and switching the radio on |
+| Transmitting | Works: TX audio and PTT over the network |
 | ShackAssistant | CAT works and RX audio arrives |
 | Spectrum scope | Works on the ACC cable: 25 frames per second |
 | CAT over Bluetooth | Works: pairing and CAT |
@@ -28,7 +29,8 @@ All planned parts are built. Tried in December 2026 on a Raspberry Pi 5 with an 
 
 Still to be tried:
 
-- transmitting and TX audio, on the network and over Bluetooth: **use a dummy load**
+- transmitting over Bluetooth
+- the PTT safety on the real radio: the longest transmission and unkeying when the link is lost
 - switching the radio off through CAT (`PS0;`)
 - how long a lost Bluetooth link takes to stop a transmission
 - FT-Control
