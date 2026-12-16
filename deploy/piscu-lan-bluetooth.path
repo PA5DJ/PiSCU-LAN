@@ -1,0 +1,8 @@
+[Unit]
+Description=Unblocks Bluetooth (rfkill) when PiSCU-LAN asks for it
+
+[Path]
+PathExists=/run/piscu-lan/bluetooth-unblock
+
+[Install]
+WantedBy=multi-user.target

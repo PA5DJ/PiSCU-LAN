@@ -70,7 +70,7 @@ main() {
     step 5 "Packages"
     apt-get update -q
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-        python3 python3-venv alsa-utils bluez iw curl ca-certificates gcc libc6-dev libpio-dev device-tree-compiler
+        python3 python3-venv alsa-utils bluez rfkill iw curl ca-certificates gcc libc6-dev libpio-dev device-tree-compiler
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
         fail "Python 3.11 or newer is needed (Raspberry Pi OS 12 or later)"
 
@@ -132,11 +132,12 @@ main() {
         done
     fi
     install -m 644 "$src"/deploy/piscu-lan{.service,-update.service,-update.path,-country.service,-country.path} \
-        "$src"/deploy/piscu-lan-ssh.{service,path} /etc/systemd/system/
+        "$src"/deploy/piscu-lan-{ssh,bluetooth}.{service,path} /etc/systemd/system/
     install -D -m 755 "$src/deploy/piscu-lan-ssh.sh" /usr/local/sbin/piscu-lan-ssh
     install -D -m 644 "$src/deploy/piscu-lan-watchdog.conf" /etc/systemd/system.conf.d/piscu-lan-watchdog.conf
     [ -n "$IMAGE" ] || systemctl daemon-reexec # reads the units and the watchdog setting
-    systemctl enable --quiet piscu-lan piscu-lan-update.path piscu-lan-country.path piscu-lan-ssh.path
+    systemctl enable --quiet piscu-lan piscu-lan-update.path piscu-lan-country.path piscu-lan-ssh.path \
+        piscu-lan-bluetooth.path
     echo "$commit" > "$APP/COMMIT"
     if [ -n "$IMAGE" ]; then
         echo "PiSCU-LAN is in the image."
@@ -144,7 +145,8 @@ main() {
     fi
     step 90 "Restart"
     systemctl restart piscu-lan
-    systemctl restart piscu-lan-update.path piscu-lan-country.path piscu-lan-ssh.path
+    systemctl restart piscu-lan-update.path piscu-lan-country.path piscu-lan-ssh.path \
+        piscu-lan-bluetooth.path
 
     echo
     if [ "$scope" = pio ] && [ ! -e /dev/pio0 ]; then

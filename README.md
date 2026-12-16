@@ -274,7 +274,8 @@ with captures of Yaesu's own software and a real SCU-LAN10.
 
 The Pi can also give a program the radio's CAT port as a Bluetooth serial port (SPP), for a computer or
 Android device without a network. The web interface only offers it when the Pi has Bluetooth: not on a
-Compute Module without wireless, or with `dtoverlay=disable-bt`. It carries CAT only, no sound or scope. One client can be connected at a
+Compute Module without wireless, or with `dtoverlay=disable-bt`. Raspberry Pi OS keeps Bluetooth blocked
+(rfkill) until the Wi-Fi country is set; PiSCU-LAN unblocks it, as Bluetooth needs no country. It carries CAT only, no sound or scope. One client can be connected at a
 time, on the network or on Bluetooth; the other has to wait. iPhones and iPads do not support SPP.
 
 1. In the web interface, open **Bluetooth**, switch it on and choose **Pair a new device**.

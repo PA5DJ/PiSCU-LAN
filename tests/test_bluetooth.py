@@ -5,6 +5,7 @@ import shutil
 import socket
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -97,7 +98,7 @@ class FakeBus:
         return self.handler(msg)
 
 
-def run(test, **bluez):
+def run(test, rfkill=Path("/no/rfkill"), unblock=Path("/no/request"), **bluez):
     """``test(link, bus, dial)``; ``dial()`` connects the laptop and returns its reader and writer."""
 
     async def main():
@@ -112,7 +113,7 @@ def run(test, **bluez):
             while data := await reader.read(100):
                 writer.write(name.encode() + b":" + data)
 
-        link = BluetoothSerial(connect, clock=lambda: bus.now)
+        link = BluetoothSerial(connect, clock=lambda: bus.now, rfkill=rfkill, unblock=unblock)
         link._socket = lambda fd: bus.pi_end  # an fd of a test's socket cannot be passed on every system
 
         async def dial():
@@ -143,6 +144,35 @@ def test_the_pi_is_hidden_until_pairing_is_opened():
         assert not a["Pairable"] and not a["Discoverable"] and (await link.status())["pairing"] == 0
 
     run(test)
+
+
+def rfkill_folder(tmp_path, soft):
+    for name, kind, state in (("rfkill0", "bluetooth", soft), ("rfkill1", "wlan", "1")):
+        (tmp_path / name).mkdir(parents=True)
+        (tmp_path / name / "type").write_text(kind + "\n")
+        (tmp_path / name / "soft").write_text(state + "\n")
+    return tmp_path
+
+
+def test_blocked_bluetooth_is_unblocked_by_systemd(tmp_path):
+    folder, request = rfkill_folder(tmp_path / "rfkill", "1"), tmp_path / "request"
+
+    async def test(link, bus, dial):
+        assert "blocked (rfkill)" in (await link.status())["problem"]
+        assert request.read_text() == "bluetooth" and not bus.bluez.adapter["Powered"]
+        # What piscu-lan-bluetooth.service does, as root:
+        request.unlink()
+        (folder / "rfkill0" / "soft").write_text("0\n")
+        await link._check()
+        assert bus.bluez.adapter["Powered"] and not (await link.status())["problem"]
+
+    run(test, rfkill=folder, unblock=request)
+
+
+def test_only_bluetooth_counts():
+    from piscu_lan.bluetooth import blocked
+
+    assert not blocked(Path("/no/rfkill"))
 
 
 def test_a_paired_device_gets_the_port():

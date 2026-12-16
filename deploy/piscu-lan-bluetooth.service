@@ -1,0 +1,8 @@
+[Unit]
+Description=Unblock Bluetooth for PiSCU-LAN
+
+[Service]
+Type=oneshot
+# Raspberry Pi OS blocks Bluetooth until the Wi-Fi country is set, which Bluetooth does not need.
+# The request is removed first. systemd-rfkill keeps the state over a restart.
+ExecStart=/bin/bash -c 'rm -f /run/piscu-lan/bluetooth-unblock; rfkill unblock bluetooth'

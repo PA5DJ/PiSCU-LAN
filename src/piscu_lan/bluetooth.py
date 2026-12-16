@@ -15,6 +15,7 @@ import logging
 import socket
 import time
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 log = logging.getLogger(__name__)
 
@@ -31,11 +32,28 @@ PAIR_TIME = 180
 #: Seconds between checks of the adapter, also after an error.
 CHECK_INTERVAL = 10.0
 
+#: Raspberry Pi OS blocks Bluetooth and Wi-Fi with rfkill until the Wi-Fi country is set, but
+#: Bluetooth does not need a country. It needs root to unblock it, so systemd does that
+#: (piscu-lan-bluetooth.path) when this file appears.
+RFKILL = Path("/sys/class/rfkill")
+UNBLOCK_REQUEST = Path("/run/piscu-lan/bluetooth-unblock")
+
 OnConnect = Callable[[str, asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]
 
 
 class BluetoothError(Exception):
     pass
+
+
+def blocked(folder: Path = RFKILL) -> bool:
+    """Whether Linux has Bluetooth switched off with rfkill (soft, so it can be switched on)."""
+    for device in folder.glob("rfkill*"):
+        try:
+            if (device / "type").read_text().strip() == "bluetooth" and (device / "soft").read_text().strip() == "1":
+                return True
+        except OSError:
+            continue
+    return False
 
 
 async def system_bus():
@@ -46,8 +64,16 @@ async def system_bus():
 
 
 class BluetoothSerial:
-    def __init__(self, connect=system_bus, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        connect=system_bus,
+        clock: Callable[[], float] = time.monotonic,
+        rfkill: Path = RFKILL,
+        unblock: Path = UNBLOCK_REQUEST,
+    ) -> None:
         self._connect = connect
+        self._rfkill = rfkill
+        self._unblock = unblock
         self._clock = clock
         self._bus = None
         self._owner = ""  # the running BlueZ that knows us
@@ -185,6 +211,12 @@ class BluetoothSerial:
         if not self._adapter:
             raise BluetoothError("no Bluetooth found on this Pi")
         if not self._objects[self._adapter][ADAPTER].get("Powered"):
+            if blocked(self._rfkill):
+                try:
+                    self._unblock.write_text("bluetooth")
+                except OSError as exc:
+                    raise BluetoothError(f"Bluetooth is blocked (rfkill) and cannot be unblocked: {exc.strerror}") from None
+                raise BluetoothError("Bluetooth is blocked (rfkill), switching it on")
             try:
                 await self._set(self._adapter, ADAPTER, "Powered", "b", True)
             except BluetoothError as exc:
