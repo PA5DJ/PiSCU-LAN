@@ -34,8 +34,6 @@ SCOPE_SOURCES = (SIMULATE, "acc", "ft4222", "off")
 SCOPE_TRANSFORMS = ("passthrough", "invert")
 #: For source = "acc": PIO (Raspberry Pi 5) or the audio port (Pi 3, 4, Zero 2 W); auto = as this Pi.
 SCOPE_METHODS = (AUTO, "pio", "pcm")
-#: For source = "acc" on a Pi 5: "pi5" its own pins (with CS), "pi3" those of a Pi 3 or 4 (no CS).
-SCOPE_PINS = ("pi5", "pi3")
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,11 +58,6 @@ class ScopeConfig:
     source: str = SIMULATE
     #: For source = "acc": how to read it, see SCOPE_METHODS.
     method: str = AUTO
-    #: For source = "acc" on a Pi 5: which wiring, see SCOPE_PINS. A Pi 3 or 4 always has "pi3".
-    pins: str = "pi5"
-    #: For source = "acc" on a Pi 5: GPIO of DATA; CS and CLOCK are the next two.
-    #: The Pi 3, 4 and Zero 2 W always use GPIO 18 (clock) and 20 (data).
-    gpio: int = 23
     description: str = "FT4222 A"
     library: str = ""
     max_fps: float = 25.0
@@ -199,8 +192,6 @@ def parse(data: dict) -> Config:
         scope=ScopeConfig(
             source=_choice(sco, "source", SCOPE_SOURCES, SIMULATE),
             method=_choice(sco, "method", SCOPE_METHODS, AUTO),
-            pins=_choice(sco, "pins", SCOPE_PINS, "pi5"),
-            gpio=_get(sco, "gpio", int, 23),
             description=_get(sco, "description", str, "FT4222 A"),
             library=_get(sco, "library", str, ""),
             max_fps=float(_get(sco, "max_fps", (int, float), 25.0)),

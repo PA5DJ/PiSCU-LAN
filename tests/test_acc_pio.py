@@ -2,6 +2,7 @@
 
 The PIO program is taken from ``native/piscu-acc-pio.c`` and run word by word
 on a simulated scope signal, so this tests the instructions the Pi gets.
+The wiring is that of a Pi 3 or 4: clock and data, no CS.
 """
 
 import asyncio
@@ -17,7 +18,8 @@ import pytest
 
 from piscu_lan.protocol.messages import find_spectrum_end, scope_main_row, scope_sub_row
 from piscu_lan.scope.acc_pcm import FrameFinder
-from piscu_lan.scope.acc_pio import AccPioScope, describe_acc_frame
+from piscu_lan.scope import AccPioScope
+from piscu_lan.scope.acc_pio import HelperScope, describe_acc_frame
 
 ROOT = Path(__file__).parents[1]
 DATA = Path(__file__).parent / "data"
@@ -41,14 +43,13 @@ SOURCE = (ROOT / "native" / "piscu-acc-pio.c").read_text()
 
 
 def program(name):
-    """The words of one of the helper's PIO programs."""
+    """The words of the helper's PIO program."""
     block = SOURCE.split(f"{name}[] = {{", 1)[1].split("};", 1)[0]
     return [int(w, 16) for w in re.findall(r"^\s+(0x[0-9a-f]{4}), /\*", block, re.MULTILINE)]
 
 
-PROGRAM = program("acc_instructions")
-STREAM_PROGRAM = program("stream_instructions")  # wired as a Pi 3 or 4: no CS
-DATA_PIN, CS_PIN, CLOCK_PIN = 1, 2, 4
+STREAM_PROGRAM = program("stream_instructions")
+DATA_PIN, CLOCK_PIN = 1, 4
 MASK = 0xFFFFFFFF
 
 
@@ -111,7 +112,6 @@ class Pio:
         self.pc = next_pc
 
 
-IDLE = CS_PIN | CLOCK_PIN
 HALF_BIT = 12  # steps per half clock; on the Pi it is about 50 (200 MHz against 2 MHz)
 
 
@@ -120,73 +120,11 @@ def play(pio, level, steps):
         pio.step(level)
 
 
-def send(pio, data, bits=None, skip=0):
-    """A frame as the radio sends it in SPI mode 2."""
-    every = [b >> i & 1 for b in data for i in range(7, -1, -1)][skip:bits]
-    if not skip:
-        play(pio, CLOCK_PIN | every[0], HALF_BIT)
-    for i, bit in enumerate(every):
-        play(pio, bit, HALF_BIT)
-        play(pio, CLOCK_PIN | (every[i + 1] if i + 1 < len(every) else 0), HALF_BIT)
-    play(pio, IDLE, 5000 if bits is None else 80000)
-
-
-def transfers(pio):
-    """What DMA delivers: 4096 bytes, and True or how many bits are missing."""
-    assert len(pio.fifo) % 1032 == 0
-    for i in range(0, len(pio.fifo), 1032):
-        words = pio.fifo[i : i + 1032]
-        assert len(set(words[1024:])) == 1
-        assert words[-1] == MASK or words[-1] < 32768
-        yield b"".join(w.to_bytes(4, "big") for w in words[:1024]), words[-1] == MASK or words[-1] + 1
-
-
 def test_program_fits_and_has_no_gaps():
-    assert len(PROGRAM) == 24  # RP1 has room for 32
-    assert len(STREAM_PROGRAM) == 4
+    assert len(STREAM_PROGRAM) == 4  # RP1 has room for 32
 
 
-def test_pio_reads_real_frames():
-    frames = ftdx10_frames()[:2]
-    pio = Pio(PROGRAM)
-    play(pio, IDLE, 100)
-    for f in frames:
-        send(pio, f)
-    assert list(transfers(pio)) == [(f, True) for f in frames]
-
-
-def test_pio_recovers_from_short_frames_and_a_late_start():
-    """Started halfway a frame; then a cut frame. The next ones are right again."""
-    good = ftdx10_frames()[0]
-    pio = Pio(PROGRAM)
-    send(pio, good, skip=20000)  # nothing: it waits for CS to go high first
-    assert pio.fifo == []
-    send(pio, good, bits=10005)
-    send(pio, good)
-    first, second = transfers(pio)
-    assert first[1] == 32768 - 10005 and first[0][:1250] == good[:1250] and not any(first[0][1251:])
-    assert second == (good, True)
-
-
-def test_pio_ignores_lines_that_stay_low():
-    """Radio off: CS and clock may drop to 0 V."""
-    pio = Pio(PROGRAM)
-    play(pio, 0, 5000)
-    assert pio.fifo == []
-    play(pio, IDLE, 80000)
-    send(pio, ftdx10_frames()[0])
-    assert [good for _, good in transfers(pio)][-1] is True
-
-
-@pytest.mark.parametrize("bits", [1, 32767])
-def test_pio_counts_the_missing_bits(bits):
-    pio = Pio(PROGRAM)
-    play(pio, IDLE, 100)
-    send(pio, ftdx10_frames()[0], bits=bits)
-    assert [missing for _, missing in transfers(pio)] == [32768 - bits]
-
-
-# ------------------------------------- without CS, on the pins of a Pi 3 or 4
+# ------------------------------------------- every bit, and the frames found in them
 
 
 def send_bits(pio, data, byte_pause=0, frame_pause=0, idle=CLOCK_PIN, drop=None):
@@ -256,49 +194,21 @@ def helper(tmp_path_factory):
         (folder / "dma").write_bytes(struct.pack(f"={len(words)}I", *words))
         env = {**os.environ, "PISCU_TEST_DMA": str(folder / "dma")}
         done = subprocess.run([str(exe), *args], env=env, capture_output=True)
-        out = done.stdout
-        if "-p" in args:  # every bit, not frames
-            return [out], done.stderr.decode()
-        assert len(out) % 4096 == 0
-        return [out[i : i + 4096] for i in range(0, len(out), 4096)], done.stderr.decode()
+        return done.stdout, done.stderr.decode()
 
     return run
 
 
-def dma(frame, missing=0):
-    return [*struct.unpack(">1024I", frame), *[missing - 1 & MASK] * 8]
-
-
-def test_helper_passes_on_good_frames_only(helper):
-    a, b, c = ftdx10_frames()[:3]
-    frames, log = helper(dma(a) + dma(b, missing=5) + dma(c))
-    assert frames == [a, c] and "in step" not in log
-
-
-@pytest.mark.parametrize("old", [8, 3, 600])
-def test_helper_gets_in_step_by_itself(helper, old):
-    """Seen on a real Pi 5: 8 old words come first, so that every frame seemed short."""
-    a, b, c = ftdx10_frames()[:3]
-    silent = b"\xff" * 850 + bytes(850) + b"\xff" * 1200 + b[2900:]  # looks like status words
-    words = [0x12345678] * old
-    for f in (a, b, silent, c, a, b, c):
-        words += dma(f)
-    frames, log = helper(words)
-    assert frames == [a, b, silent, c, a, b], log
-    assert log.count("in step") == 1
-    frames, _ = helper(words[:-2064] + dma(a, missing=1) + dma(b) + dma(c) + dma(a))
-    assert frames == [a, b, silent, c, a, b, c]
-
-
-def test_helper_without_cs_passes_on_every_bit(helper):
+def test_helper_passes_on_every_bit(helper):
     words = [*range(0x01020304, 0x01020304 + 1032 * 3)]
-    out, log = helper(words, "-p")
-    assert b"".join(out) == struct.pack(f">{len(words)}I", *words)  # in the order the bits came
-    assert "without CS" in log and "receiving" in log
+    out, log = helper(words)
+    assert out == struct.pack(f">{len(words)}I", *words)  # in the order the bits came
+    assert "GPIO 20 (data), 18 (clock)" in log and "receiving" in log
 
 
 def test_helper_refuses_bad_arguments(helper):
     assert "usage" in helper([], "-x")[1]
+    assert "usage" in helper([], "-g", "23")[1]  # the old wiring with CS is gone
 
 
 # --------------------------------------------------------------- the frames
@@ -342,7 +252,7 @@ def test_source_passes_frames_on_and_restarts_the_helper(caplog):
 
     async def main():
         got = []
-        src = AccPioScope(max_fps=0, retry=0.02, command=[sys.executable, "-c", FAKE_HELPER])
+        src = HelperScope([sys.executable, "-c", FAKE_HELPER], max_fps=0, retry=0.02)
         await src.start(got.append)
         for _ in range(500):
             if len(got) >= 6:

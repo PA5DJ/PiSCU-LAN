@@ -17,7 +17,7 @@ import pytest
 from piscu_lan import detect
 from piscu_lan.config import ConfigError, parse
 from piscu_lan.daemon import make_scope
-from piscu_lan.scope import AccPcmScope, AccPioScope, AccPioStreamScope
+from piscu_lan.scope import AccPcmScope, AccPioScope
 from piscu_lan.scope.acc_pcm import FRAME_BITS, FrameFinder
 from test_acc_pio import ROOT
 from test_pi34_scope_test import SETS, pi34, recorded, stream
@@ -159,24 +159,20 @@ def test_bluetooth_only_with_an_adapter(tmp_path):
     assert detect.has_bluetooth(folder)
 
 
-def test_pi5_can_be_wired_as_a_pi3():
-    assert detect.scope_wiring("pio", 23, "pi3") == detect.scope_wiring("pcm")
-    cfg = parse(tomllib.loads('[scope]\nsource = "acc"\nmethod = "pio"\npins = "pi3"\n'))
-    scope = make_scope(cfg.scope)
-    assert type(scope) is AccPioStreamScope and scope.command[1:] == ["-p"] and not scope.finder.swap
-    assert make_scope(parse(tomllib.loads('[scope]\nsource = "acc"\nmethod = "pio"\n')).scope).command[1:] == ["-g", "23"]
-    with pytest.raises(ConfigError):
-        parse(tomllib.loads('[scope]\npins = "pi4"\n'))
+def test_pi5_reads_the_same_wiring_as_a_pi3():
+    scope = make_scope(parse(tomllib.loads('[scope]\nsource = "acc"\nmethod = "pio"\n')).scope)
+    assert type(scope) is AccPioScope and scope.command[1:] == [] and not scope.finder.swap
+    # What an older version wrote for a Pi 5 does no harm.
+    old = parse(tomllib.loads('[scope]\nsource = "acc"\nmethod = "pio"\ngpio = 23\npins = "pi5"\n'))
+    assert type(make_scope(old.scope)) is AccPioScope
 
 
 def test_no_model_file_is_no_pi(tmp_path):
     assert detect.pi_model(tmp_path / "none") == ""
 
 
-def test_wiring_per_method():
-    pio = detect.scope_wiring("pio", 23)
-    assert [row[2] for row in pio] == ["pin 16 (GPIO 23)", "pin 18 (GPIO 24)", "pin 22 (GPIO 25)", "pin 20 (GND)"]
-    pcm = dict((signal, pi) for signal, _, pi in detect.scope_wiring("pcm", 5))  # the GPIO setting plays no part
+def test_one_wiring_for_every_pi():
+    pcm = dict((signal, pi) for signal, _, pi in detect.scope_wiring())
     assert pcm == {"Clock": "pin 12 (GPIO 18)", "Data (DATA2)": "pin 38 (GPIO 20)", "CS": "not connected",
                    "Ground, no resistor": "pin 14 (GND)"}
     # The same as the tested tool tells.

@@ -94,10 +94,7 @@
         <div id="wiring" class="frame wide">
           <h2>Wiring</h2>
           <p class="warning">Switch off both the radio and the Pi before wiring. Connect nothing else: other ACC pins carry 13.8&nbsp;V and can destroy the Pi.</p>
-          <label id="w-pins-choice" hidden>Pins on the Pi
-            <select id="w-pins" name="pins" data-pins></select>
-            <small>A Raspberry Pi 5 reads either wiring. Take the second to move one cable between a Pi 5 and a Pi 3 or 4.</small></label>
-          <p>Put a 470&nbsp;Ω resistor in each signal line to the Pi. <span id="w-board"></span></p>
+          <p>The same on every Raspberry Pi. Put a 470&nbsp;Ω resistor in each signal line to the Pi.</p>
           <table>
             <thead><tr><th>Signal</th><th>Radio, ACC socket</th><th>Pi, 40-pin header</th></tr></thead>
             <tbody id="wires"></tbody>
@@ -193,7 +190,6 @@
         <div class="frame">
           <h2>Scope</h2>
           <label class="check"><input type="checkbox" id="s-scope" name="scope"> Use the spectrum scope</label>
-          <label id="s-pins-choice" hidden>Pins on the Pi <select id="s-pins" name="pins" data-pins></select></label>
           <figure class="pinout" id="s-pinout" hidden><div id="s-header"></div></figure>
           <p class="hint">The FTDX10 and FTDX101 send it over the ACC cable, the FT-710 over USB.</p>
         </div>

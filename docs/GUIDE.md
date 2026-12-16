@@ -17,26 +17,23 @@ The pictures were made with a simulated radio and example addresses. Yours will 
 - Raspberry Pi 5, or a Pi 3, 4 or Zero 2 W ([which Pi](../README.md#which-raspberry-pi)), with its own power supply (Pi 5: 5 V, 5 A) and an SD card of 8 GB or larger
 - USB A-B cable to the radio
 - Network cable to your router
-- For the scope of an FTDX10 or FTDX101: a 13-pin DIN plug, three 470 Ω resistors (two on a Pi 3, 4 or Zero 2 W) and five wires
+- For the scope of an FTDX10 or FTDX101: a 13-pin DIN plug, two 470 Ω resistors and four wires
 
 ## 2. Connect the radio
 
 > **Switch off the radio and the Pi first.** ACC pin 8 carries 13.8 V and destroys the Pi.
 
-![Wiring: ACC pin 5 CLOCK, pin 6 CS and pin 4 DATA 2 go through 470 ohm to Pi pins 22, 18 and 16. ACC pin 2 GND goes to Pi pin 20. ACC pins 11 and 12 are joined with a plain wire. A USB cable goes from the radio to the Pi.](images/wiring.svg)
+![Wiring: ACC pin 4 DATA 2 and pin 5 CLOCK go through 470 ohm to Pi pins 38 and 12. ACC pin 2 GND goes to Pi pin 14. ACC pin 6 CS is not connected. ACC pins 11 and 12 are joined with a plain wire. A USB cable goes from the radio to the Pi.](images/wiring.svg)
 
 - **USB cable:** CAT and sound, both ways. Always needed.
 - **ACC cable:** the spectrum scope of the FTDX10 and FTDX101 only. You can leave it out and add it later.
   The FT-710 sends its scope over USB.
 - The drawing shows which pin goes where, not where the pins sit in the round plug. Use the numbers
   moulded in the plug or the drawing in the radio's manual. The solder side is the mirror image of the front.
-- Before connecting the Pi, check with a multimeter that none of the four wires carries 13.8 V.
-- **Pi 3, 4 or Zero 2 W:** the drawing is for the Pi 5. These read the scope with their audio port, on other
-  pins: ACC pin 5 CLOCK to Pi pin 12, ACC pin 4 DATA 2 to Pi pin 38 (each through 470 Ω), ACC pin 2 GND to
-  Pi pin 14, ACC pin 6 CS not connected. All wires go to the outer row. Keep Pi pins 35 and 40 free.
-- **The wizard shows the pins for your Pi,** in a table and on a drawing of the 40-pin header.
-- **One cable for every Pi:** a Pi 5 can also be wired as a Pi 3 or 4. Choose **As a Pi 3 or 4** under
-  *Pins on the Pi* in the wizard or in Settings.
+- Before connecting the Pi, check with a multimeter that none of the three wires carries 13.8 V.
+- **The same on every Pi:** one cable fits a Pi 3, 4, 5 and Zero 2 W. All wires go to the outer row.
+- **Pi 3, 4 or Zero 2 W:** keep Pi pins 35 and 40 free; their audio port uses them.
+- **The wizard shows the pins too,** in a table and on a drawing of the 40-pin header.
 
 A table of all 13 pins is in the [README](../README.md#wiring-the-13-pin-acc-socket-to-the-pi-ftdx10ftdx101).
 
@@ -81,7 +78,7 @@ Keep the radio's VOX off: sound streams to the radio all the time, so VOX could 
 ![Wizard, step 2: the wiring of the scope](images/wizard-scope.png)
 
 The wizard names the Pi it runs on and shows the wiring for it, as a table and on a drawing of the 40-pin
-header. On a Pi 5 you choose the wiring under **Pins on the Pi**: its own pins, or those of a Pi 3 or 4.
+header.
 
 Switch **Use the spectrum scope** off if the ACC cable is not connected.
 
@@ -195,7 +192,7 @@ Installs the newest version from GitHub. Your settings stay. The connection is g
 | `piscu-lan.local` does not open | Use the Pi's IP address from your router |
 | The setup is closed | Unplug the Pi, plug it in again and open the page within 30 minutes |
 | The radio is not found | Switch the radio on. Try another USB cable: some only charge. Check CAT-1 RATE in the radio's menu |
-| No scope | Check the link between ACC pins 11 and 12: without it the radio sends nothing. Then the wires to CLOCK, CS and DATA 2 |
+| No scope | Check the link between ACC pins 11 and 12: without it the radio sends nothing. Then the wires to CLOCK, DATA 2 and GND |
 | The sound stutters | Use a network cable instead of Wi-Fi. The log on the Status page says on which side it stuttered |
 | Bluetooth cannot be switched on | Update PiSCU-LAN. Or, on the Pi: `sudo rfkill unblock bluetooth` |
 | No login on the Pi itself | Switch on SSH under Network and log in as `pi` with `pisculan` |

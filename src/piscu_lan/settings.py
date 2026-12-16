@@ -14,7 +14,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-from .config import AUTO, SCOPE_PINS, ConfigError, parse
+from .config import AUTO, ConfigError, parse
 from .protocol import Channel
 
 MODELS = ("FTDX10", "FTDX101D", "FTDX101MP", "FT-710")
@@ -33,7 +33,7 @@ UDP_PORTS = {"base_port": Channel.CTRL, "cat_port": Channel.CAT, "audio_port": C
 DEFAULTS = {
     "radio": {"port": "auto", "model": "FTDX10", "baudrate": 38400},
     "audio": {"source": "alsa", "device": "auto", "tx": "alsa", "tx_device": "auto"},
-    "scope": {"source": "acc", "gpio": 23},
+    "scope": {"source": "acc"},
     "safety": {"max_tx_seconds": 180, "link_timeout": 2.5},
 }
 
@@ -100,8 +100,6 @@ def current(data: dict) -> dict:
         "baudrate": cfg.radio.baudrate,
         "transmit": cfg.audio.tx != "off",
         "scope": cfg.scope.source != "off",
-        "gpio": cfg.scope.gpio,
-        "pins": cfg.scope.pins,
         **{key: cfg.server.ports[channel] for key, channel in UDP_PORTS.items()},
         "max_tx_seconds": cfg.server.session.ptt.max_tx,
         "bluetooth": cfg.bluetooth.enabled,
@@ -179,9 +177,8 @@ def update(data: dict, form: dict) -> dict:
         on = form.get("scope", scope.get("source") != "off")
         kind = "ft4222" if radio.get("model") == "FT-710" else "acc"
         scope["source"] = kind if on is True else "off"
-    if "pins" in form:
-        _need(form["pins"] in SCOPE_PINS, "choose the pins of the scope")
-        scope["pins"] = form["pins"]
+    for gone in ("gpio", "pins"):  # from when a Pi 5 had a wiring of its own
+        scope.pop(gone, None)
     for key in UDP_PORTS:
         if key in form:
             _need(_whole(form[key], 1024, 65535), "the UDP ports must be 1024 to 65535")

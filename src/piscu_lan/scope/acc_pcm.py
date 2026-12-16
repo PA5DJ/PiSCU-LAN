@@ -1,6 +1,6 @@
-"""Scope frames from the ACC socket of an FTDX10 / FTDX101, on a Raspberry Pi 3, 4 or Zero 2 W.
+"""Scope frames from the ACC socket of an FTDX10 / FTDX101, on any Raspberry Pi.
 
-These models have no PIO, but their audio port (PCM/I2S) can follow a clock
+A Pi 3, 4 or Zero 2 W has no PIO, but its audio port (PCM/I2S) can follow a clock
 from outside. ``deploy/piscu-scope-overlay.dts`` sets it up as the sound card
 ``piscuscope``: the radio's scope clock (ACC pin 5) on GPIO 18, its data
 (ACC pin 4) on GPIO 20. CS is not used, so the frames are found in the stream
@@ -10,6 +10,9 @@ that differs between the FTDX10 and FTDX101.
 ``arecord`` reads the card; the clock comes from the radio, so the sample
 rate given to it is only a label. Tested on a Pi 3 B+ and a Pi 4 with an
 FTDX10 (tools/pi34-scope-test).
+
+A Pi 5 takes the same pins with its PIO (``piscu-acc-pio``), which passes
+on every bit, and the frames are found in the same way.
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ from pathlib import Path
 
 from .. import detect
 from ..protocol.constants import SCOPE_BODY_LEN
-from .acc_pio import AccPioScope, helper_command
+from .acc_pio import HelperScope, helper_command
 
 FRAME = SCOPE_BODY_LEN
 FRAME_BITS = FRAME * 8
@@ -151,7 +154,7 @@ class FrameFinder:
             self.missed -= keep * 8
 
 
-class AccPcmScope(AccPioScope):
+class AccPcmScope(HelperScope):
     """Scope source for the Pi 3, 4 and Zero 2 W. Implements ``ScopeSource``; restarts ``arecord`` when it stops."""
 
     def __init__(
@@ -162,7 +165,7 @@ class AccPcmScope(AccPioScope):
         command: Sequence[str] | None = None,
         cards_file: Path = detect.ASOUND_CARDS,
     ) -> None:
-        super().__init__(transform=transform, max_fps=max_fps, retry=retry, command=command or arecord_command())
+        super().__init__(command or arecord_command(), transform=transform, max_fps=max_fps, retry=retry)
         self.cards_file = cards_file if command is None else None  # another command needs no sound card
         self.finder = FrameFinder(self.swap)
 
@@ -183,8 +186,8 @@ class AccPcmScope(AccPioScope):
         raise asyncio.IncompleteReadError(b"", None)
 
 
-class AccPioStreamScope(AccPcmScope):
-    """A Pi 5 wired as a Pi 3 or 4 (no CS): its PIO passes on every bit (``piscu-acc-pio -p``),
+class AccPioScope(AccPcmScope):
+    """Scope source for the Pi 5: its PIO passes on every bit (``piscu-acc-pio``),
     and the frames are found as on a Pi 3 or 4."""
 
     swap = False
@@ -196,4 +199,4 @@ class AccPioStreamScope(AccPcmScope):
         retry: float = 2.0,
         command: Sequence[str] | None = None,
     ) -> None:
-        super().__init__(transform=transform, max_fps=max_fps, retry=retry, command=command or helper_command(pcm_pins=True))
+        super().__init__(transform=transform, max_fps=max_fps, retry=retry, command=command or helper_command())

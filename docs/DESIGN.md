@@ -60,7 +60,7 @@ FTdx101MP and FTDX10) measured on each line:
 | 3 | DATA 1 | in (probably) | `ACC_MISO` in the radio's schematic, so data into the radio. No data seen on it; the scope works without | No |
 | 4 | DATA 2 | out | SPI data: the scope frames | **Yes** |
 | 5 | CLOCK | out | SPI clock, ~2 MHz, idles high | **Yes** |
-| 6 | CS | out | SPI chip select, low once per frame, 25 times a second | **Yes** |
+| 6 | CS | out | SPI chip select, low once per frame, 25 times a second | No: the frames are found without it |
 | 7 | 3.3 V | out | Via 1 kΩ | No |
 | 8 | 13.8 V | out | Fused supply | No |
 | 9 | (PTT) | | | No |
@@ -151,21 +151,9 @@ card. It never falls back to the Standard port, and refuses to guess between sev
 | Storage | SD card | Not read-only (section 7) |
 | Enclosure | Metal, grounded | RF in the shack |
 
-| Signal | Radio, ACC (13-pin DIN) | Pi 5 header |
-|---|---|---|
-| DATA2 | 4 | pin 16 (GPIO 23), through 470 Ω |
-| CS | 6 | pin 18 (GPIO 24), through 470 Ω |
-| CLOCK | 5 | pin 22 (GPIO 25), through 470 Ω |
-| GND | 2 | pin 20 |
-| Heartbeat | 12 to 11 | not to the Pi: a plain wire link |
+The same on every Pi: the pins of the audio port of a Pi 3 or 4, which the Pi 5's PIO reads too.
 
-Connect nothing else. The Pi's GPIO takes 3.3 V at most. The Yaesu_ACC_Spectrum project connects
-these lines to a 3.3 V ESP32 in the same way, and an FTDX10 works with a Pi 5 like this; measure them
-before connecting a Pi all the same. `scope.gpio` moves the three signals to other, consecutive GPIOs.
-
-A Pi 3, 4 or Zero 2 W uses fixed pins, those of its audio port, and no CS:
-
-| Signal | Radio, ACC (13-pin DIN) | Pi 3 / 4 / Zero 2 W header |
+| Signal | Radio, ACC (13-pin DIN) | Pi header |
 |---|---|---|
 | DATA2 | 4 | pin 38 (GPIO 20, PCM DIN), through 470 Ω |
 | CS | 6 | not connected |
@@ -173,7 +161,11 @@ A Pi 3, 4 or Zero 2 W uses fixed pins, those of its audio port, and no CS:
 | GND | 2 | pin 14, beside the clock: all three on the outer row |
 | Heartbeat | 12 to 11 | not to the Pi: a plain wire link |
 
-The audio port drives pin 35 (GPIO 19, PCM FS) and pin 40 (GPIO 21, PCM DOUT): connect nothing there.
+Connect nothing else. The Pi's GPIO takes 3.3 V at most. The Yaesu_ACC_Spectrum project connects
+these lines to a 3.3 V ESP32 in the same way, and an FTDX10 works with a Pi 5, Pi 4 and Pi 3 B+ like
+this; measure them before connecting a Pi all the same.
+
+On a Pi 3, 4 or Zero 2 W the audio port drives pin 35The audio port drives pin 35 (GPIO 19, PCM FS) and pin 40 (GPIO 21, PCM DOUT): connect nothing there.
 
 ### FT-710
 
@@ -193,33 +185,42 @@ Not built. A small board on the GPIO header could hold:
 
 On the FTDX10 and FTDX101 the radio is the SPI master on the ACC socket: it drives the ~2 MHz
 clock and sends a 4096-byte frame 25 times a second. The reader must be an SPI **slave**. Linux
-cannot do that in software. The Pi 5's RP1 chip has a PIO
-block like the Raspberry Pi Pico: small programs that sample the lines in hardware.
+cannot do that in software. Every Pi takes the clock on GPIO 18 and the data on GPIO 20, without CS,
+and gives a stream of bits; `scope/acc_pcm.py` finds the frames in it.
+
+- There is no CS, so the frames are found in the bits: every frame ends with 994 zero bytes and
+  carries a mark at byte 1699 that differs between the FTDX10 and FTDX101. Once found, the next frame
+  starts exactly 4096 bytes later; a frame is only passed on when the next one is in its place. A
+  missed clock costs a few frames, never a wrong one.
+- `scope.method` (`auto`, `pio`, `pcm`) chooses how the bits are read; `auto` follows
+  `/proc/device-tree/model`.
+
+### On a Pi 5: the PIO
+
+The Pi 5's RP1 chip has a PIO block like the Raspberry Pi Pico: small programs that sample the lines in
+hardware.
 
 ```
-ACC ──470 Ω──► GPIO 23-25 ──► PIO program ──DMA──► piscu-acc-pio ──pipe──► piscu-lan
+ACC ──470 Ω──► GPIO 18 (clock), 20 (data) ──► PIO program ──DMA──► piscu-acc-pio ──pipe──► piscu-lan
 ```
 
-- `native/piscu-acc-pio.c` holds the PIO program (24 instructions) and uses Raspberry Pi's piolib.
-  It writes complete frames to stdout. `scope/acc_pio.py` runs it and restarts it when it stops.
-- **Always in step**: a frame starts when CS goes low after having been high. If CS rises early, the
-  PIO program fills the frame with zeros and marks it as short, so each DMA transfer is as long as one
-  frame and a disturbance costs one frame. The helper drops the short ones.
-- **Time between frames**: CS is high for only 3.45 ms (measured by Yaesu_ACC_Spectrum) and the FIFO
-  holds another 0.5 ms, so the next read must start within about 4 ms. The helper therefore runs with
-  real-time priority (`LimitRTPRIO` in the service). Too late costs one frame.
-- **DMA size**: the driver moves 8 words at a time, so a transfer is 1024 data words plus 8 status
-  words.
+- `native/piscu-acc-pio.c` holds the PIO program and uses Raspberry Pi's piolib: four instructions
+  that take a bit on every falling edge of the clock. DMA brings them to the helper, which writes all
+  of them to stdout, first bit on top. `AccPioScope` runs it, restarts it when it stops, and finds the
+  frames with the same `FrameFinder` as on a Pi 3 or 4, without its byte swap.
 - **Radio off**: piolib ends the program when a read gets no data for a second. So the helper first
   waits until words arrive, and only then starts reading.
 
+Until December 2026 the Pi 5 used a wiring of its own, with CS on GPIO 24, and a PIO program that
+started each frame on CS. It worked, but needed another cable than the other Pis. The bit stream works
+as well on a Pi 5 with an FTDX10, so the CS wiring was dropped. A first version of the bit stream
+waited for a pause of 0.65 ms with the clock high before each frame; the radio has no such pause.
+
 | Checked | How |
 |---|---|
-| The PIO instructions | `tests/test_acc_pio.py` runs the words from the C file on a simulated signal with real FTDX10 frames: whole frames, cut frames, starting halfway, lines low |
-| The instruction codes | Compared with Adafruit's pioasm |
-| The C program | Compiled for arm64 against piolib; its loop run with a stand-in for piolib |
-| The helper's loop | `tests/test_acc_pio.py` compiles it with a stand-in for piolib, also with old words in front |
-| On a real Pi 5 with an FTDX10 | December 2026: wiring, levels and timing are right, no clock pulse is lost. DMA began with 8 old words, so each transfer was 32 bytes out of step and every good frame was refused. Since the helper finds the frames itself: 25 per second, none lost |
+| The PIO program | `tests/test_acc_pio.py` runs its very words in a simulator with real FTDX10 frames, with and without pauses, the clock high or low between frames, and with a clock pulse missed; `FrameFinder` finds the frames in what it gives |
+| The helper | the same file compiles it against a stand-in for piolib: it writes every word, first bit on top |
+| On a real Pi 5 with an FTDX10 | December 2026: the scope as on the CS wiring before, 25 frames per second |
 
 The Pi 5 also has a real SPI slave (RP1 SPI4), but its driver is only in Raspberry Pi's kernel
 branches 6.19 and later (checked December 2026). The PIO works, so it is not needed.
@@ -236,33 +237,12 @@ ACC ──470 Ω──► GPIO 18 (clock), 20 (data) ──► audio port ──
   bit clock (data on the falling edge) and frames of 32 clocks counted by the Pi itself. The installer
   compiles it into `overlays/` and loads it from `config.txt`, in `[pi3]`, `[pi4]` and `[pi02]`
   sections, so one SD card image serves every model.
-- There is no CS, so `scope/acc_pcm.py` finds the frames in the stream of bits: every frame ends with
-  994 zero bytes and carries a mark at byte 1699 that differs between the FTDX10 and FTDX101. Once
-  found, the next frame starts exactly 4096 bytes later; a frame is only passed on when the next one
-  is in its place. A missed clock costs a few frames, never a wrong one.
-- `scope.method` (`auto`, `pio`, `pcm`) chooses; `auto` follows `/proc/device-tree/model`.
-
-### A Pi 5 wired as a Pi 3 or 4
-
-With `scope.pins = "pi3"` a Pi 5 reads the same wires (clock GPIO 18, data GPIO 20, no CS) with a second
-PIO program in `native/piscu-acc-pio.c`, started with `-p`: four instructions that take a bit on every
-falling edge of the clock and pass all of them on, by DMA, to stdout. `AccPioStreamScope` then finds the
-frames with the same `FrameFinder` as on a Pi 3 or 4, without its byte swap.
-
-A first version waited for a pause of 0.65 ms with the clock high before each frame. On a real Pi 5 with
-an FTDX10 it never found one: the radio has no such pause between frames.
-
-| Checked | How |
-|---|---|
-| The PIO program | `tests/test_acc_pio.py` runs its very words in a simulator with real FTDX10 frames, with and without pauses, the clock high or low between frames, and with a clock pulse missed; `FrameFinder` finds the frames in what it gives |
-| The helper | the same file compiles it against a stand-in for piolib: `-p` writes every word, first bit on top |
-| On a real Pi 5 with a radio | Not yet |
 
 | Checked | How |
 |---|---|
 | Finding the frames | `tests/test_acc_pcm.py`: real FTDX10 and FTDX101 frames, as the audio port gives them, starting anywhere, in any pieces, with a clock missed or counted twice; the same frames as the test tool |
 | On a real Pi 3 B+ and Pi 4 with an FTDX10 | December 2026, with `tools/pi34-scope-test`: 499 good frames in 20 seconds, none lost, on the falling edge |
-| PiSCU-LAN as a whole on a Pi 3 or 4 | Not yet |
+| PiSCU-LAN as a whole | December 2026, on a Pi 3 B+ with an FTDX10: CAT and the scope |
 
 ## 6. Software architecture (on the Pi)
 

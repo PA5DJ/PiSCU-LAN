@@ -19,7 +19,6 @@ tx_device = "auto"
 
 [scope]
 source = "acc"
-gpio = 23
 
 [safety]
 max_tx_seconds = 180

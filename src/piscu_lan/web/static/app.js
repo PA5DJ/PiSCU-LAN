@@ -22,7 +22,6 @@ const FT710_MENU = [
 ];
 const BAUDS = [4800, 9600, 19200, 38400];
 const PAGES = ["status", "scope", "settings", "network", "bluetooth", "users", "update"];
-const PIN_CHOICES = [["pi5", "As a Pi 5: pins 16, 18 and 22, with CS"], ["pi3", "As a Pi 3 or 4: pins 12 and 38, without CS"]];
 // The 40-pin header, the same on every Pi with one, as in Raspberry Pi's documentation.
 const PINOUT = [null, "3V3", "5V", "GPIO 2", "5V", "GPIO 3", "GND", "GPIO 4", "GPIO 14", "GND", "GPIO 15",
   "GPIO 17", "GPIO 18", "GPIO 27", "GND", "GPIO 22", "GPIO 23", "3V3", "GPIO 24", "GPIO 10", "GND", "GPIO 9", "GPIO 25",
@@ -182,13 +181,6 @@ function drawHeader(place, wiring) {
 
 let hardware = null; // what /api/devices said
 
-function showWiring() {
-  const choose = hardware.board_method === "pio";
-  $("w-pins-choice").hidden = !choose;
-  const wiring = choose ? hardware.wirings[$("w-pins").value] : hardware.wiring;
-  rows($("wires"), wiring);
-  drawHeader($("w-header"), wiring);
-}
 
 async function lookForDevices() {
   hardware = await api("devices");
@@ -198,12 +190,10 @@ async function lookForDevices() {
   $("w-hardware").textContent = !hardware.board ? "This computer is not a Raspberry Pi: it cannot read the scope from the ACC socket." :
     how ? `This is a ${hardware.board}. It reads the scope of the FTDX10 and FTDX101 ${how}.` :
     `This is a ${hardware.board}. It cannot read the scope from the ACC socket.`;
-  // Which pins depends on the Pi: the Pi 5 reads the scope with its PIO, the Pi 3, 4 and Zero 2 W with their audio port.
-  $("w-board").textContent = hardware.board ? `For this ${hardware.board.replace(/ Rev [\d.]+$/, "")}:` : "";
-  showWiring();
+  rows($("wires"), hardware.wiring);
+  drawHeader($("w-header"), hardware.wiring);
   $("w-pcm").hidden = hardware.scope.method !== "pcm";
 }
-$("w-pins").addEventListener("change", showWiring);
 
 async function wizard() {
   settings = await api("settings");
@@ -701,8 +691,8 @@ async function openPage() {
     $("saved").textContent = "";
     fill($("settings").querySelector("form"));
     hardware = await api("devices");
-    $("s-pins-choice").hidden = $("s-pinout").hidden = hardware.board_method !== "pio";
-    showSettingsWiring();
+    $("s-pinout").hidden = !hardware.board_method;
+    if (hardware.board_method) drawHeader($("s-header"), hardware.wiring);
   } else if (page === "network") {
     $("network-page").append($("network-panel"));
     await showSsh();
@@ -736,11 +726,6 @@ $("ssh-switch").addEventListener("click", () => run($("ssh-switch"), async () =>
   }
   await showSsh();
 }));
-
-function showSettingsWiring() {
-  if (hardware?.board_method === "pio") drawHeader($("s-header"), hardware.wirings[$("s-pins").value]);
-}
-$("s-pins").addEventListener("change", showSettingsWiring);
 
 onSubmit($("settings").querySelector("form"), async () => {
   $("saved").textContent = "";
@@ -796,6 +781,5 @@ async function start() {
 
 for (const select of document.querySelectorAll("[data-models]")) select.append(...MODELS.map((m) => new Option(m)));
 for (const select of document.querySelectorAll("[data-bauds]")) select.append(...BAUDS.map((b) => new Option(b)));
-for (const select of document.querySelectorAll("[data-pins]")) select.append(...PIN_CHOICES.map(([v, t]) => new Option(t, v)));
 addEventListener("hashchange", () => start().catch(showError));
 start().catch((error) => { $("loading").hidden = true; showError(error); });

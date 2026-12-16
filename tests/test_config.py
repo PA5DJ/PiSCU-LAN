@@ -62,9 +62,8 @@ def test_bad_audio_scope_configs(toml):
 
 
 def test_acc_scope_config():
-    cfg = parse(tomllib.loads('[scope]\nsource = "acc"\ngpio = 5\n'))
-    assert (cfg.scope.source, cfg.scope.gpio) == ("acc", 5)
-    assert load(None).scope.gpio == 23
+    cfg = parse(tomllib.loads('[scope]\nsource = "acc"\ngpio = 5\n'))  # gpio is from an older version
+    assert cfg.scope.source == "acc" and not hasattr(cfg.scope, "gpio")
 
 
 def test_tx_audio_and_safety_config():

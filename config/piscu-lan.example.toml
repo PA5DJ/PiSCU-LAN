@@ -70,14 +70,11 @@ link_timeout = 2.5
 #              (menu SCU-LAN10 = ON).
 #   "simulate" or "off".
 source = "simulate"
-# acc: how the Pi reads it. "auto": as this Pi. "pio": the PIO of a Raspberry
-# Pi 5. "pcm": the audio port of a Pi 3, 4 or Zero 2 W, set up by the installer
-# (deploy/piscu-scope-overlay.dts); always CLOCK on GPIO 18, DATA on GPIO 20.
+# acc: on every Pi CLOCK on GPIO 18 (pin 12), DATA on GPIO 20 (pin 38), GND on
+# pin 14, no CS. How the Pi reads them: "auto": as this Pi. "pio": the PIO of
+# a Raspberry Pi 5. "pcm": the audio port of a Pi 3, 4 or Zero 2 W, set up by
+# the installer (deploy/piscu-scope-overlay.dts).
 method = "auto"
-gpio = 23                    # acc, pio: GPIO of DATA; CS is the next one, CLOCK the one after
-# acc, pio: "pi5" uses gpio above, with CS. "pi3" wires a Pi 5 as a Pi 3 or 4: CLOCK on
-# GPIO 18 (pin 12), DATA on GPIO 20 (pin 38), no CS; the PIO passes on every bit and PiSCU-LAN finds the frames.
-pins = "pi5"
 description = "FT4222 A"     # ft4222: USB descriptor of the FT4222 interface
 library = ""                 # ft4222: path to libft4222.so if not on the default path
 max_fps = 25                 # the real unit sends about 25 frames/s

@@ -1,15 +1,16 @@
-"""Scope frames from the ACC socket of an FTDX10 / FTDX101, on a Raspberry Pi 5.
-(The Pi 3, 4 and Zero 2 W read them through their audio port: see acc_pcm.py.)
+"""Scope frames from the ACC socket of an FTDX10 / FTDX101, on a Raspberry Pi.
 
 The scope leaves these radios on the 13-pin ACC socket as SPI, with the
-radio as master: CS (pin 6) low about 25 times a second, a ~2 MHz clock
-(pin 5), 4096 bytes per frame on DATA2 (pin 4). The radio only streams while
-its once-a-second ``alive\\0`` on CNT TX (pin 12) is echoed back on CNT RX
+radio as master: about 25 times a second a ~2 MHz clock (pin 5) and 4096
+bytes per frame on DATA2 (pin 4). The radio only streams while its
+once-a-second ``alive\\0`` on CNT TX (pin 12) is echoed back on CNT RX
 (pin 11); a link between the two is enough.
 
-Linux cannot follow that clock, but the PIO hardware in the Pi 5's RP1 chip
-can. ``native/piscu-acc-pio.c`` programs it and writes the frames to its
-stdout; this module runs that program. To check the wiring::
+Every Pi takes the clock on GPIO 18 (pin 12) and the data on GPIO 20
+(pin 38), without CS. A Pi 3, 4 or Zero 2 W reads them with its audio port
+(``arecord``), a Pi 5 with the PIO hardware in its RP1 chip
+(``native/piscu-acc-pio.c``). Both give a stream of bits, in which acc_pcm.py
+finds the frames. This module runs such a program. To check the wiring::
 
     piscu-acc-dump --frames 100
 """
@@ -31,30 +32,27 @@ from .sources import FrameCallback, RateLimiter, usb_to_network
 log = logging.getLogger(__name__)
 
 HELPER = "piscu-acc-pio"
-DEFAULT_GPIO = 23  # DATA; CS and CLOCK are the next two
 
 
-def helper_command(gpio: int = DEFAULT_GPIO, pcm_pins: bool = False) -> list[str]:
-    """The installer puts the helper next to this program's Python.
-    ``pcm_pins``: wired as a Pi 3 or 4 (clock GPIO 18, data GPIO 20, no CS)."""
+def helper_command() -> list[str]:
+    """The Pi 5's helper. The installer puts it next to this program's Python."""
     beside = Path(sys.executable).parent / HELPER
-    program = str(beside) if beside.exists() else shutil.which(HELPER) or HELPER
-    return [program, "-p"] if pcm_pins else [program, "-g", str(gpio)]
+    return [str(beside) if beside.exists() else shutil.which(HELPER) or HELPER]
 
 
-class AccPioScope:
-    """Scope source. Implements ``ScopeSource``; restarts the helper when it stops."""
+class HelperScope:
+    """Scope source that runs ``command``, which writes whole frames. Implements ``ScopeSource``;
+    restarts the command when it stops."""
 
     def __init__(
         self,
-        gpio: int = DEFAULT_GPIO,
+        command: Sequence[str],
         transform: str = "passthrough",
         max_fps: float = 25.0,
         retry: float = 2.0,
-        command: Sequence[str] | None = None,
     ) -> None:
         usb_to_network(bytes(SCOPE_BODY_LEN), transform)  # validate early
-        self.command = list(command or helper_command(gpio))
+        self.command = list(command)
         self.transform = transform
         self.limiter = RateLimiter(max_fps)
         self.retry = retry
@@ -134,7 +132,7 @@ def describe_acc_frame(frame: bytes) -> str:
     )
 
 
-async def dump(scope: AccPioScope, count: int, out: Path | None) -> int:
+async def dump(scope: HelperScope, count: int, out: Path | None) -> int:
     frames: asyncio.Queue[bytes] = asyncio.Queue()
     file = out.open("ab") if out else None
     await scope.start(frames.put_nowait)
@@ -164,13 +162,11 @@ async def dump(scope: AccPioScope, count: int, out: Path | None) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     from .. import detect
-    from .acc_pcm import AccPcmScope, AccPioStreamScope
+    from .acc_pcm import AccPcmScope, AccPioScope
 
     ap = argparse.ArgumentParser(description="Show scope frames from the radio's ACC socket")
     ap.add_argument("--method", choices=["auto", detect.PIO, detect.PCM], default="auto",
                     help="pio: Raspberry Pi 5; pcm: Pi 3, 4 or Zero 2 W (default: as this Pi)")
-    ap.add_argument("--gpio", type=int, default=DEFAULT_GPIO, help="pio: GPIO of DATA; CS and CLOCK are the next two")
-    ap.add_argument("--pcm-pins", action="store_true", help="pio: wired as a Pi 3 or 4 (pins 12 and 38, no CS)")
     ap.add_argument("--frames", type=int, default=50)
     ap.add_argument("--out", type=Path, help="append raw 4096-byte frames to this file")
     args = ap.parse_args(argv)
@@ -178,12 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     method = args.method if args.method != "auto" else detect.scope_method(detect.pi_model()) or detect.PIO
     print(f"Reading through the {'audio port (PCM)' if method == detect.PCM else 'PIO'}.")
     print("Stop the service first if it runs: sudo systemctl stop piscu-lan")
-    if method == detect.PCM:
-        scope = AccPcmScope(max_fps=0)
-    elif args.pcm_pins:
-        scope = AccPioStreamScope(max_fps=0)
-    else:
-        scope = AccPioScope(args.gpio, max_fps=0)
+    scope = AccPcmScope(max_fps=0) if method == detect.PCM else AccPioScope(max_fps=0)
     return asyncio.run(dump(scope, args.frames, args.out))
 
 

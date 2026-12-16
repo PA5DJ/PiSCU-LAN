@@ -105,18 +105,14 @@ def acc_method(setting: str = AUTO, model: str | None = None) -> str:
     return scope_method(pi_model() if model is None else model) or PIO
 
 
-def scope_wiring(method: str, gpio: int = 23, pins: str = "pi5") -> list[list[str]]:
-    """Rows of signal, radio's ACC pin and Pi pin, for the wiring table.
-    ``pins = "pi3"``: a Pi 5 wired as a Pi 3 or 4, which its PIO can read too."""
+def scope_wiring() -> list[list[str]]:
+    """Rows of signal, radio's ACC pin and Pi pin, for the wiring table. The same on every Pi:
+    the pins of the audio port of a Pi 3 or 4, which a Pi 5's PIO reads too."""
     def pin(n: int) -> str:
-        return f"pin {HEADER[n]} (GPIO {n})" if n in HEADER else f"GPIO {n}"
+        return f"pin {HEADER[n]} (GPIO {n})"
 
-    if method == PCM or pins == "pi3":
-        # The audio port's own pins: on a Pi 3 or 4 they cannot be chosen.
-        return [["Clock", "pin 5", pin(18)], ["Data (DATA2)", "pin 4", pin(20)],
-                ["CS", "pin 6", "not connected"], ["Ground, no resistor", "pin 2", "pin 14 (GND)"]]
-    return [["Data (DATA2)", "pin 4", pin(gpio)], ["CS", "pin 6", pin(gpio + 1)],
-            ["Clock", "pin 5", pin(gpio + 2)], ["Ground, no resistor", "pin 2", "pin 20 (GND)"]]
+    return [["Clock", "pin 5", pin(18)], ["Data (DATA2)", "pin 4", pin(20)],
+            ["CS", "pin 6", "not connected"], ["Ground, no resistor", "pin 2", "pin 14 (GND)"]]
 
 
 def scope_ready(method: str, cards_file: Path = ASOUND_CARDS) -> tuple[bool, str]:
@@ -161,5 +157,5 @@ def report() -> str:
     lines.append(f"{'Pi:':<12}{model or 'not a Raspberry Pi'}")
     lines.append(f"{'scope:':<12}{(method or 'none').upper()}, {scope_ready(method)[1]}")
     if method:
-        lines += [f"{'  wire:':<12}ACC {acc} {signal} -> Pi {pi}" for signal, acc, pi in scope_wiring(method)]
+        lines += [f"{'  wire:':<12}ACC {acc} {signal} -> Pi {pi}" for signal, acc, pi in scope_wiring()]
     return "\n".join(lines)

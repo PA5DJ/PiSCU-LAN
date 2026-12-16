@@ -61,16 +61,18 @@ and FTDX101:
 - The radio sends the scope over its ACC socket at about 2 million bits per second, and sets the pace
   itself. The Pi has to keep up with every clock pulse; one missed pulse spoils the picture.
 - Linux cannot do that with ordinary GPIO pins, however fast the processor is. Each Pi needs hardware
-  that does it, and that hardware decides **which pins** the scope is wired to.
+  that does it. The pins are the same on every Pi: those of the audio port of a Pi 3 or 4, which the
+  PIO of a Pi 5 can read too. One cable fits every Pi.
 
-| Pi | Reads the scope with | Scope wired to Pi pins | Tried |
-|---|---|---|---|
-| **Pi 5**, Pi 500, CM5 | **PIO** in its RP1 chip: small programs that read the pins apart from Linux | 16, 18, 22 and GND 20; or, your choice, as a Pi 3 or 4 | Pi 5: everything, with the first wiring |
-| **Pi 4**, Pi 400, CM4 | its **audio port** (PCM), which can follow the radio's clock | 12, 38 and GND 14; CS not connected | the scope, with a [separate test](tools/pi34-scope-test/README.md) |
-| **Pi 3**, CM3 | the same | the same | Pi 3 B+: PiSCU-LAN with CAT and the scope |
-| **Zero 2 W** | the same | the same | not yet |
+| Pi | Reads the scope with | Tried |
+|---|---|---|
+| **Pi 5**, Pi 500, CM5 | **PIO** in its RP1 chip: small programs that read the pins apart from Linux | Pi 5: everything |
+| **Pi 4**, Pi 400, CM4 | its **audio port** (PCM), which can follow the radio's clock | the scope, with a [separate test](tools/pi34-scope-test/README.md) |
+| **Pi 3**, CM3 | the same | Pi 3 B+: PiSCU-LAN with CAT and the scope |
+| **Zero 2 W** | the same | not yet |
 
-PiSCU-LAN finds out which Pi it runs on, and the wizard shows the wiring for that Pi. The installer sets
+On every Pi the scope goes to pins 12 (clock), 38 (data) and 14 (GND); CS is not connected.
+PiSCU-LAN finds out which Pi it runs on and reads the scope in its way. The installer sets
 up the audio port of a Pi 3, 4 or Zero 2 W (`deploy/piscu-scope-overlay.dts`); there is then no audio
 HAT possible, and Pi pins 35 and 40 must stay free. The Pi 1, 2 and the first Zero cannot run the
 64-bit system and are not supported.
@@ -145,25 +147,22 @@ streaming it could key the transmitter.
 ### Wiring the 13-pin ACC socket to the Pi (FTDX10/FTDX101)
 
 This cable carries the scope only; CAT and audio go over USB. The FT-710 does not need it. You need
-a 13-pin DIN plug, three 470 Ω resistors (two on a Pi 3, 4 or Zero 2 W) and five wires. **Switch off
-the radio and the Pi first.** The pins on the Pi differ per model; the wizard shows the ones for
-your Pi.
+a 13-pin DIN plug, two 470 Ω resistors and four wires. **Switch off the radio and the Pi first.**
+The wiring is the same on every Pi.
 
 The wizard and **Settings** also draw the Pi's 40-pin header with the pins to use marked, numbered as in
 Raspberry Pi's [documentation](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#gpio).
 
-#### Raspberry Pi 5
+![Wiring between the radio and the Pi: the ACC plug with three wires and two resistors to the 40-pin header, the link between ACC pins 11 and 12, and the USB cable](docs/images/wiring.svg)
 
-![Wiring between the radio and the Pi 5: the ACC plug with four wires and three resistors to the 40-pin header, the link between ACC pins 11 and 12, and the USB cable](docs/images/wiring.svg)
-
-On the Pi, the four wires sit next to each other in the outer row (the even pins):
+On the Pi, the three wires go to the outer row (the even pins):
 
 ```
             inner row   outer row (edge of the board)
-                 15  |  16   DATA 2
-                 17  |  18   CS
-                 19  |  20   GND
-                 21  |  22   CLOCK
+                 11  |  12   CLOCK
+                 13  |  14   GND
+                     ...
+                 37  |  38   DATA 2
 ```
 
 All 13 pins of the radio's socket:
@@ -171,11 +170,11 @@ All 13 pins of the radio's socket:
 | ACC pin | Name | Connect to |
 |---|---|---|
 | 1 | POWER ON | nothing |
-| **2** | GND | **Pi pin 20** |
+| **2** | GND | **Pi pin 14** |
 | 3 | DATA 1 | nothing |
-| **4** | DATA 2 | **Pi pin 16**, through 470 Ω |
-| **5** | CLOCK | **Pi pin 22**, through 470 Ω |
-| **6** | CS | **Pi pin 18**, through 470 Ω |
+| **4** | DATA 2 | **Pi pin 38** (GPIO 20), through 470 Ω |
+| **5** | CLOCK | **Pi pin 12** (GPIO 18), through 470 Ω |
+| 6 | CS | nothing |
 | 7 | 3.3 V | nothing |
 | 8 | 13.8 V | **nothing: this destroys the Pi** |
 | 9 | (PTT) | nothing |
@@ -184,26 +183,11 @@ All 13 pins of the radio's socket:
 | **12** | CNT TX | **ACC pin 11**, the same wire |
 | 13 | GND | nothing |
 
-#### Raspberry Pi 3, 4 or Zero 2 W
+On a Pi 3, 4 or Zero 2 W, connect nothing to Pi pins 35 and 40: the audio port uses them. Remove any
+audio HAT.
 
-The same plug and the same link between ACC pins 11 and 12, but other pins on the Pi, and no CS:
-
-| ACC pin | Name | Connect to |
-|---|---|---|
-| **2** | GND | **Pi pin 14**, beside the clock |
-| **4** | DATA 2 | **Pi pin 38** (GPIO 20), through 470 Ω |
-| **5** | CLOCK | **Pi pin 12** (GPIO 18), through 470 Ω |
-| 6 | CS | nothing |
-| **11** and **12** | CNT RX, CNT TX | each other, with a plain wire |
-| all others | | nothing, as on the Pi 5 |
-
-All three wires go to the outer row (the even pins), as on the Pi 5. Connect nothing to Pi pins 35 and
-40: the audio port uses them. Remove any audio HAT.
-
-A **Pi 5** can also be wired this way: choose **As a Pi 3 or 4** under *Pins on the Pi* in the wizard or in
-**Settings** (`pins = "pi3"` in `[scope]`). One cable then fits every Pi. Its PIO then passes on every bit,
-and PiSCU-LAN finds the frames in them as on a Pi 3 or 4. This has been checked in a simulator, not yet on
-a Pi 5 with a radio.
+A Pi 5 used to have a wiring of its own, with CS, on pins 16, 18, 20 and 22. It is gone: rewire such a
+cable to the pins above.
 
 #### For every Pi
 
@@ -211,7 +195,7 @@ a Pi 5 with a radio.
   solder side is the mirror image of the front.
 - **The link between 11 and 12** answers the radio's once-a-second "alive" message. Without it the
   radio sends no scope data.
-- **Before connecting the Pi,** check with a multimeter that there is no 13.8 V on the four wires
+- **Before connecting the Pi,** check with a multimeter that there is no 13.8 V on the three wires
   and no short to pin 8. The Pi's pins take 3.3 V at most. The
   [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum) project measured 3.3 V on
   these signals, and this wiring works between an FTDX10 and a Pi 5, Pi 4 and Pi 3 B+.

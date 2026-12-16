@@ -1,35 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 740" font-family="Segoe UI, Roboto, Arial, sans-serif" role="img" aria-labelledby="t d">
-<title id="t">Wiring between the radio and a Raspberry Pi 5</title>
-<desc id="d">ACC pin 5 CLOCK through 470 ohm to Pi pin 22. ACC pin 2 GND to Pi pin 20. ACC pin 6 CS through 470 ohm to Pi pin 18. ACC pin 4 DATA 2 through 470 ohm to Pi pin 16. ACC pin 11 to ACC pin 12 with a plain wire. A USB cable from the radio to any USB port of the Pi.</desc>
+<title id="t">Wiring between the radio and a Raspberry Pi</title>
+<desc id="d">The same on every Raspberry Pi. ACC pin 4 DATA 2 through 470 ohm to Pi pin 38. ACC pin 2 GND to Pi pin 14. ACC pin 5 CLOCK through 470 ohm to Pi pin 12. ACC pin 6 CS not connected. ACC pin 11 to ACC pin 12 with a plain wire. A USB cable from the radio to any USB port of the Pi.</desc>
 <rect width="1060" height="740" fill="#ffffff"/>
-<text x="30" y="38" font-size="22" font-weight="700" fill="#14262b" text-anchor="start">PiSCU-LAN: radio to Raspberry Pi 5</text>
+<text x="30" y="38" font-size="22" font-weight="700" fill="#14262b" text-anchor="start">PiSCU-LAN: radio to Raspberry Pi, the same on every model</text>
 <rect x="30" y="62" width="330" height="640" rx="8" fill="#eef3f4" stroke="#52676d" stroke-width="1.5"/>
 <text x="50" y="92" font-size="17" font-weight="700" fill="#14262b" text-anchor="start">Radio, rear side</text>
 <text x="50" y="113" font-size="13" font-weight="400" fill="#52676d" text-anchor="start">FTDX10, FTDX101D, FTDX101MP</text>
 <rect x="50" y="130" width="290" height="400" rx="8" fill="#ffffff" stroke="#52676d" stroke-width="1.5"/>
 <text x="66" y="156" font-size="16" font-weight="700" fill="#14262b" text-anchor="start">ACC plug, 13-pin DIN</text>
-<circle cx="300" cy="200" r="13" fill="#7a3fb0"/>
-<text x="300" y="205" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">5</text>
-<text x="66" y="205" font-size="15" font-weight="600" fill="#14262b" text-anchor="start">CLOCK</text>
+<circle cx="300" cy="200" r="13" fill="#1565c0"/>
+<text x="300" y="205" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+<text x="66" y="205" font-size="15" font-weight="600" fill="#14262b" text-anchor="start">DATA 2</text>
 <rect x="390" y="189" width="76" height="22" rx="4" fill="#f7e7c1" stroke="#8a6a1f" stroke-width="1.5"/>
 <text x="428" y="205" font-size="13" font-weight="600" fill="#14262b" text-anchor="middle">470 Ω</text>
-<text x="482" y="192" font-size="14" font-weight="600" fill="#7a3fb0" text-anchor="start">Pi pin 22 (GPIO 25)</text>
+<text x="482" y="192" font-size="14" font-weight="600" fill="#1565c0" text-anchor="start">Pi pin 38 (GPIO 20)</text>
 <circle cx="300" cy="240" r="13" fill="#222222"/>
 <text x="300" y="245" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">2</text>
 <text x="66" y="245" font-size="15" font-weight="600" fill="#14262b" text-anchor="start">GND</text>
-<text x="482" y="232" font-size="14" font-weight="600" fill="#222222" text-anchor="start">Pi pin 20 (GND)</text>
-<circle cx="300" cy="280" r="13" fill="#0f7a43"/>
-<text x="300" y="285" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">6</text>
-<text x="66" y="285" font-size="15" font-weight="600" fill="#14262b" text-anchor="start">CS</text>
+<text x="482" y="232" font-size="14" font-weight="600" fill="#222222" text-anchor="start">Pi pin 14 (GND)</text>
+<circle cx="300" cy="280" r="13" fill="#7a3fb0"/>
+<text x="300" y="285" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">5</text>
+<text x="66" y="285" font-size="15" font-weight="600" fill="#14262b" text-anchor="start">CLOCK</text>
 <rect x="390" y="269" width="76" height="22" rx="4" fill="#f7e7c1" stroke="#8a6a1f" stroke-width="1.5"/>
 <text x="428" y="285" font-size="13" font-weight="600" fill="#14262b" text-anchor="middle">470 Ω</text>
-<text x="482" y="272" font-size="14" font-weight="600" fill="#0f7a43" text-anchor="start">Pi pin 18 (GPIO 24)</text>
-<circle cx="300" cy="320" r="13" fill="#1565c0"/>
-<text x="300" y="325" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">4</text>
-<text x="66" y="325" font-size="15" font-weight="600" fill="#14262b" text-anchor="start">DATA 2</text>
-<rect x="390" y="309" width="76" height="22" rx="4" fill="#f7e7c1" stroke="#8a6a1f" stroke-width="1.5"/>
-<text x="428" y="325" font-size="13" font-weight="600" fill="#14262b" text-anchor="middle">470 Ω</text>
-<text x="482" y="312" font-size="14" font-weight="600" fill="#1565c0" text-anchor="start">Pi pin 16 (GPIO 23)</text>
+<text x="482" y="272" font-size="14" font-weight="600" fill="#7a3fb0" text-anchor="start">Pi pin 12 (GPIO 18)</text>
+<circle cx="300" cy="320" r="13" fill="#8a979b"/>
+<text x="300" y="325" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">6</text>
+<text x="66" y="325" font-size="15" font-weight="600" fill="#8a979b" text-anchor="start">CS</text>
+<text x="390" y="325" font-size="14" font-weight="600" fill="#8a979b" text-anchor="start">not connected</text>
 <circle cx="300" cy="380" r="13" fill="#b3540b"/>
 <text x="300" y="385" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">11</text>
 <text x="66" y="385" font-size="15" font-weight="600" fill="#14262b" text-anchor="start">CNT RX</text>
@@ -40,7 +38,7 @@
 <text x="203" y="405" font-size="13" font-weight="600" fill="#b3540b" text-anchor="end">wire link</text>
 <text x="66" y="452" font-size="13" font-weight="400" fill="#52676d" text-anchor="start">This link stays inside the plug.</text>
 <rect x="62" y="464" width="266" height="56" rx="6" fill="#fdeee8" stroke="#a8330a" stroke-width="1.5"/>
-<text x="74" y="486" font-size="13" font-weight="600" fill="#a8330a" text-anchor="start">Leave 1, 3, 7, 8, 9, 10 and 13 open.</text>
+<text x="74" y="486" font-size="13" font-weight="600" fill="#a8330a" text-anchor="start">Leave 1, 3, 6 to 10 and 13 open.</text>
 <text x="74" y="507" font-size="13" font-weight="600" fill="#a8330a" text-anchor="start">Pin 8 carries 13.8 V: it destroys the Pi.</text>
 <rect x="50" y="560" width="290" height="120" rx="8" fill="#ffffff" stroke="#52676d" stroke-width="1.5"/>
 <text x="66" y="588" font-size="16" font-weight="700" fill="#14262b" text-anchor="start">USB socket, type B</text>
@@ -48,7 +46,7 @@
 <rect x="262" y="626" width="58" height="36" rx="4" fill="#d5dee0" stroke="#52676d" stroke-width="1.5"/>
 <rect x="274" y="636" width="34" height="16" rx="2" fill="#ffffff" stroke="#52676d" stroke-width="1.5"/>
 <rect x="560" y="410" width="420" height="260" rx="12" fill="#dff0e4" stroke="#10703f" stroke-width="2"/>
-<text x="580" y="560" font-size="20" font-weight="700" fill="#10703f" text-anchor="start">Raspberry Pi 5</text>
+<text x="580" y="560" font-size="20" font-weight="700" fill="#10703f" text-anchor="start">Raspberry Pi 3, 4 or 5</text>
 <text x="580" y="582" font-size="13" font-weight="400" fill="#3c5a48" text-anchor="start">seen from above, USB ports on the right</text>
 <rect x="597" y="424" width="368" height="46" rx="3" fill="#20282b"/>
 <circle cx="610" cy="436" r="4.5" fill="#d9b24a"/>
@@ -94,20 +92,16 @@
 <text x="578" y="441" font-size="12" font-weight="400" fill="#10703f" text-anchor="middle">2</text>
 <text x="578" y="463" font-size="12" font-weight="400" fill="#10703f" text-anchor="middle">1</text>
 <text x="597" y="492" font-size="13" font-weight="400" fill="#3c5a48" text-anchor="start">40-pin header: the wires go to the outer row (even pins)</text>
-<path d="M313 200 H790 V436" fill="none" stroke="#7a3fb0" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="790" cy="436" r="6" fill="#7a3fb0" stroke="#fff" stroke-width="1.5"/>
+<path d="M313 200 H934 V436" fill="none" stroke="#1565c0" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="934" cy="436" r="6" fill="#1565c0" stroke="#fff" stroke-width="1.5"/>
 <rect x="390" y="189" width="76" height="22" rx="4" fill="#f7e7c1" stroke="#8a6a1f" stroke-width="1.5"/>
 <text x="428" y="205" font-size="13" font-weight="600" fill="#14262b" text-anchor="middle">470 Ω</text>
-<path d="M313 240 H772 V436" fill="none" stroke="#222222" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="772" cy="436" r="6" fill="#222222" stroke="#fff" stroke-width="1.5"/>
-<path d="M313 280 H754 V436" fill="none" stroke="#0f7a43" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="754" cy="436" r="6" fill="#0f7a43" stroke="#fff" stroke-width="1.5"/>
+<path d="M313 240 H718 V436" fill="none" stroke="#222222" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="718" cy="436" r="6" fill="#222222" stroke="#fff" stroke-width="1.5"/>
+<path d="M313 280 H700 V436" fill="none" stroke="#7a3fb0" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="700" cy="436" r="6" fill="#7a3fb0" stroke="#fff" stroke-width="1.5"/>
 <rect x="390" y="269" width="76" height="22" rx="4" fill="#f7e7c1" stroke="#8a6a1f" stroke-width="1.5"/>
 <text x="428" y="285" font-size="13" font-weight="600" fill="#14262b" text-anchor="middle">470 Ω</text>
-<path d="M313 320 H736 V436" fill="none" stroke="#1565c0" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="736" cy="436" r="6" fill="#1565c0" stroke="#fff" stroke-width="1.5"/>
-<rect x="390" y="309" width="76" height="22" rx="4" fill="#f7e7c1" stroke="#8a6a1f" stroke-width="1.5"/>
-<text x="428" y="325" font-size="13" font-weight="600" fill="#14262b" text-anchor="middle">470 Ω</text>
 <rect x="936" y="506" width="56" height="42" rx="4" fill="#d5dee0" stroke="#52676d" stroke-width="1.5"/>
 <text x="964" y="532" font-size="14" font-weight="600" fill="#14262b" text-anchor="middle">USB</text>
 <rect x="936" y="558" width="56" height="42" rx="4" fill="#d5dee0" stroke="#52676d" stroke-width="1.5"/>
@@ -116,8 +110,8 @@
 <text x="964" y="639" font-size="14" font-weight="600" fill="#14262b" text-anchor="middle">LAN</text>
 <text x="926" y="639" font-size="13" font-weight="400" fill="#3c5a48" text-anchor="end">cable to the router</text>
 <rect x="580" y="652" width="64" height="24" rx="4" fill="#d5dee0" stroke="#52676d" stroke-width="1.5"/>
-<text x="612" y="669" font-size="13" font-weight="600" fill="#14262b" text-anchor="middle">USB-C</text>
-<text x="580" y="644" font-size="13" font-weight="400" fill="#3c5a48" text-anchor="start">power: 5 V, 5 A</text>
+<text x="612" y="669" font-size="13" font-weight="600" fill="#14262b" text-anchor="middle">power</text>
+<text x="580" y="644" font-size="13" font-weight="400" fill="#3c5a48" text-anchor="start">power: the Pi's own supply</text>
 <path d="M320 644 H420 V712 H1026 V527 H992" fill="none" stroke="#0b5563" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="440" y="702" font-size="15" font-weight="600" fill="#0b5563" text-anchor="start">USB A-B cable: to any of the four USB-A sockets of the Pi</text>
 </svg>

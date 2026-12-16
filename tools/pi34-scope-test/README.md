@@ -23,7 +23,7 @@ frames. The waterfall shows real signals. The Zero 2 W has not been tried yet.
 | 2 GND | **14** (GND) | any GND pin works; 14 is beside the clock |
 | 11 and 12 | not to the Pi | joined with a plain wire |
 
-These are **not** the pins that the Pi 5 uses. Leave ACC pin 6 (CS) open. Connect nothing to Pi pins 35 and 40:
+PiSCU-LAN uses these pins on every Pi, the Pi 5 too. Leave ACC pin 6 (CS) open. Connect nothing to Pi pins 35 and 40:
 the audio port drives them during the test. Remove any audio HAT.
 
 The USB cable to the radio is not needed for this test.
