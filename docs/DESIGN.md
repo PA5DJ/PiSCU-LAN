@@ -242,6 +242,21 @@ ACC ──470 Ω──► GPIO 18 (clock), 20 (data) ──► audio port ──
   is in its place. A missed clock costs a few frames, never a wrong one.
 - `scope.method` (`auto`, `pio`, `pcm`) chooses; `auto` follows `/proc/device-tree/model`.
 
+### A Pi 5 wired as a Pi 3 or 4
+
+With `scope.pins = "pi3"` a Pi 5 reads the same wires (clock GPIO 18, data GPIO 20, no CS) with a second
+PIO program in `native/piscu-acc-pio.c`, started with `-p`. Within a frame the clock is never high for
+long (a few microseconds between bytes); between frames it stays high for about 3.5 ms. The program
+counts 65 536 turns of a two-instruction loop with the clock high (about 0.65 ms) and then takes the next
+32 768 bits as a frame. The helper only passes on a frame that ends in zeros: one that a missed clock
+pulse shifted does not, and the next pause puts it back in step.
+
+| Checked | How |
+|---|---|
+| The PIO program | `tests/test_acc_pio.py` runs its very words in a simulator with real FTDX10 frames: starting halfway, and with a clock pulse missed |
+| The helper | the same file compiles it against a stand-in for piolib and feeds it frames out of step |
+| On a real Pi 5 with a radio | Not yet |
+
 | Checked | How |
 |---|---|
 | Finding the frames | `tests/test_acc_pcm.py`: real FTDX10 and FTDX101 frames, as the audio port gives them, starting anywhere, in any pieces, with a clock missed or counted twice; the same frames as the test tool |

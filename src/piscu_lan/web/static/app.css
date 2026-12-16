@@ -26,6 +26,15 @@ h2 { font-size: 20px; margin: 32px 0 10px; }
 label { display: block; margin: 16px 0; font-weight: 600; }
 input, select { display: block; width: 100%; max-width: 400px; min-height: 44px; margin-top: 4px; padding: 8px 10px; font: inherit; font-weight: 400; color: inherit; background: var(--panel); border: 1px solid var(--soft); border-radius: 6px; }
 small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); margin-top: 4px; }
+.pinout { margin: 16px 0; }
+.pinout svg { display: block; width: 100%; max-width: 560px; height: auto; }
+.pinout figcaption { color: var(--soft); font-size: 14px; }
+.pinout .pad { stroke: var(--line); stroke-width: 1; }
+.pinout .num { font-size: 8px; text-anchor: middle; dominant-baseline: central; fill: #fff; }
+.pinout .name { font-size: 11px; fill: var(--soft); dominant-baseline: central; }
+.pinout .use { font-size: 12px; font-weight: 700; fill: var(--ink); dominant-baseline: central; }
+.pinout .used .pad { stroke: var(--ink); stroke-width: 3; }
+.pinout .free .use { fill: var(--warn); }
 .frames { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .frame { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0 18px 18px; }
 .frame > h2 { font-size: 17px; margin: 0 -18px 16px; padding: 9px 18px; background: var(--title); border-bottom: 1px solid var(--line); border-radius: 7px 7px 0 0; }

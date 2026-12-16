@@ -63,7 +63,7 @@ and FTDX101:
 
 | Pi | Reads the scope with | Scope wired to Pi pins | Tried |
 |---|---|---|---|
-| **Pi 5**, Pi 500, CM5 | **PIO** in its RP1 chip: small programs that read the pins apart from Linux | 16, 18, 22 and GND 20 | Pi 5: everything |
+| **Pi 5**, Pi 500, CM5 | **PIO** in its RP1 chip: small programs that read the pins apart from Linux | 16, 18, 22 and GND 20; or, your choice, as a Pi 3 or 4 | Pi 5: everything, with the first wiring |
 | **Pi 4**, Pi 400, CM4 | its **audio port** (PCM), which can follow the radio's clock | 12, 38 and GND 39; CS not connected | the scope, with a [separate test](tools/pi34-scope-test/README.md) |
 | **Pi 3**, CM3 | the same | the same | the same, on a Pi 3 B+ |
 | **Zero 2 W** | the same | the same | not yet |
@@ -142,6 +142,9 @@ a 13-pin DIN plug, three 470 Ω resistors (two on a Pi 3, 4 or Zero 2 W) and fiv
 the radio and the Pi first.** The pins on the Pi differ per model; the wizard shows the ones for
 your Pi.
 
+The wizard and **Settings** also draw the Pi's 40-pin header with the pins to use marked, numbered as in
+Raspberry Pi's [documentation](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#gpio).
+
 #### Raspberry Pi 5
 
 ![Wiring between the radio and the Pi 5: the ACC plug with four wires and three resistors to the 40-pin header, the link between ACC pins 11 and 12, and the USB cable](docs/images/wiring.svg)
@@ -188,6 +191,10 @@ The same plug and the same link between ACC pins 11 and 12, but other pins on th
 | all others | | nothing, as on the Pi 5 |
 
 Connect nothing to Pi pins 35 and 40: the audio port uses them. Remove any audio HAT.
+
+A **Pi 5** can also be wired this way: choose **As a Pi 3 or 4** under *Pins on the Pi* in the wizard or in
+**Settings** (`pins = "pi3"` in `[scope]`). One cable then fits every Pi. Its PIO finds the frames by the
+pause between them instead of by CS; this has been checked in a simulator, not yet on a Pi 5 with a radio.
 
 #### For every Pi
 
@@ -265,7 +272,8 @@ with captures of Yaesu's own software and a real SCU-LAN10.
 ## CAT over Bluetooth
 
 The Pi can also give a program the radio's CAT port as a Bluetooth serial port (SPP), for a computer or
-Android device without a network. It carries CAT only, no sound or scope. One client can be connected at a
+Android device without a network. The web interface only offers it when the Pi has Bluetooth: not on a
+Compute Module without wireless, or with `dtoverlay=disable-bt`. It carries CAT only, no sound or scope. One client can be connected at a
 time, on the network or on Bluetooth; the other has to wait. iPhones and iPads do not support SPP.
 
 1. In the web interface, open **Bluetooth**, switch it on and choose **Pair a new device**.

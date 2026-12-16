@@ -37,7 +37,16 @@ def ftdx10_frames():
 # --------------------------------------------------------------- PIO program
 
 SOURCE = (ROOT / "native" / "piscu-acc-pio.c").read_text()
-PROGRAM = [int(w, 16) for w in re.findall(r"^\s+(0x[0-9a-f]{4}), /\*", SOURCE, re.MULTILINE)]
+
+
+def program(name):
+    """The words of one of the helper's PIO programs."""
+    block = SOURCE.split(f"{name}[] = {{", 1)[1].split("};", 1)[0]
+    return [int(w, 16) for w in re.findall(r"^\s+(0x[0-9a-f]{4}), /\*", block, re.MULTILINE)]
+
+
+PROGRAM = program("acc_instructions")
+GAP_PROGRAM = program("gap_instructions")  # wired as a Pi 3 or 4: no CS
 DATA_PIN, CS_PIN, CLOCK_PIN = 1, 2, 4
 MASK = 0xFFFFFFFF
 
@@ -133,6 +142,7 @@ def transfers(pio):
 
 def test_program_fits_and_has_no_gaps():
     assert len(PROGRAM) == 24  # RP1 has room for 32
+    assert len(GAP_PROGRAM) == 24
 
 
 def test_pio_reads_real_frames():
@@ -175,6 +185,75 @@ def test_pio_counts_the_missing_bits(bits):
     assert [missing for _, missing in transfers(pio)] == [32768 - bits]
 
 
+# ------------------------------------- without CS, on the pins of a Pi 3 or 4
+
+PAUSE = 140_000  # steps of clock high between frames: 3.5 ms on the Pi would be 700 000
+BYTE_PAUSE = 1_000  # after every 8 clock pulses: about 5 us
+
+
+def send_bytes(pio, data, skip_bits=0, drop=None):
+    """As the radio sends it, without CS: a pause after every byte, a long one after the frame.
+    ``drop``: the bit whose clock pulse the Pi misses."""
+    every = [b >> i & 1 for b in data for i in range(7, -1, -1)]
+    for i, bit in enumerate(every):
+        if i < skip_bits:
+            continue
+        if i == drop:
+            play(pio, CLOCK_PIN | bit, 2 * HALF_BIT)
+        else:
+            play(pio, bit, HALF_BIT)
+            play(pio, CLOCK_PIN | bit, HALF_BIT)
+        if i % 8 == 7:
+            play(pio, CLOCK_PIN, BYTE_PAUSE)
+    play(pio, CLOCK_PIN, PAUSE)
+
+
+def gap_transfers(pio):
+    """Frames as DMA delivers them; the status words are always all ones."""
+    assert len(pio.fifo) % 1032 == 0
+    out = []
+    for i in range(0, len(pio.fifo), 1032):
+        words = pio.fifo[i : i + 1032]
+        assert words[1024:] == [MASK] * 8
+        out.append(b"".join(w.to_bytes(4, "big") for w in words[:1024]))
+    return out
+
+
+def ends_right(frame):
+    """As the helper checks it: the zeros every frame ends with."""
+    return not any(frame[-240 * 4 :])
+
+
+def test_without_cs_the_pause_marks_the_frames():
+    frames = ftdx10_frames()[:2]
+    pio = Pio(GAP_PROGRAM)
+    play(pio, CLOCK_PIN, PAUSE)
+    for f in frames:
+        send_bytes(pio, f)
+    assert gap_transfers(pio) == frames and all(ends_right(f) for f in frames)
+
+
+def test_without_cs_a_start_halfway_waits_for_the_pause():
+    good = ftdx10_frames()[0]
+    pio = Pio(GAP_PROGRAM)
+    send_bytes(pio, good, skip_bits=20000)  # radio was already sending: nothing yet
+    assert pio.fifo == []
+    send_bytes(pio, good)
+    assert gap_transfers(pio) == [good]
+
+
+def test_without_cs_a_missed_clock_spoils_two_frames_that_the_helper_refuses():
+    a, b, c = ftdx10_frames()[:3]
+    pio = Pio(GAP_PROGRAM)
+    play(pio, CLOCK_PIN, PAUSE)
+    send_bytes(pio, a, drop=5000)
+    send_bytes(pio, b)
+    send_bytes(pio, c)
+    got = gap_transfers(pio)
+    # The spoiled one takes the start of the next frame: it does not end in zeros.
+    assert not ends_right(got[0]) and got[-1] == c and all(ends_right(f) == (f in (b, c)) for f in got)
+
+
 # ------------------------------------------------- the helper around the PIO
 
 CC = os.environ.get("CC", "").split() or [c for c in [shutil.which("cc")] if c]
@@ -190,10 +269,11 @@ def helper(tmp_path_factory):
     args = ["-Wall", "-Werror", "-O1", "-I", str(ROOT / "tests/piolib"), "-o", str(exe), str(ROOT / "native/piscu-acc-pio.c")]
     subprocess.run([*CC, *args], check=True)
 
-    def run(words):
+    def run(words, *args):
         words = words[: len(words) // 1032 * 1032]
         (folder / "dma").write_bytes(struct.pack(f"={len(words)}I", *words))
-        done = subprocess.run([str(exe)], env={**os.environ, "PISCU_TEST_DMA": str(folder / "dma")}, capture_output=True)
+        env = {**os.environ, "PISCU_TEST_DMA": str(folder / "dma")}
+        done = subprocess.run([str(exe), *args], env=env, capture_output=True)
         out = done.stdout
         assert len(out) % 4096 == 0
         return [out[i : i + 4096] for i in range(0, len(out), 4096)], done.stderr.decode()
@@ -224,6 +304,18 @@ def test_helper_gets_in_step_by_itself(helper, old):
     assert log.count("in step") == 1
     frames, _ = helper(words[:-2064] + dma(a, missing=1) + dma(b) + dma(c) + dma(a))
     assert frames == [a, b, silent, c, a, b, c]
+
+
+def test_helper_without_cs_refuses_frames_out_of_step(helper):
+    a, b, c = ftdx10_frames()[:3]
+    shifted = a[1:] + b[:1]  # as a missed clock pulse leaves it: the end is the start of the next
+    frames, log = helper(dma(a, missing=0) + dma(shifted) + dma(b) + dma(c), "-p")
+    assert frames == [a, b, c]
+    assert "1 frames out of step" in log and "without CS" in log
+
+
+def test_helper_refuses_bad_arguments(helper):
+    assert "usage" in helper([], "-x")[1]
 
 
 # --------------------------------------------------------------- the frames

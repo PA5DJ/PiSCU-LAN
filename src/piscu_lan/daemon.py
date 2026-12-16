@@ -53,10 +53,12 @@ def make_scope(cfg: ScopeConfig):
         return SimulatedScope(fps=cfg.max_fps)
     if cfg.source == "acc":
         method = detect.acc_method(cfg.method)
-        log.info("scope from the ACC socket through the %s", "audio port (PCM)" if method == detect.PCM else "PIO")
         if method == detect.PCM:
+            log.info("scope from the ACC socket through the audio port (PCM), pins 12 and 38")
             return AccPcmScope(transform=cfg.transform, max_fps=cfg.max_fps)
-        return AccPioScope(cfg.gpio, transform=cfg.transform, max_fps=cfg.max_fps)
+        pcm_pins = cfg.pins == "pi3"
+        log.info("scope from the ACC socket through the PIO, %s", "pins 12 and 38 as a Pi 3 or 4" if pcm_pins else f"GPIO {cfg.gpio} to {cfg.gpio + 2}")
+        return AccPioScope(cfg.gpio, transform=cfg.transform, max_fps=cfg.max_fps, pcm_pins=pcm_pins)
     if cfg.source == "ft4222":
         from .scope.ft4222 import FT4222Device
 

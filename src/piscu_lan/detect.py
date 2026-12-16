@@ -17,6 +17,7 @@ AUTO = "auto"
 CP2105_USB_ID = (0x10C4, 0xEA70)
 ASOUND_CARDS = Path("/proc/asound/cards")
 PIO_DEVICE = Path("/dev/pio0")
+BLUETOOTH = Path("/sys/class/bluetooth")
 MODEL_FILE = Path("/proc/device-tree/model")
 #: The sound card that deploy/piscu-scope-overlay.dts makes of the audio port.
 PCM_CARD = "piscuscope"
@@ -104,13 +105,14 @@ def acc_method(setting: str = AUTO, model: str | None = None) -> str:
     return scope_method(pi_model() if model is None else model) or PIO
 
 
-def scope_wiring(method: str, gpio: int = 23) -> list[list[str]]:
-    """Rows of signal, radio's ACC pin and Pi pin, for the wiring table."""
+def scope_wiring(method: str, gpio: int = 23, pins: str = "pi5") -> list[list[str]]:
+    """Rows of signal, radio's ACC pin and Pi pin, for the wiring table.
+    ``pins = "pi3"``: a Pi 5 wired as a Pi 3 or 4, which its PIO can read too."""
     def pin(n: int) -> str:
         return f"pin {HEADER[n]} (GPIO {n})" if n in HEADER else f"GPIO {n}"
 
-    if method == PCM:
-        # The audio port's own pins: they cannot be chosen.
+    if method == PCM or pins == "pi3":
+        # The audio port's own pins: on a Pi 3 or 4 they cannot be chosen.
         return [["Clock", "pin 5", pin(18)], ["Data (DATA2)", "pin 4", pin(20)],
                 ["CS", "pin 6", "not connected"], ["Ground, no resistor", "pin 2", "pin 39 (GND)"]]
     return [["Data (DATA2)", "pin 4", pin(gpio)], ["CS", "pin 6", pin(gpio + 1)],
@@ -136,6 +138,15 @@ def scope_ready(method: str, cards_file: Path = ASOUND_CARDS) -> tuple[bool, str
     return False, "This Pi cannot read the scope from the ACC socket: that needs a Raspberry Pi 3, 4, 5 or Zero 2 W."
 
 
+def has_bluetooth(folder: Path = BLUETOOTH) -> bool:
+    """Whether Linux sees a Bluetooth adapter. The Pi 3, 4, 5 and Zero 2 W have one on the board,
+    unless it is switched off (dtoverlay=disable-bt) or it is a Compute Module without wireless."""
+    try:
+        return any(entry.name.startswith("hci") for entry in folder.iterdir())
+    except OSError:
+        return False
+
+
 def report() -> str:
     """What ``auto`` would choose, for ``piscu-lan --detect``."""
     lines = []
@@ -144,6 +155,7 @@ def report() -> str:
             lines.append(f"{name + ':':<12}{find()}")
         except DetectError as exc:
             lines.append(f"{name + ':':<12}{exc}")
+    lines.append(f"{'Bluetooth:':<12}{'yes' if has_bluetooth() else 'none found'}")
     model = pi_model()
     method = scope_method(model)
     lines.append(f"{'Pi:':<12}{model or 'not a Raspberry Pi'}")

@@ -150,6 +150,25 @@ def test_each_pi_has_its_method(model, tmp_path):
     assert detect.acc_method("pcm", model) == "pcm"
 
 
+def test_bluetooth_only_with_an_adapter(tmp_path):
+    folder = tmp_path / "bluetooth"
+    assert not detect.has_bluetooth(folder)  # no Bluetooth at all in Linux
+    folder.mkdir()
+    assert not detect.has_bluetooth(folder)
+    (folder / "hci0").mkdir()
+    assert detect.has_bluetooth(folder)
+
+
+def test_pi5_can_be_wired_as_a_pi3():
+    assert detect.scope_wiring("pio", 23, "pi3") == detect.scope_wiring("pcm")
+    cfg = parse(tomllib.loads('[scope]\nsource = "acc"\nmethod = "pio"\npins = "pi3"\n'))
+    scope = make_scope(cfg.scope)
+    assert type(scope) is AccPioScope and scope.command[1:] == ["-p"]
+    assert make_scope(parse(tomllib.loads('[scope]\nsource = "acc"\nmethod = "pio"\n')).scope).command[1:] == ["-g", "23"]
+    with pytest.raises(ConfigError):
+        parse(tomllib.loads('[scope]\npins = "pi4"\n'))
+
+
 def test_no_model_file_is_no_pi(tmp_path):
     assert detect.pi_model(tmp_path / "none") == ""
 

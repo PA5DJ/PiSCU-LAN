@@ -160,7 +160,7 @@ settings come back by themselves.
 
 ![Bluetooth page while a device is pairing](images/bluetooth.png)
 
-Gives a program the radio's CAT port as a serial port, without sound or scope. Switch it on, choose **Pair a
+Only in the menu when the Pi has Bluetooth. Gives a program the radio's CAT port as a serial port, without sound or scope. Switch it on, choose **Pair a
 new device** and compare the codes.
 
 ### Users

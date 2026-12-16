@@ -34,10 +34,12 @@ HELPER = "piscu-acc-pio"
 DEFAULT_GPIO = 23  # DATA; CS and CLOCK are the next two
 
 
-def helper_command(gpio: int = DEFAULT_GPIO) -> list[str]:
-    """The installer puts the helper next to this program's Python."""
+def helper_command(gpio: int = DEFAULT_GPIO, pcm_pins: bool = False) -> list[str]:
+    """The installer puts the helper next to this program's Python.
+    ``pcm_pins``: wired as a Pi 3 or 4 (clock GPIO 18, data GPIO 20, no CS)."""
     beside = Path(sys.executable).parent / HELPER
-    return [str(beside) if beside.exists() else shutil.which(HELPER) or HELPER, "-g", str(gpio)]
+    program = str(beside) if beside.exists() else shutil.which(HELPER) or HELPER
+    return [program, "-p"] if pcm_pins else [program, "-g", str(gpio)]
 
 
 class AccPioScope:
@@ -50,9 +52,10 @@ class AccPioScope:
         max_fps: float = 25.0,
         retry: float = 2.0,
         command: Sequence[str] | None = None,
+        pcm_pins: bool = False,
     ) -> None:
         usb_to_network(bytes(SCOPE_BODY_LEN), transform)  # validate early
-        self.command = list(command or helper_command(gpio))
+        self.command = list(command or helper_command(gpio, pcm_pins))
         self.transform = transform
         self.limiter = RateLimiter(max_fps)
         self.retry = retry
@@ -168,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--method", choices=["auto", detect.PIO, detect.PCM], default="auto",
                     help="pio: Raspberry Pi 5; pcm: Pi 3, 4 or Zero 2 W (default: as this Pi)")
     ap.add_argument("--gpio", type=int, default=DEFAULT_GPIO, help="pio: GPIO of DATA; CS and CLOCK are the next two")
+    ap.add_argument("--pcm-pins", action="store_true", help="pio: wired as a Pi 3 or 4 (pins 12 and 38, no CS)")
     ap.add_argument("--frames", type=int, default=50)
     ap.add_argument("--out", type=Path, help="append raw 4096-byte frames to this file")
     args = ap.parse_args(argv)
@@ -175,7 +179,10 @@ def main(argv: list[str] | None = None) -> int:
     method = args.method if args.method != "auto" else detect.scope_method(detect.pi_model()) or detect.PIO
     print(f"Reading through the {'audio port (PCM)' if method == detect.PCM else 'PIO'}.")
     print("Stop the service first if it runs: sudo systemctl stop piscu-lan")
-    scope = AccPcmScope(max_fps=0) if method == detect.PCM else AccPioScope(args.gpio, max_fps=0)
+    if method == detect.PCM:
+        scope = AccPcmScope(max_fps=0)
+    else:
+        scope = AccPioScope(args.gpio, max_fps=0, pcm_pins=args.pcm_pins)
     return asyncio.run(dump(scope, args.frames, args.out))
 
 

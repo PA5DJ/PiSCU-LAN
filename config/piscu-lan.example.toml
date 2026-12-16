@@ -75,6 +75,9 @@ source = "simulate"
 # (deploy/piscu-scope-overlay.dts); always CLOCK on GPIO 18, DATA on GPIO 20.
 method = "auto"
 gpio = 23                    # acc, pio: GPIO of DATA; CS is the next one, CLOCK the one after
+# acc, pio: "pi5" uses gpio above, with CS. "pi3" wires a Pi 5 as a Pi 3 or 4: CLOCK on
+# GPIO 18 (pin 12), DATA on GPIO 20 (pin 38), no CS; the PIO finds a frame by the pause before it.
+pins = "pi5"
 description = "FT4222 A"     # ft4222: USB descriptor of the FT4222 interface
 library = ""                 # ft4222: path to libft4222.so if not on the default path
 max_fps = 25                 # the real unit sends about 25 frames/s

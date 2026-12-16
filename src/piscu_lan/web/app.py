@@ -22,7 +22,7 @@ from pathlib import Path
 
 from .. import __version__, detect, settings
 from ..bluetooth import BluetoothError
-from ..config import Config, ConfigError, parse
+from ..config import SCOPE_PINS, Config, ConfigError, parse
 from ..network import Network, NetworkError
 from ..protocol.messages import scope_main_row
 from ..probe import probe_radio
@@ -286,7 +286,9 @@ class WebApp:
                 "board": model,
                 "board_method": detect.scope_method(model),  # "" if it cannot read the ACC scope
                 "scope": {"ok": ready, "text": text, "method": method},
-                "wiring": detect.scope_wiring(method, self.config.scope.gpio),
+                "wiring": detect.scope_wiring(method, self.config.scope.gpio, self.config.scope.pins),
+                # A Pi 5 can be wired either way; the wizard shows both.
+                "wirings": {pins: detect.scope_wiring(method, self.config.scope.gpio, pins) for pins in SCOPE_PINS},
             }
 
         return Response.json(await asyncio.to_thread(find))
@@ -302,7 +304,8 @@ class WebApp:
                 raise HttpError(404, str(exc)) from None
 
     async def get_settings(self, request: Request) -> Response:
-        return Response.json(settings.current(self.data))
+        # The Bluetooth page is only offered when the Pi has Bluetooth.
+        return Response.json(settings.current(self.data) | {"has_bluetooth": detect.has_bluetooth()})
 
     async def put_settings(self, request: Request) -> Response:
         form = request.json()

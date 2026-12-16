@@ -508,6 +508,26 @@ def test_defaults_are_the_installers():
     assert settings.reset({"web": {"port": 8080, "setup_minutes": 30}}, "000001")["web"] == {"port": 8080, "setup_code": "000001"}
 
 
+def test_pi5_offers_both_wirings_and_bluetooth_only_when_there(tmp_path, monkeypatch):
+    monkeypatch.setattr(detect, "pi_model", lambda: "Raspberry Pi 5 Model B Rev 1.0")
+
+    async def test(app, browser, path):
+        assert (await browser("/api/login", {"code": "123456"}))[0] == 200
+        found = (await browser("/api/devices"))[1]
+        assert found["board_method"] == "pio" and set(found["wirings"]) == {"pi5", "pi3"}
+        assert ["Clock", "pin 5", "pin 12 (GPIO 18)"] in found["wirings"]["pi3"]
+        assert ["Clock", "pin 5", "pin 22 (GPIO 25)"] in found["wirings"]["pi5"]
+        for there in (False, True):
+            monkeypatch.setattr(detect, "has_bluetooth", lambda: there)
+            assert (await browser("/api/settings"))[1]["has_bluetooth"] is there
+        assert (await browser("/api/settings", WIZARD | {"pins": "pi3"}))[0] == 200
+        assert tomllib.loads(path.read_text())["scope"]["pins"] == "pi3"
+        assert (await browser("/api/settings"))[1]["pins"] == "pi3"
+        assert (await browser("/api/settings", {"pins": "pi4"}))[0] == 400
+
+    with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n[network]\nbase_port = %d\n' % free_udp_base())
+
+
 def test_wiring_follows_the_pi(tmp_path, monkeypatch):
     monkeypatch.setattr(detect, "pi_model", lambda: "Raspberry Pi 4 Model B Rev 1.1")
 

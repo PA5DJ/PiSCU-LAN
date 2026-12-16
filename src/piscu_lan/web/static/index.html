@@ -94,12 +94,18 @@
         <div id="wiring" class="frame wide">
           <h2>Wiring</h2>
           <p class="warning">Switch off both the radio and the Pi before wiring. Connect nothing else: other ACC pins carry 13.8&nbsp;V and can destroy the Pi.</p>
+          <label id="w-pins-choice" hidden>Pins on the Pi
+            <select id="w-pins" name="pins" data-pins></select>
+            <small>A Raspberry Pi 5 reads either wiring. Take the second to move one cable between a Pi 5 and a Pi 3 or 4.</small></label>
           <p>Put a 470&nbsp;Ω resistor in each signal line to the Pi. <span id="w-board"></span></p>
           <table>
             <thead><tr><th>Signal</th><th>Radio, ACC socket</th><th>Pi, 40-pin header</th></tr></thead>
             <tbody id="wires"></tbody>
           </table>
           <p>Also join ACC pin 12 to ACC pin 11 with a plain wire. Without this link the radio sends no scope data.</p>
+          <figure class="pinout"><div id="w-header"></div>
+            <figcaption>The 40-pin header seen from above, pin 1 top left. The even pins are the outer row, at the
+              edge of the board. On the underside pin 1 has a square solder pad.</figcaption></figure>
           <p id="w-pcm" hidden>This Pi reads the scope with its audio port: connect nothing to Pi pins 35 and 40, and use no audio HAT.</p>
           <p id="w-pio" class="device"></p>
         </div>
@@ -187,6 +193,8 @@
         <div class="frame">
           <h2>Scope</h2>
           <label class="check"><input type="checkbox" id="s-scope" name="scope"> Use the spectrum scope</label>
+          <label id="s-pins-choice" hidden>Pins on the Pi <select id="s-pins" name="pins" data-pins></select></label>
+          <figure class="pinout" id="s-pinout" hidden><div id="s-header"></div></figure>
           <p class="hint">The FTDX10 and FTDX101 send it over the ACC cable, the FT-710 over USB.</p>
         </div>
         <div class="frame">

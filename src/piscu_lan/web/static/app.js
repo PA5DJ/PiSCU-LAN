@@ -22,6 +22,13 @@ const FT710_MENU = [
 ];
 const BAUDS = [4800, 9600, 19200, 38400];
 const PAGES = ["status", "scope", "settings", "network", "bluetooth", "users", "update"];
+const PIN_CHOICES = [["pi5", "As a Pi 5: pins 16, 18 and 22, with CS"], ["pi3", "As a Pi 3 or 4: pins 12 and 38, without CS"]];
+// The 40-pin header, the same on every Pi with one, as in Raspberry Pi's documentation.
+const PINOUT = [null, "3V3", "5V", "GPIO 2", "5V", "GPIO 3", "GND", "GPIO 4", "GPIO 14", "GND", "GPIO 15",
+  "GPIO 17", "GPIO 18", "GPIO 27", "GND", "GPIO 22", "GPIO 23", "3V3", "GPIO 24", "GPIO 10", "GND", "GPIO 9", "GPIO 25",
+  "GPIO 11", "GPIO 8", "GND", "GPIO 7", "GPIO 0", "GPIO 1", "GPIO 5", "GND", "GPIO 6", "GPIO 12", "GPIO 13", "GND",
+  "GPIO 19", "GPIO 16", "GPIO 26", "GPIO 20", "GND", "GPIO 21"];
+const PAD_COLOURS = { "3V3": "#e08a00", "5V": "#c62828", GND: "#263238" };
 let settings = {};
 let step = 0;
 let timer = 0;
@@ -149,19 +156,55 @@ function device(element, ok, text) {
   element.className = "device " + (ok ? "good" : "bad");
 }
 
-async function lookForDevices() {
-  const found = await api("devices");
-  device($("w-audio"), found.audio.ok, found.audio.ok ? "Audio interface found." : "Audio: " + found.audio.text + ".");
-  device($("w-pio"), found.scope.ok, found.scope.text);
-  const how = { pcm: "with its audio port (PCM)", pio: "with its PIO" }[found.board_method];
-  $("w-hardware").textContent = !found.board ? "This computer is not a Raspberry Pi: it cannot read the scope from the ACC socket." :
-    how ? `This is a ${found.board}. It reads the scope of the FTDX10 and FTDX101 ${how}.` :
-    `This is a ${found.board}. It cannot read the scope from the ACC socket.`;
-  // Which pins depends on the Pi: the Pi 5 reads the scope with its PIO, the Pi 3, 4 and Zero 2 W with their audio port.
-  $("w-board").textContent = found.board ? `For this ${found.board.replace(/ Rev [\d.]+$/, "")}:` : "";
-  rows($("wires"), found.wiring);
-  $("w-pcm").hidden = found.scope.method !== "pcm";
+// The header with the pins of the wiring table marked; ``free``: pins to leave unconnected.
+function drawHeader(place, wiring, free = []) {
+  const used = {};
+  for (const [signal, acc, pi] of wiring) {
+    const pin = /^pin (\d+)/.exec(pi);
+    if (pin) used[pin[1]] = `${signal.split(/[ ,(]/)[0]} ← ACC ${acc.replace("pin ", "")}`;
+  }
+  for (const pin of free) used[pin] ??= "keep free";
+  const row = 22, mid = 280, svg = [`<svg viewBox="0 0 560 ${20 * row + 8}" role="img" aria-label="40-pin header">`];
+  svg.push(`<rect x="${mid - 24}" y="2" width="48" height="${20 * row + 4}" rx="4" fill="#1b1b1b"/>`);
+  for (let pin = 1; pin <= 40; pin++) {
+    const left = pin % 2 === 1, y = 4 + row * ((pin - 1) >> 1) + row / 2, x = mid + (left ? -11 : 11);
+    const name = PINOUT[pin], use = used[pin];
+    const colour = use === "keep free" ? "#757575" : use ? "#0a8f5a" : PAD_COLOURS[name] ?? "#4f7f6a";
+    const side = left ? `x="${mid - 28}" text-anchor="end"` : `x="${mid + 28}"`;
+    const far = left ? `x="${mid - 100}" text-anchor="end"` : `x="${mid + 100}"`;
+    svg.push(`<g class="${use === "keep free" ? "free" : use ? "used" : ""}">`,
+      `<circle class="pad" cx="${x}" cy="${y}" r="9" fill="${colour}"/>`,
+      `<text class="num" x="${x}" y="${y}">${pin}</text>`,
+      `<text class="name" ${side} y="${y}">${name}</text>`,
+      use ? `<text class="use" ${far} y="${y}">${use}</text>` : "", "</g>");
+  }
+  place.innerHTML = svg.join("") + "</svg>";
 }
+
+let hardware = null; // what /api/devices said
+
+function showWiring() {
+  const choose = hardware.board_method === "pio";
+  $("w-pins-choice").hidden = !choose;
+  const wiring = choose ? hardware.wirings[$("w-pins").value] : hardware.wiring;
+  rows($("wires"), wiring);
+  drawHeader($("w-header"), wiring, hardware.scope.method === "pcm" ? [35, 40] : []);
+}
+
+async function lookForDevices() {
+  hardware = await api("devices");
+  device($("w-audio"), hardware.audio.ok, hardware.audio.ok ? "Audio interface found." : "Audio: " + hardware.audio.text + ".");
+  device($("w-pio"), hardware.scope.ok, hardware.scope.text);
+  const how = { pcm: "with its audio port (PCM)", pio: "with its PIO" }[hardware.board_method];
+  $("w-hardware").textContent = !hardware.board ? "This computer is not a Raspberry Pi: it cannot read the scope from the ACC socket." :
+    how ? `This is a ${hardware.board}. It reads the scope of the FTDX10 and FTDX101 ${how}.` :
+    `This is a ${hardware.board}. It cannot read the scope from the ACC socket.`;
+  // Which pins depends on the Pi: the Pi 5 reads the scope with its PIO, the Pi 3, 4 and Zero 2 W with their audio port.
+  $("w-board").textContent = hardware.board ? `For this ${hardware.board.replace(/ Rev [\d.]+$/, "")}:` : "";
+  showWiring();
+  $("w-pcm").hidden = hardware.scope.method !== "pcm";
+}
+$("w-pins").addEventListener("change", showWiring);
 
 async function wizard() {
   settings = await api("settings");
@@ -644,8 +687,10 @@ async function update() {
 
 async function openPage() {
   const hash = location.hash.slice(1);
-  const page = PAGES.includes(hash) ? hash : "status";
   settings = await api("settings");
+  document.querySelector('nav a[href="#bluetooth"]').hidden = !settings.has_bluetooth;
+  const offered = PAGES.includes(hash) && (hash !== "bluetooth" || settings.has_bluetooth);
+  const page = offered ? hash : "status";
   show(page);
   if (page === "status") {
     last = null;
@@ -656,6 +701,9 @@ async function openPage() {
   } else if (page === "settings") {
     $("saved").textContent = "";
     fill($("settings").querySelector("form"));
+    hardware = await api("devices");
+    $("s-pins-choice").hidden = $("s-pinout").hidden = hardware.board_method !== "pio";
+    showSettingsWiring();
   } else if (page === "network") {
     $("network-page").append($("network-panel"));
     await network();
@@ -668,6 +716,11 @@ async function openPage() {
     await update();
   }
 }
+
+function showSettingsWiring() {
+  if (hardware?.board_method === "pio") drawHeader($("s-header"), hardware.wirings[$("s-pins").value]);
+}
+$("s-pins").addEventListener("change", showSettingsWiring);
 
 onSubmit($("settings").querySelector("form"), async () => {
   $("saved").textContent = "";
@@ -723,5 +776,6 @@ async function start() {
 
 for (const select of document.querySelectorAll("[data-models]")) select.append(...MODELS.map((m) => new Option(m)));
 for (const select of document.querySelectorAll("[data-bauds]")) select.append(...BAUDS.map((b) => new Option(b)));
+for (const select of document.querySelectorAll("[data-pins]")) select.append(...PIN_CHOICES.map(([v, t]) => new Option(t, v)));
 addEventListener("hashchange", () => start().catch(showError));
 start().catch((error) => { $("loading").hidden = true; showError(error); });
