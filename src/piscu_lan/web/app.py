@@ -284,6 +284,7 @@ class WebApp:
                 "cat": look(detect.find_cat_port),
                 "audio": look(detect.find_audio_device),
                 "board": model,
+                "board_method": detect.scope_method(model),  # "" if it cannot read the ACC scope
                 "scope": {"ok": ready, "text": text, "method": method},
                 "wiring": detect.scope_wiring(method, self.config.scope.gpio),
             }

@@ -153,6 +153,10 @@ async function lookForDevices() {
   const found = await api("devices");
   device($("w-audio"), found.audio.ok, found.audio.ok ? "Audio interface found." : "Audio: " + found.audio.text + ".");
   device($("w-pio"), found.scope.ok, found.scope.text);
+  const how = { pcm: "with its audio port (PCM)", pio: "with its PIO" }[found.board_method];
+  $("w-hardware").textContent = !found.board ? "This computer is not a Raspberry Pi: it cannot read the scope from the ACC socket." :
+    how ? `This is a ${found.board}. It reads the scope of the FTDX10 and FTDX101 ${how}.` :
+    `This is a ${found.board}. It cannot read the scope from the ACC socket.`;
   // Which pins depends on the Pi: the Pi 5 reads the scope with its PIO, the Pi 3, 4 and Zero 2 W with their audio port.
   $("w-board").textContent = found.board ? `For this ${found.board.replace(/ Rev [\d.]+$/, "")}:` : "";
   rows($("wires"), found.wiring);
