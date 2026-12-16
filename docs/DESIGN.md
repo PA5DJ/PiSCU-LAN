@@ -43,7 +43,7 @@ Key facts (sources at the end):
 | Scope, FTDX10 / FTDX101 | SPI on the **ACC socket**, the radio is the SPI **master** (measured by the Yaesu_ACC_Spectrum project, see below) |
 | Scope, FT-710 | FTDI **FT4222H** USB-to-SPI bridge inside the radio, VID:PID `0403:601c`, only present with menu **SCU-LAN10 = ON** (EX030126). It stands in for the ACC route |
 | Network | Factory IP 192.168.49.1, user/password `defaultuser`, UDP 50000–50003 (configurable 49990–50009) |
-| Remote power-on | Probably ACC pin 1 (POWER ON); not yet measured |
+| Remote power on/off | CAT over USB: `PS1;` and `PS0;`. ACC pin 1 (POWER ON) is not used |
 
 ### The ACC socket
 
@@ -53,7 +53,7 @@ FTdx101MP and FTDX10) measured on each line:
 
 | Pin | Name | Direction | Function | Connect? |
 |---|---|---|---|---|
-| 1 | POWER ON | in | Remote power-on | Not for the scope (phase 4) |
+| 1 | POWER ON | in | Remote power-on | No: CAT does this |
 | 2 | GND | | Ground | Yes |
 | 3 | DATA 1 | in (probably) | `ACC_MISO` in the radio's schematic, so data into the radio. No data seen on it; the scope works without | No |
 | 4 | DATA 2 | out | SPI data: the scope frames | **Yes** |
@@ -164,7 +164,6 @@ USB cable only: the scope comes from the radio's FT4222.
 
 A small board on the GPIO header:
 
-- optocoupler or MOSFET to ACC pin 1 (POWER ON), after checking what the line expects
 - voltage divider (13.8 V → 3.3 V) to sense whether the radio has power
 - hardware watchdog on PTT: if the Pi stalls, the transmitter is released after x seconds (the
   software part, restarting the Pi, is done: section 7)
@@ -263,7 +262,7 @@ port, accounts (store passwords hashed, even though they cross the wire almost i
 | 1. Protocol library | `protocol/` with tests against the example packets from the spec | Decode/encode matches all examples |
 | 2. CAT over LAN | Server with login + CAT channel. FT-Control / Yaesu software can log in and control frequency/mode | Frequency changes from the PC |
 | 3. RX audio and scope | Audio and scope channels | Receive audio audible, scope visible in the Yaesu software |
-| 4. TX audio and safety | Pin down the TX packet format, PTT watchdog, ACC power-on | Safe remote transmitting, remote power on/off |
+| 4. TX audio and safety | Pin down the TX packet format, PTT watchdog, power on/off through CAT | Safe remote transmitting, remote power on/off |
 | 5. Finishing | Web UI, read-only image, install script, documentation | Flash the image and it works |
 
 Status (December 2026): phase 1 done. Phases 2 and 3 work against simulated sources (radio, audio,
@@ -416,8 +415,9 @@ Still open:
    SCU-LAN10 with FTDX10 is available, so a capture with PTT active is possible. `piscu-decode`
    shows the header. Also check that the client keys with `TX1;`/`MX1;`: the PTT safety only knows
    those.
-5. **Power-on**: probably ACC pin 1 (POWER ON); what level or pulse it needs is not measured yet.
-   Alternative: the CAT route (`PS1;` preceded by a wake-up byte). Whether the real SCU-LAN10
+5. **Power on/off: decided, through CAT.** `PS1;` over USB switches on an FTDX10, so ACC pin 1
+   stays unconnected. Switching off with `PS0;` is not confirmed on a radio yet.
+   **ACC heartbeat:** whether the real SCU-LAN10
    answers the heartbeat with `alive\0` or something else is unknown; the echo works.
 6. **Latency**: the Yaesu software uses 200 ms send and 100 ms receive buffers. Jitter on the Pi
    side must stay within that: pin USB audio and networking to a dedicated CPU core.
