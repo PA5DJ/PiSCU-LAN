@@ -1,14 +1,15 @@
 # PiSCU-LAN
 
-An open replacement for the Yaesu **SCU-LAN10** network interface, built on a Raspberry Pi 5.
+An open replacement for the Yaesu **SCU-LAN10** network interface, built on a Raspberry Pi 3, 4 or 5.
 
 The Pi connects to the radio (FTDX10, FTDX101D/MP or FT-710) by USB and speaks
 the same UDP protocol on the network as the real SCU-LAN10. The existing Yaesu remote software
 therefore works unchanged, with CAT, RX/TX audio and the spectrum scope.
 
 > [!IMPORTANT]
-> **PiSCU-LAN only works on a Raspberry Pi 5.** A Pi 4, Pi 3 or Zero will not do:
-> [why](#why-only-a-raspberry-pi-5).
+> **PiSCU-LAN needs a Raspberry Pi 3, 4, 5 or Zero 2 W** with the 64-bit Raspberry Pi OS. The Pi 5 is the
+> one it is made and tried on; the scope is wired to other pins on the others:
+> [which Pi](#which-raspberry-pi).
 
 **[Guide with pictures](docs/GUIDE.md):** wiring, installation, the wizard and every page.
 
@@ -42,34 +43,42 @@ architecture and the open questions.
 
 ## In short
 
-- **Hardware:** Raspberry Pi 5, USB cable to the radio, 13.8 → 5 V power supply. For the scope of an
-  FTDX10/FTDX101 also a cable from the radio's 13-pin ACC socket to the Pi's GPIO pins.
+- **Hardware:** Raspberry Pi 3, 4, 5 or Zero 2 W, USB cable to the radio, 13.8 → 5 V power supply. For
+  the scope of an FTDX10/FTDX101 also a cable from the radio's 13-pin ACC socket to the Pi's GPIO pins.
 - **Scope:** on the FTDX10/FTDX101 it leaves the radio as SPI on the ACC socket, with the radio as
-  master. The Pi 5's PIO hardware reads it, so no extra electronics are needed. The FT-710 sends it
-  over USB.
+  master. The Pi 5 reads it with its PIO hardware, the Pi 3, 4 and Zero 2 W with their audio port, so
+  no extra electronics are needed. The FT-710 sends it over USB.
 - **Software:** Python/asyncio daemon with four UDP channels (CTRL, CAT, AUDIO, SCOPE) and a web
   interface.
 
-## Why only a Raspberry Pi 5?
+## Which Raspberry Pi?
 
-Because of the spectrum scope of the FTDX10 and FTDX101:
+CAT and sound go over USB and work on any of them. The difference is the spectrum scope of the FTDX10
+and FTDX101:
 
 - The radio sends the scope over its ACC socket at about 2 million bits per second, and sets the pace
   itself. The Pi has to keep up with every clock pulse; one missed pulse spoils the picture.
-- Linux cannot do that with ordinary GPIO pins, however fast the processor is.
-- The Pi 5 has a separate chip for its pins, the RP1, with **PIO**: small programs that read the pins in
-  hardware, apart from Linux. PiSCU-LAN uses that.
-- The Pi 4, Pi 3 and Zero do not have this chip. Their audio port (PCM) can read the scope in another
-  way: a [separate test](tools/pi34-scope-test/README.md) read the scope of an FTDX10 this way on a
-  Pi 3 B+ and a Pi 4, but PiSCU-LAN itself does not support it.
+- Linux cannot do that with ordinary GPIO pins, however fast the processor is. Each Pi needs hardware
+  that does it, and that hardware decides **which pins** the scope is wired to.
 
-CAT and sound go over USB and do not need the PIO. Still, PiSCU-LAN is made and tested for the Pi 5 only, and
-the installer stops on any other model. The Pi 500 and Compute Module 5 have the same chip and are accepted
-by the installer, but have not been tried.
+| Pi | Reads the scope with | Scope wired to Pi pins | Tried |
+|---|---|---|---|
+| **Pi 5**, Pi 500, CM5 | **PIO** in its RP1 chip: small programs that read the pins apart from Linux | 16, 18, 22 and GND 20 | Pi 5: everything |
+| **Pi 4**, Pi 400, CM4 | its **audio port** (PCM), which can follow the radio's clock | 12, 38 and GND 39; CS not connected | the scope, with a [separate test](tools/pi34-scope-test/README.md) |
+| **Pi 3**, CM3 | the same | the same | the same, on a Pi 3 B+ |
+| **Zero 2 W** | the same | the same | not yet |
+
+PiSCU-LAN finds out which Pi it runs on, and the wizard shows the wiring for that Pi. The installer sets
+up the audio port of a Pi 3, 4 or Zero 2 W (`deploy/piscu-scope-overlay.dts`); there is then no audio
+HAT possible, and Pi pins 35 and 40 must stay free. The Pi 1, 2 and the first Zero cannot run the
+64-bit system and are not supported.
+
+On the Pi 3, 4 and Zero 2 W, PiSCU-LAN as a whole has not been tried yet: only the scope test above.
+The Pi 3 and Zero 2 W are also slower and have less memory than a Pi 5.
 
 ## Install
 
-You need a [Raspberry Pi 5](#why-only-a-raspberry-pi-5). There are two ways; both end in the same wizard in your browser.
+You need a [Raspberry Pi 3, 4, 5 or Zero 2 W](#which-raspberry-pi). There are two ways; both end in the same wizard in your browser.
 
 ### With the SD card image
 
@@ -129,7 +138,11 @@ streaming it could key the transmitter.
 ### Wiring the 13-pin ACC socket to the Pi (FTDX10/FTDX101)
 
 This cable carries the scope only; CAT and audio go over USB. The FT-710 does not need it. You need
-a 13-pin DIN plug, three 470 Ω resistors and five wires. **Switch off the radio and the Pi first.**
+a 13-pin DIN plug, three 470 Ω resistors (two on a Pi 3, 4 or Zero 2 W) and five wires. **Switch off
+the radio and the Pi first.** The pins on the Pi differ per model; the wizard shows the ones for
+your Pi.
+
+#### Raspberry Pi 5
 
 ![Wiring between the radio and the Pi 5: the ACC plug with four wires and three resistors to the 40-pin header, the link between ACC pins 11 and 12, and the USB cable](docs/images/wiring.svg)
 
@@ -161,6 +174,23 @@ All 13 pins of the radio's socket:
 | **12** | CNT TX | **ACC pin 11**, the same wire |
 | 13 | GND | nothing |
 
+#### Raspberry Pi 3, 4 or Zero 2 W
+
+The same plug and the same link between ACC pins 11 and 12, but other pins on the Pi, and no CS:
+
+| ACC pin | Name | Connect to |
+|---|---|---|
+| **2** | GND | **Pi pin 39** |
+| **4** | DATA 2 | **Pi pin 38** (GPIO 20), through 470 Ω |
+| **5** | CLOCK | **Pi pin 12** (GPIO 18), through 470 Ω |
+| 6 | CS | nothing |
+| **11** and **12** | CNT RX, CNT TX | each other, with a plain wire |
+| all others | | nothing, as on the Pi 5 |
+
+Connect nothing to Pi pins 35 and 40: the audio port uses them. Remove any audio HAT.
+
+#### For every Pi
+
 - **Pin numbers:** use the numbers moulded in the plug or the drawing in the radio's manual. The
   solder side is the mirror image of the front.
 - **The link between 11 and 12** answers the radio's once-a-second "alive" message. Without it the
@@ -168,7 +198,7 @@ All 13 pins of the radio's socket:
 - **Before connecting the Pi,** check with a multimeter that there is no 13.8 V on the four wires
   and no short to pin 8. The Pi's pins take 3.3 V at most. The
   [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum) project measured 3.3 V on
-  these signals, and this wiring works between an FTDX10 and a Pi 5.
+  these signals, and this wiring works between an FTDX10 and a Pi 5, Pi 4 and Pi 3 B+.
 - **To test:** `sudo systemctl stop piscu-lan`, then `sudo /opt/piscu-lan/bin/piscu-acc-dump`. It
   should show about 25 frames per second. Afterwards: `sudo systemctl start piscu-lan`.
 
@@ -193,7 +223,8 @@ The parts:
 - **Server** `piscu-lan`: login, sessions, keepalives and CAT to the radio's serial port. There is also a
   simulated radio and a test client, `piscu-client`.
 - **RX audio** through ALSA (`arecord`, 16 kHz stereo, 10 ms packets), **TX audio** through `aplay`.
-- **Scope** from the ACC socket through the Pi 5's PIO, or from the FT-710's FT4222; 25 frames/s.
+- **Scope** from the ACC socket through the Pi 5's PIO or the audio port of a Pi 3, 4 or Zero 2 W, or from
+  the FT-710's FT4222; 25 frames/s.
 - **PTT safety:** a maximum transmit time, unkeying when the link is lost, and a stop that is repeated
   until the radio confirms it. A program or Pi that hangs is restarted and then unkeys the radio. Also set
   the radio's own TX TIME OUT TIMER.

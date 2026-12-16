@@ -32,6 +32,8 @@ AUDIO_SOURCES = (SIMULATE, "alsa", "wav", "off")
 TX_AUDIO_SINKS = ("alsa", "wav", "off")
 SCOPE_SOURCES = (SIMULATE, "acc", "ft4222", "off")
 SCOPE_TRANSFORMS = ("passthrough", "invert")
+#: For source = "acc": PIO (Raspberry Pi 5) or the audio port (Pi 3, 4, Zero 2 W); auto = as this Pi.
+SCOPE_METHODS = (AUTO, "pio", "pcm")
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,7 +56,10 @@ class AudioConfig:
 @dataclass(frozen=True, slots=True)
 class ScopeConfig:
     source: str = SIMULATE
-    #: For source = "acc": GPIO of DATA; CS and CLOCK are the next two.
+    #: For source = "acc": how to read it, see SCOPE_METHODS.
+    method: str = AUTO
+    #: For source = "acc" on a Pi 5: GPIO of DATA; CS and CLOCK are the next two.
+    #: The Pi 3, 4 and Zero 2 W always use GPIO 18 (clock) and 20 (data).
     gpio: int = 23
     description: str = "FT4222 A"
     library: str = ""
@@ -189,6 +194,7 @@ def parse(data: dict) -> Config:
         audio=_parse_audio(aud),
         scope=ScopeConfig(
             source=_choice(sco, "source", SCOPE_SOURCES, SIMULATE),
+            method=_choice(sco, "method", SCOPE_METHODS, AUTO),
             gpio=_get(sco, "gpio", int, 23),
             description=_get(sco, "description", str, "FT4222 A"),
             library=_get(sco, "library", str, ""),

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from piscu_lan import __version__, settings
+from piscu_lan import __version__, detect, settings
 from piscu_lan.cat import SimulatedRadio
 from piscu_lan.client import ScuLanClient
 from piscu_lan.config import ConfigError, parse
@@ -110,6 +110,8 @@ def test_wizard_from_new_to_a_working_login(tmp_path):
         assert (await browser("/api/login", {"code": "000000"}))[0] == 403
         assert (await browser("/api/login", {"code": "123456"}))[0] == 200
         assert (await browser("/api/find-radio", {}))[1]["model"] == "FTDX10"
+        found = (await browser("/api/devices"))[1]
+        assert found["scope"]["method"] in ("pio", "pcm") and len(found["wiring"]) == 4
         # Without a login the server must not start.
         assert (await browser("/api/settings", {"model": "FTDX10"}))[0] == 400 and app.server is None
         assert await browser("/api/settings", WIZARD | {"base_port": base}) == (200, {})
@@ -426,6 +428,18 @@ def test_update_progress_outlives_the_login_and_old_files(tmp_path, monkeypatch)
         progress.unlink()
         app._update_asked = 1000.0  # systemd never started it
         assert await state() == (0, "", True)
+
+    with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n')
+
+
+def test_wiring_follows_the_pi(tmp_path, monkeypatch):
+    monkeypatch.setattr(detect, "pi_model", lambda: "Raspberry Pi 4 Model B Rev 1.1")
+
+    async def test(app, browser, path):
+        assert (await browser("/api/login", {"code": "123456"}))[0] == 200
+        found = (await browser("/api/devices"))[1]
+        assert found["board"].startswith("Raspberry Pi 4") and found["scope"]["method"] == "pcm"
+        assert ["Clock", "pin 5", "pin 12 (GPIO 18)"] in found["wiring"]
 
     with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n')
 

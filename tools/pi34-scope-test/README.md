@@ -1,6 +1,8 @@
 # Test: can a Raspberry Pi 3 or 4 read the scope?
 
-An experiment, not part of PiSCU-LAN. PiSCU-LAN itself needs a Raspberry Pi 5.
+An experiment, not part of PiSCU-LAN itself. Since it worked, PiSCU-LAN reads the scope of a Pi 3, 4 or
+Zero 2 W in the same way (`src/piscu_lan/scope/acc_pcm.py`); this test stays to check a Pi and its wiring
+without installing anything.
 
 The Pi 3 and 4 lack the hardware with which the Pi 5 reads the scope of an FTDX10 or FTDX101. Their digital
 audio port (PCM/I²S) may do it too: it can follow a clock from outside. This program tests that.

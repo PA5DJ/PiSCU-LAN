@@ -98,7 +98,8 @@ DC point, `marker // 2 = 850` is one receiver row, and the "reference block arou
 AF-FFT. (On an FTDX10 the spec's marker heuristic stops at byte 850, where the empty sub row
 starts; PiSCU-LAN therefore uses the fixed rows, not the marker.)
 
-Linux itself cannot follow a 2 MHz clock, but the PIO hardware of a Raspberry Pi 5 can (section 5).
+Linux itself cannot follow a 2 MHz clock, but the PIO hardware of a Raspberry Pi 5 can, and so can the audio
+port of a Pi 3, 4 or Zero 2 W (section 5).
 On the FT-710 the Pi reads the internal FT4222 over USB.
 
 ## 3. The network protocol (summary)
@@ -142,7 +143,7 @@ card. It never falls back to the Standard port, and refuses to guess between sev
 
 | Part | Choice | Note |
 |---|---|---|
-| Computer | Raspberry Pi 5 | Required: the scope is read with the PIO of its RP1 chip |
+| Computer | Raspberry Pi 5 | Or a Pi 3, 4 or Zero 2 W: the scope is read with the PIO of the Pi 5's RP1 chip, or the audio port of the others (section 5) |
 | Network | Built-in Ethernet, Wi-Fi as a spare | The cable is better for the audio |
 | Radio, CAT + audio | USB A-B cable to the radio | |
 | Radio, scope | ACC socket to the Pi's GPIO header | See the wiring below |
@@ -162,6 +163,18 @@ Connect nothing else. The Pi's GPIO takes 3.3 V at most. The Yaesu_ACC_Spectrum 
 these lines to a 3.3 V ESP32 in the same way, and an FTDX10 works with a Pi 5 like this; measure them
 before connecting a Pi all the same. `scope.gpio` moves the three signals to other, consecutive GPIOs.
 
+A Pi 3, 4 or Zero 2 W uses fixed pins, those of its audio port, and no CS:
+
+| Signal | Radio, ACC (13-pin DIN) | Pi 3 / 4 / Zero 2 W header |
+|---|---|---|
+| DATA2 | 4 | pin 38 (GPIO 20, PCM DIN), through 470 Ω |
+| CS | 6 | not connected |
+| CLOCK | 5 | pin 12 (GPIO 18, PCM CLK), through 470 Ω |
+| GND | 2 | pin 39 |
+| Heartbeat | 12 to 11 | not to the Pi: a plain wire link |
+
+The audio port drives pin 35 (GPIO 19, PCM FS) and pin 40 (GPIO 21, PCM DOUT): connect nothing there.
+
 ### FT-710
 
 USB cable only: the scope comes from the radio's FT4222.
@@ -176,7 +189,7 @@ Not built. A small board on the GPIO header could hold:
 - optionally the heartbeat answered by the Pi's UART (GPIO14/15) instead of the wire link, so the
   Pi can switch the scope stream off
 
-## 5. Reading the scope with the Pi 5's PIO
+## 5. Reading the scope with the Pi 5's PIO, or the audio port of a Pi 3 or 4
 
 On the FTDX10 and FTDX101 the radio is the SPI master on the ACC socket: it drives the ~2 MHz
 clock and sends a 4096-byte frame 25 times a second. The reader must be an SPI **slave**. Linux
@@ -210,6 +223,30 @@ ACC ──470 Ω──► GPIO 23-25 ──► PIO program ──DMA──► pi
 
 The Pi 5 also has a real SPI slave (RP1 SPI4), but its driver is only in Raspberry Pi's kernel
 branches 6.19 and later (checked December 2026). The PIO works, so it is not needed.
+
+### On a Pi 3, 4 or Zero 2 W: the audio port
+
+These have no PIO, but their audio port (PCM/I²S) can take its bit clock from outside:
+
+```
+ACC ──470 Ω──► GPIO 18 (clock), 20 (data) ──► audio port ──ALSA──► arecord ──pipe──► piscu-lan
+```
+
+- `deploy/piscu-scope-overlay.dts` makes the port a sound card, `piscuscope`, with the radio's clock as
+  bit clock (data on the falling edge) and frames of 32 clocks counted by the Pi itself. The installer
+  compiles it into `overlays/` and loads it from `config.txt`, in `[pi3]`, `[pi4]` and `[pi02]`
+  sections, so one SD card image serves every model.
+- There is no CS, so `scope/acc_pcm.py` finds the frames in the stream of bits: every frame ends with
+  994 zero bytes and carries a mark at byte 1699 that differs between the FTDX10 and FTDX101. Once
+  found, the next frame starts exactly 4096 bytes later; a frame is only passed on when the next one
+  is in its place. A missed clock costs a few frames, never a wrong one.
+- `scope.method` (`auto`, `pio`, `pcm`) chooses; `auto` follows `/proc/device-tree/model`.
+
+| Checked | How |
+|---|---|
+| Finding the frames | `tests/test_acc_pcm.py`: real FTDX10 and FTDX101 frames, as the audio port gives them, starting anywhere, in any pieces, with a clock missed or counted twice; the same frames as the test tool |
+| On a real Pi 3 B+ and Pi 4 with an FTDX10 | December 2026, with `tools/pi34-scope-test`: 499 good frames in 20 seconds, none lost, on the falling edge |
+| PiSCU-LAN as a whole on a Pi 3 or 4 | Not yet |
 
 ## 6. Software architecture (on the Pi)
 
@@ -315,7 +352,7 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
   testing there are a test-tone source and a WAV-file source. `arecord` is restarted if it exits
   (radio off, codec gone).
 - **Scope** comes from one of two sources. `acc` (FTDX10/FTDX101) reads the ACC socket with the
-  Pi 5's PIO (section 5); `piscu-acc-dump` checks the wiring. `ft4222` (FT-710) reads the FT4222 with
+  Pi 5's PIO or the audio port of a Pi 3, 4 or Zero 2 W (section 5); `piscu-acc-dump` checks the wiring. `ft4222` (FT-710) reads the FT4222 with
   FTDI's LibFT4222 through `ctypes`; **untested on hardware**, checked with `piscu-scope-dump`.
   Both are rate-limited to 25 frames/s.
 - **Scope conversion**: frames are forwarded unchanged. The ACC frame layout (section 2) matches

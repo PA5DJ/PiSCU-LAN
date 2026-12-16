@@ -1,4 +1,4 @@
-# PiSCU-LAN on a Raspberry Pi 5. The web interface fills in the rest and
+# PiSCU-LAN on a Raspberry Pi. The web interface fills in the rest and
 # rewrites this file. All settings: config/piscu-lan.example.toml
 # After a change by hand: sudo systemctl restart piscu-lan
 

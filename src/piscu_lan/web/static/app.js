@@ -22,9 +22,6 @@ const FT710_MENU = [
 ];
 const BAUDS = [4800, 9600, 19200, 38400];
 const PAGES = ["status", "scope", "settings", "network", "bluetooth", "users", "update"];
-// GPIO number to pin on the 40-pin header.
-const HEADER = { 2: 3, 3: 5, 4: 7, 14: 8, 15: 10, 17: 11, 18: 12, 27: 13, 22: 15, 23: 16, 24: 18, 10: 19, 9: 21, 25: 22,
-  11: 23, 8: 24, 7: 26, 5: 29, 6: 31, 12: 32, 13: 33, 19: 35, 16: 36, 26: 37, 20: 38, 21: 40 };
 let settings = {};
 let step = 0;
 let timer = 0;
@@ -155,18 +152,17 @@ function device(element, ok, text) {
 async function lookForDevices() {
   const found = await api("devices");
   device($("w-audio"), found.audio.ok, found.audio.ok ? "Audio interface found." : "Audio: " + found.audio.text + ".");
-  device($("w-pio"), found.pio, found.pio ? "This Pi can read the scope." :
-    "This Pi cannot read the scope yet: that needs a Raspberry Pi 5 with up-to-date software. On the Pi: sudo apt full-upgrade, then restart it.");
+  device($("w-pio"), found.scope.ok, found.scope.text);
+  // Which pins depends on the Pi: the Pi 5 reads the scope with its PIO, the Pi 3, 4 and Zero 2 W with their audio port.
+  $("w-board").textContent = found.board ? `For this ${found.board.replace(/ Rev [\d.]+$/, "")}:` : "";
+  rows($("wires"), found.wiring);
+  $("w-pcm").hidden = found.scope.method !== "pcm";
 }
 
 async function wizard() {
   settings = await api("settings");
   steps.slice(0, 3).forEach(fill);
   $("w-transmit").checked = $("w-scope").checked = true;
-  const g = settings.gpio;
-  rows($("wires"), [
-    ["Data (DATA2)", "pin 4", g], ["CS", "pin 6", g + 1], ["Clock", "pin 5", g + 2], ["Ground, no resistor", "pin 2", null],
-  ].map(([signal, acc, gpio]) => [signal, acc, gpio === null ? "pin 20 (GND)" : `pin ${HEADER[gpio]} (GPIO ${gpio})`]));
   show("wizard");
   goTo(0);
   await lookForDevices();

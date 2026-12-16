@@ -276,10 +276,16 @@ class WebApp:
                 return {"ok": False, "text": str(exc)}
 
         def find() -> dict:
+            model = detect.pi_model()
+            method = detect.acc_method(self.config.scope.method, model)
+            # Not a Pi that can read it: say so, whatever the setting.
+            ready, text = detect.scope_ready(method if detect.scope_method(model) else "")
             return {
                 "cat": look(detect.find_cat_port),
                 "audio": look(detect.find_audio_device),
-                "pio": detect.PIO_DEVICE.exists(),
+                "board": model,
+                "scope": {"ok": ready, "text": text, "method": method},
+                "wiring": detect.scope_wiring(method, self.config.scope.gpio),
             }
 
         return Response.json(await asyncio.to_thread(find))

@@ -1,6 +1,8 @@
-"""Spectrum scope: ACC socket through the Pi 5's PIO (FTDX10/FTDX101) or the FT4222 (FT-710)."""
+"""Spectrum scope: the ACC socket (FTDX10/FTDX101) through the Pi 5's PIO or the
+audio port of a Pi 3, 4 or Zero 2 W, or the FT4222 (FT-710)."""
 
+from .acc_pcm import AccPcmScope
 from .acc_pio import AccPioScope
 from .sources import FT4222Scope, ScopeSource, SimulatedScope, usb_to_network
 
-__all__ = ["AccPioScope", "FT4222Scope", "ScopeSource", "SimulatedScope", "usb_to_network"]
+__all__ = ["AccPcmScope", "AccPioScope", "FT4222Scope", "ScopeSource", "SimulatedScope", "usb_to_network"]

@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// PiSCU-LAN on a Raspberry Pi 3, 4 or Zero 2 W: the audio port (PCM/I2S)
+// reads the scope from the radio's ACC socket. The radio's clock drives it
+// (GPIO 18, pin 12), its data comes in on GPIO 20 (pin 38), valid on the
+// falling edge. The Pi counts the frames itself: 32 clocks, two 16-bit words.
+// The codec is only there because ALSA wants one. Sound card "piscuscope".
+//
+// As tools/pi34-scope-test makes it for the falling edge; tested on a Pi 3 B+ and a Pi 4.
+// The installer compiles this to overlays/piscu-scope.dtbo.
+/dts-v1/;
+/plugin/;
+/ {
+    compatible = "brcm,bcm2835";
+    fragment@0 {
+        target = <&i2s>;
+        __overlay__ { status = "okay"; };
+    };
+    fragment@1 {
+        target-path = "/";
+        __overlay__ {
+            piscu_codec: piscu-scope-codec {
+                #sound-dai-cells = <0>;
+                compatible = "adi,adau7002";
+                status = "okay";
+            };
+        };
+    };
+    fragment@2 {
+        target = <&sound>;
+        __overlay__ {
+            compatible = "simple-audio-card";
+            simple-audio-card,name = "piscuscope";
+            simple-audio-card,format = "dsp_b";
+            simple-audio-card,bitclock-master = <&piscu_outside>;
+            simple-audio-card,frame-master = <&piscu_pi>;
+            simple-audio-card,bitclock-inversion;
+            simple-audio-card,widgets = "Microphone", "Microphone Jack";
+            simple-audio-card,routing = "PDM_DAT", "Microphone Jack";
+            status = "okay";
+            piscu_pi: simple-audio-card,cpu { sound-dai = <&i2s>; };
+            piscu_outside: simple-audio-card,codec { sound-dai = <&piscu_codec>; };
+        };
+    };
+};

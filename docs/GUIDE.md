@@ -1,6 +1,6 @@
 # PiSCU-LAN guide
 
-From a bare Raspberry Pi 5 to a working connection, with pictures of every page.
+From a bare Raspberry Pi to a working connection, with pictures of every page.
 
 The pictures were made with a simulated radio and example addresses. Yours will show other values.
 
@@ -14,10 +14,10 @@ The pictures were made with a simulated radio and example addresses. Yours will 
 
 ## 1. What you need
 
-- Raspberry Pi 5 ([no other model works](../README.md#why-only-a-raspberry-pi-5)) with a 5 V, 5 A power supply and an SD card of 8 GB or larger
+- Raspberry Pi 5, or a Pi 3, 4 or Zero 2 W ([which Pi](../README.md#which-raspberry-pi)), with its own power supply (Pi 5: 5 V, 5 A) and an SD card of 8 GB or larger
 - USB A-B cable to the radio
 - Network cable to your router
-- For the scope of an FTDX10 or FTDX101: a 13-pin DIN plug, three 470 Ω resistors and five wires
+- For the scope of an FTDX10 or FTDX101: a 13-pin DIN plug, three 470 Ω resistors (two on a Pi 3, 4 or Zero 2 W) and five wires
 
 ## 2. Connect the radio
 
@@ -31,6 +31,9 @@ The pictures were made with a simulated radio and example addresses. Yours will 
 - The drawing shows which pin goes where, not where the pins sit in the round plug. Use the numbers
   moulded in the plug or the drawing in the radio's manual. The solder side is the mirror image of the front.
 - Before connecting the Pi, check with a multimeter that none of the four wires carries 13.8 V.
+- **Pi 3, 4 or Zero 2 W:** the drawing is for the Pi 5. These read the scope with their audio port, on other
+  pins: ACC pin 5 CLOCK to Pi pin 12, ACC pin 4 DATA 2 to Pi pin 38 (each through 470 Ω), ACC pin 2 GND to
+  Pi pin 39, ACC pin 6 CS not connected. Keep Pi pins 35 and 40 free. The wizard shows the pins for your Pi.
 
 A table of all 13 pins is in the [README](../README.md#wiring-the-13-pin-acc-socket-to-the-pi-ftdx10ftdx101).
 

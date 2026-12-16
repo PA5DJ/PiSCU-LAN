@@ -14,14 +14,13 @@ import signal
 import sys
 from pathlib import Path
 
-from . import __version__, watchdog
+from . import __version__, detect, watchdog
 from .audio import AplayAudio, ArecordAudio, SimulatedAudio, WavFileAudio, WavFileSink
 from .bluetooth import BluetoothSerial
 from .cat import SerialTransport, SimulatedRadio
 from .config import SIMULATE, AudioConfig, Config, ConfigError, ScopeConfig, load
-from .detect import report
 from .quietlog import NoRepeats
-from .scope import AccPioScope, FT4222Scope, SimulatedScope
+from .scope import AccPcmScope, AccPioScope, FT4222Scope, SimulatedScope
 from .server.udp import ScuLanServer
 from .web.app import WebApp
 
@@ -53,6 +52,10 @@ def make_scope(cfg: ScopeConfig):
     if cfg.source == SIMULATE:
         return SimulatedScope(fps=cfg.max_fps)
     if cfg.source == "acc":
+        method = detect.acc_method(cfg.method)
+        log.info("scope from the ACC socket through the %s", "audio port (PCM)" if method == detect.PCM else "PIO")
+        if method == detect.PCM:
+            return AccPcmScope(transform=cfg.transform, max_fps=cfg.max_fps)
         return AccPioScope(cfg.gpio, transform=cfg.transform, max_fps=cfg.max_fps)
     if cfg.source == "ft4222":
         from .scope.ft4222 import FT4222Device
@@ -136,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--version", action="version", version=__version__)
     args = ap.parse_args(argv)
     if args.detect:
-        print(report())
+        print(detect.report())
         return 0
 
     logging.basicConfig(

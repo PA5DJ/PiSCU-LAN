@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs or updates PiSCU-LAN on a Raspberry Pi 5 with Raspberry Pi OS (64-bit):
+# Installs or updates PiSCU-LAN on a Raspberry Pi 3, 4, 5 or Zero 2 W with Raspberry Pi OS (64-bit):
 #
 #   curl -fsSL https://raw.githubusercontent.com/PA5DJ/PiSCU-LAN/main/deploy/install.sh | sudo bash
 #
@@ -13,6 +13,9 @@ CONFIG_DIR=/etc/piscu-lan
 CONFIG=$CONFIG_DIR/piscu-lan.toml
 MODEL_FILE=${PISCU_MODEL_FILE:-/proc/device-tree/model} # another file only for tests
 IMAGE=${PISCU_IMAGE:-} # set by image.sh: install into an SD card image that is not running
+BOOT=${PISCU_BOOT:-/boot/firmware} # another folder only for tests
+OVERLAY=piscu-scope
+CARD=piscuscope # the sound card the overlay makes
 
 fail() {
     echo "$*" >&2
@@ -25,22 +28,49 @@ step() { # percent, text
     [ -z "${PISCU_PROGRESS:-}" ] || echo "$1 $2" > "$PISCU_PROGRESS"
 }
 
+# The Pi 3, 4 and Zero 2 W read the scope with their audio port, set up by a
+# device tree overlay at every start. The [pi3], [pi4] and [pi02] sections of
+# config.txt leave the Pi 5 alone, so an image starts on any of them.
+scope_overlay() { # source folder, pio|pcm|both
+    [ "$2" != pio ] || return 0
+    if [ ! -d "$BOOT/overlays" ]; then
+        echo "No $BOOT/overlays: the scope of a Pi 3, 4 or Zero 2 W cannot be set up here."
+        return 0
+    fi
+    dtc -q -@ -I dts -O dtb -o "$WORK/$OVERLAY.dtbo" "$1/deploy/$OVERLAY-overlay.dts"
+    install -m 644 "$WORK/$OVERLAY.dtbo" "$BOOT/overlays/"
+    local config=$BOOT/config.txt begin="# PiSCU-LAN: the scope through the audio port" end="# PiSCU-LAN end"
+    touch "$config"
+    sed -i "/^$begin\$/,/^$end\$/d" "$config"
+    [ -z "$(tail -c 1 "$config")" ] || echo >> "$config"
+    printf '%s\n[pi3]\ndtoverlay=%s\n[pi4]\ndtoverlay=%s\n[pi02]\ndtoverlay=%s\n[all]\n%s\n' \
+        "$begin" "$OVERLAY" "$OVERLAY" "$OVERLAY" "$end" >> "$config"
+    # Now as well, so no restart is needed; a later start loads it from config.txt.
+    if [ -z "$IMAGE" ] && [ "$2" = pcm ] && [ ! -e "/proc/asound/$CARD" ] && command -v dtoverlay >/dev/null; then
+        dtoverlay -d "$BOOT/overlays" "$OVERLAY" 2>/dev/null || true
+    fi
+}
+
 # Everything is in a function, so a download that breaks off runs nothing.
 main() {
     [ "$(id -u)" -eq 0 ] || fail "Run as root (with sudo)"
     [ "$(dpkg --print-architecture)" = arm64 ] || fail "The 64-bit version of Raspberry Pi OS is needed"
     local model=unknown
     [ ! -r "$MODEL_FILE" ] || model=$(tr -d '\0' < "$MODEL_FILE")
-    [ -z "$IMAGE" ] || model="Raspberry Pi 5"
-    case "$model" in
-        "Raspberry Pi 5"* | "Raspberry Pi 500"* | "Raspberry Pi Compute Module 5"*) ;;
-        *) fail "PiSCU-LAN needs a Raspberry Pi 5 (this is: $model)" ;;
-    esac
+    # How the Pi reads the scope: PIO on a Pi 5, the audio port on the others. An image is for any of them.
+    local scope=both
+    if [ -z "$IMAGE" ]; then
+        case "$model" in
+            "Raspberry Pi 5"* | "Raspberry Pi Compute Module 5"*) scope=pio ;;
+            "Raspberry Pi 4"* | "Raspberry Pi 3"* | "Raspberry Pi Compute Module "[34]* | "Raspberry Pi Zero 2"*) scope=pcm ;;
+            *) fail "PiSCU-LAN needs a Raspberry Pi 3, 4, 5 or Zero 2 W (this is: $model)" ;;
+        esac
+    fi
 
     step 5 "Packages"
     apt-get update -q
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-        python3 python3-venv alsa-utils bluez iw curl ca-certificates gcc libc6-dev libpio-dev
+        python3 python3-venv alsa-utils bluez iw curl ca-certificates gcc libc6-dev libpio-dev device-tree-compiler
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
         fail "Python 3.11 or newer is needed (Raspberry Pi OS 12 or later)"
 
@@ -72,6 +102,7 @@ main() {
     step 70 "Scope reader"
     gcc -O2 -Wall -I/usr/include/piolib -o "$WORK/piscu-acc-pio" "$src/native/piscu-acc-pio.c" -lpio
     install -m 755 "$WORK/piscu-acc-pio" "$APP/bin/"
+    scope_overlay "$src" "$scope"
     install -m 755 "$src/deploy/install.sh" "$APP/install.sh"
 
     step 80 "Configuration"
@@ -115,9 +146,13 @@ main() {
     systemctl restart piscu-lan-update.path piscu-lan-country.path
 
     echo
-    if [ ! -e /dev/pio0 ]; then
+    if [ "$scope" = pio ] && [ ! -e /dev/pio0 ]; then
         echo "The scope cannot be read yet: /dev/pio0 is missing. Update the Pi and restart it:"
         echo "  sudo apt full-upgrade && sudo rpi-eeprom-update -a && sudo reboot"
+        echo
+    fi
+    if [ "$scope" = pcm ] && [ ! -e "/proc/asound/$CARD" ]; then
+        echo "The scope can be read after a restart of the Pi: sudo reboot"
         echo
     fi
     sleep 2

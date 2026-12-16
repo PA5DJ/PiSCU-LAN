@@ -1,4 +1,5 @@
 """Scope frames from the ACC socket of an FTDX10 / FTDX101, on a Raspberry Pi 5.
+(The Pi 3, 4 and Zero 2 W read them through their audio port: see acc_pcm.py.)
 
 The scope leaves these radios on the 13-pin ACC socket as SPI, with the
 radio as master: CS (pin 6) low about 25 times a second, a ~2 MHz clock
@@ -89,11 +90,7 @@ class AccPioScope:
         )
         messages = asyncio.create_task(self._log_messages(proc.stderr))
         try:
-            while True:
-                frame = await proc.stdout.readexactly(SCOPE_BODY_LEN)
-                self.frames += 1
-                if self.limiter.allow():
-                    on_frame(usb_to_network(frame, self.transform))
+            await self._read(proc.stdout, on_frame)
         except asyncio.IncompleteReadError:
             await messages  # why it stopped
         finally:
@@ -104,6 +101,16 @@ class AccPioScope:
                 except ProcessLookupError:
                     pass
             await proc.wait()
+
+    async def _read(self, stream: asyncio.StreamReader, on_frame: FrameCallback) -> None:
+        """Until the stream ends, with IncompleteReadError. The helper writes whole frames."""
+        while True:
+            self._pass_on(await stream.readexactly(SCOPE_BODY_LEN), on_frame)
+
+    def _pass_on(self, frame: bytes, on_frame: FrameCallback) -> None:
+        self.frames += 1
+        if self.limiter.allow():
+            on_frame(usb_to_network(frame, self.transform))
 
     @staticmethod
     async def _log_messages(stream: asyncio.StreamReader) -> None:
@@ -125,8 +132,7 @@ def describe_acc_frame(frame: bytes) -> str:
     )
 
 
-async def dump(command: Sequence[str], count: int, out: Path | None) -> int:
-    scope = AccPioScope(command=command, max_fps=0)
+async def dump(scope: AccPioScope, count: int, out: Path | None) -> int:
     frames: asyncio.Queue[bytes] = asyncio.Queue()
     file = out.open("ab") if out else None
     await scope.start(frames.put_nowait)
@@ -155,14 +161,22 @@ async def dump(command: Sequence[str], count: int, out: Path | None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Show scope frames from the radio's ACC socket (Raspberry Pi 5)")
-    ap.add_argument("--gpio", type=int, default=DEFAULT_GPIO, help="GPIO of DATA; CS and CLOCK are the next two")
+    from .. import detect
+    from .acc_pcm import AccPcmScope
+
+    ap = argparse.ArgumentParser(description="Show scope frames from the radio's ACC socket")
+    ap.add_argument("--method", choices=["auto", detect.PIO, detect.PCM], default="auto",
+                    help="pio: Raspberry Pi 5; pcm: Pi 3, 4 or Zero 2 W (default: as this Pi)")
+    ap.add_argument("--gpio", type=int, default=DEFAULT_GPIO, help="pio: GPIO of DATA; CS and CLOCK are the next two")
     ap.add_argument("--frames", type=int, default=50)
     ap.add_argument("--out", type=Path, help="append raw 4096-byte frames to this file")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    method = args.method if args.method != "auto" else detect.scope_method(detect.pi_model()) or detect.PIO
+    print(f"Reading through the {'audio port (PCM)' if method == detect.PCM else 'PIO'}.")
     print("Stop the service first if it runs: sudo systemctl stop piscu-lan")
-    return asyncio.run(dump(helper_command(args.gpio), args.frames, args.out))
+    scope = AccPcmScope(max_fps=0) if method == detect.PCM else AccPioScope(args.gpio, max_fps=0)
+    return asyncio.run(dump(scope, args.frames, args.out))
 
 
 if __name__ == "__main__":
