@@ -96,7 +96,7 @@ The image has no setup code, so do this within 30 minutes after switching the Pi
 wizard stays closed until the Pi starts again. Wi-Fi can be set in the wizard.
 
 Imager offers no OS customisation (user, SSH, Wi-Fi) for a custom image, and PiSCU-LAN does not need
-it. For a terminal on the Pi, switch on SSH in the web interface under **Settings**, then log in with
+it. For a terminal on the Pi, switch on SSH in the web interface under **Network**, then log in with
 `ssh pi@piscu-lan.local`, password `pisculan`, which you must change at the first login. A screen on the
 Pi may ask for a new user; you can ignore it.
 
@@ -125,7 +125,7 @@ updates.
 - **Radio menu:** the wizard lists the settings from Yaesu's SCU-LAN10 manual, such as CAT-1 RATE
   38400bps.
 - **Hardware:** the wizard says which Pi it is, and draws the 40-pin header with the pins for the scope.
-- **SSH:** off until you switch it on under **Settings**. See above for the first login.
+- **SSH:** off until you switch it on under **Network**. See above for the first login.
 - **Start over:** **Settings** can put back the standard settings and open the wizard again.
 
 Updating from the web interface runs the installer again. Do this once after installing from an SD card

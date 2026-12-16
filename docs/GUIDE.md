@@ -46,7 +46,7 @@ A table of all 13 pins is in the [README](../README.md#wiring-the-13-pin-acc-soc
 write it to the card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (**Use custom**), put
 the card in the Pi and connect the network cable. Switch on the radio and the Pi, and wait two minutes. One
 image serves every Pi. Imager offers no OS customisation for it, and you need none: SSH can be switched on
-later under [Settings](#settings).
+later under [Network](#network).
 
 **On an existing 64-bit Raspberry Pi OS:** log in on the Pi and run
 
@@ -145,8 +145,6 @@ A live view of the main receiver, also without a client connected.
 - **Transmitting:** after the longest transmission PiSCU-LAN switches the radio back to receive.
 - **UDP ports:** control, CAT, audio and scope each have their own port. Change them only if you must, and
   enter the same ports in the remote software.
-- **Log in with SSH** switches SSH on or off, for a terminal on the Pi (`ssh pi@piscu-lan.local`). If the user
-  `pi` has no password yet (as in Raspberry Pi OS), it gets the password `pisculan`, which must be changed at the first login.
 - **Start over:** **Reset to defaults** puts back the standard settings, removes all users and opens the
   wizard again in this browser. The radio cannot be used until the wizard is finished. The network settings,
   Bluetooth pairings and the address of the web interface stay. Note the setup code it shows: you need it if
@@ -165,6 +163,10 @@ After a change of address this question stays in view until you answer it:
 
 Choose **Keep the new settings** within 3 minutes. If you do not, or if the new address does not work, the old
 settings come back by themselves.
+
+**Log in with SSH** switches SSH on or off, for a terminal on the Pi (`ssh pi@piscu-lan.local`). If the user
+`pi` has no password yet (as in Raspberry Pi OS), it gets the password `pisculan`, which must be changed at the
+first login.
 
 ### Bluetooth
 
@@ -196,7 +198,7 @@ Installs the newest version from GitHub. Your settings stay. The connection is g
 | No scope | Check the link between ACC pins 11 and 12: without it the radio sends nothing. Then the wires to CLOCK, CS and DATA 2 |
 | The sound stutters | Use a network cable instead of Wi-Fi. The log on the Status page says on which side it stuttered |
 | Bluetooth cannot be switched on | Update PiSCU-LAN. Or, on the Pi: `sudo rfkill unblock bluetooth` |
-| No login on the Pi itself | Switch on SSH under Settings and log in as `pi` with `pisculan` |
+| No login on the Pi itself | Switch on SSH under Network and log in as `pi` with `pisculan` |
 | The software does not log in | Check the username, password and ports on the Status page, and that nobody else is connected |
 
 For the scope there is a test on the Pi itself. It should show about 25 frames per second:

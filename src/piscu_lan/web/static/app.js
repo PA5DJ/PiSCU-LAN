@@ -703,9 +703,9 @@ async function openPage() {
     hardware = await api("devices");
     $("s-pins-choice").hidden = $("s-pinout").hidden = hardware.board_method !== "pio";
     showSettingsWiring();
-    await showSsh();
   } else if (page === "network") {
     $("network-page").append($("network-panel"));
+    await showSsh();
     await network();
   } else if (page === "bluetooth") {
     fill($("bt-form"));
