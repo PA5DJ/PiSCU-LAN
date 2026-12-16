@@ -31,7 +31,8 @@
 
   <section id="login" hidden>
     <h1>Log in</h1>
-    <form>
+    <form class="frame narrow">
+      <h2>Your account</h2>
       <label>Username <input id="login-user" name="username" autocomplete="username" required></label>
       <label>Password <input id="login-pass" name="password" type="password" autocomplete="current-password" required></label>
       <button>Log in</button>
@@ -42,7 +43,8 @@
     <h1>Set up PiSCU-LAN</h1>
     <p>Connect the radio to the Pi with its USB cable and switch it on.<span class="with-code"> Then enter the setup code that the installer showed.</span></p>
     <p id="setup-closed" class="warning">For safety the setup works only in the first half hour after the Pi starts. Unplug the Pi, plug it in again and reload this page after a minute.</p>
-    <form>
+    <form class="frame narrow">
+      <h2>Start the setup</h2>
       <label class="with-code">Setup code <input id="setup-code" name="code" inputmode="numeric" autocomplete="off" required></label>
       <button>Start</button>
     </form>
@@ -54,48 +56,66 @@
 
     <form data-step="0">
       <h1>Which radio is connected?</h1>
-      <div class="row">
-        <button type="button" id="find-radio" class="plain">Find the radio</button>
-        <p id="found" role="status"></p>
+      <div class="frames">
+        <div class="frame">
+          <h2>Radio</h2>
+          <div class="row">
+            <button type="button" id="find-radio" class="plain">Find the radio</button>
+            <p id="found" role="status"></p>
+          </div>
+          <label>Radio <select id="w-model" name="model" data-models></select></label>
+          <label>CAT-1 rate <select id="w-baud" name="baudrate" data-type="int" data-bauds></select>
+            <small>Must match the CAT-1 RATE in the radio's menu.</small></label>
+        </div>
+        <div class="frame">
+          <h2>Audio</h2>
+          <p id="w-audio" class="device"></p>
+          <label class="check"><input type="checkbox" id="w-transmit" name="transmit" checked> Allow transmit audio</label>
+          <p class="warning">Audio streams to the radio all the time a client is connected. Keep VOX off, and do the first transmission into a dummy load.</p>
+        </div>
+        <div class="frame wide">
+          <h2>Set these in the radio's menu</h2>
+          <table><tbody id="menu"></tbody></table>
+          <p class="hint">From Yaesu's SCU-LAN10 installation manual.</p>
+        </div>
       </div>
-      <label>Radio <select id="w-model" name="model" data-models></select></label>
-      <label>CAT-1 rate <select id="w-baud" name="baudrate" data-type="int" data-bauds></select>
-        <small>Must match the CAT-1 RATE in the radio's menu.</small></label>
-      <details>
-        <summary>Set these in the radio's menu</summary>
-        <table><tbody id="menu"></tbody></table>
-        <p class="hint">From Yaesu's SCU-LAN10 installation manual.</p>
-      </details>
-      <p id="w-audio" class="device"></p>
-      <label class="check"><input type="checkbox" id="w-transmit" name="transmit" checked> Allow transmit audio</label>
-      <p class="warning">Audio streams to the radio all the time a client is connected. Keep VOX off, and do the first transmission into a dummy load.</p>
       <footer><button>Next</button></footer>
     </form>
 
     <form data-step="1" hidden>
       <h1>Connect the scope</h1>
-      <label class="check"><input type="checkbox" id="w-scope" name="scope" checked> Use the spectrum scope</label>
-      <div id="wiring">
-        <p>Switch off both the radio and the Pi before wiring. Put a 470&nbsp;Ω resistor in each signal line. Connect nothing else: other ACC pins carry 13.8&nbsp;V and can destroy the Pi.</p>
-        <table>
-          <thead><tr><th>Signal</th><th>Radio, ACC socket</th><th>Pi, 40-pin header</th></tr></thead>
-          <tbody id="wires"></tbody>
-        </table>
-        <p>Also join ACC pin 12 to ACC pin 11 through 470&nbsp;Ω. Without this link the radio sends no scope data.</p>
-        <p id="w-pio" class="device"></p>
+      <div class="frames">
+        <div class="frame wide">
+          <h2>Spectrum scope</h2>
+          <label class="check"><input type="checkbox" id="w-scope" name="scope" checked> Use the spectrum scope</label>
+          <p id="wiring-usb">The FT-710 sends its scope over the USB cable. Set SCU-LAN10 to ON in the radio's menu. FTDI's libft4222 must be installed on the Pi.</p>
+        </div>
+        <div id="wiring" class="frame wide">
+          <h2>Wiring</h2>
+          <p class="warning">Switch off both the radio and the Pi before wiring. Connect nothing else: other ACC pins carry 13.8&nbsp;V and can destroy the Pi.</p>
+          <p>Put a 470&nbsp;Ω resistor in each signal line.</p>
+          <table>
+            <thead><tr><th>Signal</th><th>Radio, ACC socket</th><th>Pi, 40-pin header</th></tr></thead>
+            <tbody id="wires"></tbody>
+          </table>
+          <p>Also join ACC pin 12 to ACC pin 11 through 470&nbsp;Ω. Without this link the radio sends no scope data.</p>
+          <p id="w-pio" class="device"></p>
+        </div>
       </div>
-      <p id="wiring-usb">The FT-710 sends its scope over the USB cable. Set SCU-LAN10 to ON in the radio's menu. FTDI's libft4222 must be installed on the Pi.</p>
       <footer><button type="button" class="plain" data-back>Back</button><button>Next</button></footer>
     </form>
 
     <form data-step="2" hidden>
       <h1>Choose a login</h1>
-      <p>You use it in the remote software and for this page.</p>
-      <label>Username <input id="w-user" name="username" minlength="4" maxlength="32" autocomplete="username" required>
-        <small>4 to 32 characters. You can add more users later.</small></label>
-      <label>Password <input id="w-pass" name="password" type="password" minlength="10" maxlength="32" autocomplete="new-password" required>
-        <small>10 to 32 characters. Do not reuse an important password: the SCU-LAN10 protocol hardly protects it.</small></label>
-      <label>Repeat password <input id="w-pass2" type="password" maxlength="32" autocomplete="new-password" required></label>
+      <div class="frame narrow">
+        <h2>First user</h2>
+        <p>You use it in the remote software and for this page.</p>
+        <label>Username <input id="w-user" name="username" minlength="4" maxlength="32" autocomplete="username" required>
+          <small>4 to 32 characters. You can add more users later.</small></label>
+        <label>Password <input id="w-pass" name="password" type="password" minlength="10" maxlength="32" autocomplete="new-password" required>
+          <small>10 to 32 characters. Do not reuse an important password: the SCU-LAN10 protocol hardly protects it.</small></label>
+        <label>Repeat password <input id="w-pass2" type="password" maxlength="32" autocomplete="new-password" required></label>
+      </div>
       <footer><button type="button" class="plain" data-back>Back</button><button>Save and start</button></footer>
     </form>
 
@@ -108,46 +128,81 @@
 
     <div data-step="4" hidden>
       <h1>PiSCU-LAN is set up</h1>
-      <p>Enter this in the Yaesu software, FT-Control or ShackAssistant:</p>
-      <dl class="connection"></dl>
+      <div class="frame narrow">
+        <h2>Connect with</h2>
+        <p>Enter this in the Yaesu software, FT-Control or ShackAssistant:</p>
+        <dl class="connection"></dl>
+      </div>
       <footer><a class="button" href="#status">Show status</a></footer>
     </div>
   </section>
 
   <section id="status" hidden>
     <h1 id="headline"></h1>
-    <p id="problem" class="warning" hidden></p>
-    <dl id="facts"></dl>
-    <h2>Connect with</h2>
-    <dl class="connection"></dl>
-    <div class="row"><h2>Log</h2><button type="button" id="restart" class="plain">Restart the connection</button></div>
-    <pre id="log" tabindex="0"></pre>
+    <div class="frames">
+      <div class="frame">
+        <h2>Radio and client</h2>
+        <p id="problem" class="warning" hidden></p>
+        <dl id="facts"></dl>
+        <footer><button type="button" id="restart" class="plain">Restart the connection</button></footer>
+      </div>
+      <div class="frame">
+        <h2>Connect with</h2>
+        <dl class="connection"></dl>
+      </div>
+      <div class="frame wide">
+        <h2>Log</h2>
+        <pre id="log" tabindex="0"></pre>
+      </div>
+    </div>
   </section>
 
   <section id="scope" hidden>
     <h1 id="vfo">Scope</h1>
     <p id="no-scope" class="hint">Waiting for scope data…</p>
-    <canvas id="spectrum" width="850" height="200" role="img" aria-label="Spectrum"></canvas>
-    <canvas id="waterfall" width="850" height="300" role="img" aria-label="Waterfall, newest at the top"></canvas>
+    <div class="frames">
+      <div class="frame wide">
+        <h2>Spectrum</h2>
+        <canvas id="spectrum" width="850" height="200" role="img" aria-label="Spectrum"></canvas>
+      </div>
+      <div class="frame wide">
+        <h2>Waterfall</h2>
+        <canvas id="waterfall" width="850" height="300" role="img" aria-label="Waterfall, newest at the top"></canvas>
+      </div>
+    </div>
   </section>
 
   <section id="settings" hidden>
     <h1>Settings</h1>
     <form>
-      <h2>Radio</h2>
-      <label>Radio <select id="s-model" name="model" data-models></select></label>
-      <label>CAT-1 rate <select id="s-baud" name="baudrate" data-type="int" data-bauds></select></label>
-      <label>CAT port <input id="s-port" name="port" required><small><code>auto</code> finds it. Never enter the radio's "Standard" port: opening it can key the transmitter.</small></label>
-      <h2>Audio</h2>
-      <label>Sound from the radio <input id="s-in" name="audio_in" required></label>
-      <label>Sound to the radio <input id="s-out" name="audio_out" required></label>
-      <label class="check"><input type="checkbox" id="s-transmit" name="transmit"> Allow transmit audio</label>
-      <label>Longest transmission, seconds <input id="s-max" name="max_tx_seconds" data-type="int" type="number" min="0" max="3600" required><small>0 = no limit.</small></label>
-      <h2>Scope</h2>
-      <label class="check"><input type="checkbox" id="s-scope" name="scope"> Use the spectrum scope</label>
-      <label>First GPIO <input id="s-gpio" name="gpio" data-type="int" type="number" min="2" max="25" required><small>Data; CS and clock are the next two. Not for the FT-710.</small></label>
-      <h2>Connection</h2>
-      <label>First UDP port <input id="s-udp" name="base_port" data-type="int" type="number" min="1024" max="65532" required><small>The next three are used too. Yaesu's software accepts 49990 to 50006 here.</small></label>
+      <div class="frames">
+        <div class="frame">
+          <h2>Radio</h2>
+          <label>Radio <select id="s-model" name="model" data-models></select></label>
+          <label>CAT-1 rate <select id="s-baud" name="baudrate" data-type="int" data-bauds></select></label>
+          <label>Serial port for CAT <input id="s-port" name="port" required><small><code>auto</code> finds it. Never enter the radio's "Standard" port: opening it can key the transmitter.</small></label>
+        </div>
+        <div class="frame">
+          <h2>Transmitting</h2>
+          <label class="check"><input type="checkbox" id="s-transmit" name="transmit"> Allow transmit audio</label>
+          <label>Longest transmission, seconds <input id="s-max" name="max_tx_seconds" data-type="int" type="number" min="0" max="3600" required><small>0 = no limit.</small></label>
+        </div>
+        <div class="frame">
+          <h2>Scope</h2>
+          <label class="check"><input type="checkbox" id="s-scope" name="scope"> Use the spectrum scope</label>
+          <p class="hint">The FTDX10 and FTDX101 send it over the ACC cable, the FT-710 over USB.</p>
+        </div>
+        <div class="frame">
+          <h2>UDP ports</h2>
+          <div class="ports">
+            <label>Control <input name="base_port" data-type="int" type="number" min="1024" max="65535" required></label>
+            <label>CAT <input name="cat_port" data-type="int" type="number" min="1024" max="65535" required></label>
+            <label>Audio <input name="audio_port" data-type="int" type="number" min="1024" max="65535" required></label>
+            <label>Scope <input name="scope_port" data-type="int" type="number" min="1024" max="65535" required></label>
+          </div>
+          <p class="hint">Enter the same ports in the remote software. Standard: 50000 to 50003. Yaesu's software accepts 49990 to 50009.</p>
+        </div>
+      </div>
       <footer><button>Save</button><p id="saved" role="status"></p></footer>
       <p class="hint">Saving ends a running connection and starts again with the new settings.</p>
     </form>
@@ -158,28 +213,31 @@
     <div id="network-page">
       <div id="network-panel">
         <p id="net-missing" class="warning">The network of this computer is not managed by NetworkManager, so it cannot be set here.</p>
-        <div id="net-ok">
-          <dl id="net-devices"></dl>
-
-          <h2>Cable</h2>
-          <form id="wired">
+        <div id="net-ok" class="frames">
+          <div class="frame">
+            <h2>Connections now</h2>
+            <dl id="net-devices"></dl>
+            <p class="hint">A cable is better for the radio's sound. With a cable connected, the Pi uses that and keeps Wi-Fi as a spare.</p>
+          </div>
+          <form id="wired" class="frame">
+            <h2>Cable</h2>
             <div class="ip"></div>
             <footer><button>Save cable settings</button></footer>
           </form>
-
-          <h2>Wi-Fi</h2>
-          <p class="hint">A cable is better for the radio's sound. With a cable connected, the Pi uses that and keeps Wi-Fi as a spare.</p>
-          <form id="country-form">
+          <form id="country-form" class="frame">
+            <h2>Wi-Fi: country</h2>
             <label>Country <select id="country" name="country" required></select>
               <small>Sets the channels that are allowed. Wi-Fi stays off until it is chosen.</small></label>
-            <button class="plain">Set the country</button>
+            <footer><button class="plain">Set the country</button></footer>
           </form>
-          <h3>Saved networks</h3>
-          <p id="no-wifi" class="hint">None yet.</p>
-          <p id="wifi-hint" class="hint">If several are in range, the Pi uses the highest one in this list.</p>
-          <ol id="wifi-list"></ol>
-          <h3>Add a network</h3>
-          <form id="wifi-add">
+          <div class="frame">
+            <h2>Wi-Fi: saved networks</h2>
+            <p id="no-wifi" class="hint">None yet.</p>
+            <p id="wifi-hint" class="hint">If several are in range, the Pi uses the highest one in this list.</p>
+            <ol id="wifi-list"></ol>
+          </div>
+          <form id="wifi-add" class="frame wide">
+            <h2>Wi-Fi: add a network</h2>
             <label>Network <select id="ssid-list"></select></label>
             <button type="button" id="scan" class="plain">Search for networks</button>
             <label id="ssid-other">Name (SSID) <input id="ssid" maxlength="32" autocomplete="off"></label>
@@ -198,8 +256,10 @@
   <section id="bluetooth" hidden>
     <h1>Bluetooth</h1>
     <p>Gives a program on a computer or Android device the radio's CAT port as a serial port. For sound and the scope, use the network. One can be connected at a time: the network or Bluetooth.</p>
-    <form id="bt-form">
+    <form id="bt-form" class="frame">
+      <h2>CAT over Bluetooth</h2>
       <label class="check"><input type="checkbox" id="bt-on" name="bluetooth"> Allow CAT over Bluetooth</label>
+      <p class="warning">If the Bluetooth link drops while transmitting, it can take about 20 seconds before the Pi notices and stops the transmission. Use the network if that is too long.</p>
       <footer><button>Save</button></footer>
       <p class="hint">Saving ends a running connection.</p>
     </form>
@@ -209,35 +269,45 @@
         <p id="bt-text"></p>
         <div class="row"><button type="button" id="bt-yes">Pair</button><button type="button" id="bt-no" class="plain">Refuse</button></div>
       </div>
-      <h2>Paired devices</h2>
-      <p id="bt-none" class="hint">None yet.</p>
-      <ul id="bt-list"></ul>
-      <h2>Pair a device</h2>
-      <p id="bt-state" role="status"></p>
-      <button type="button" id="bt-pair"></button>
-      <details>
-        <summary>Use it as a COM port in Windows</summary>
-        <ol>
-          <li>Choose "Pair a new device" here, then add the Pi in the Bluetooth settings of Windows.</li>
-          <li>Compare the code on both screens. Choose Pair here and in Windows.</li>
-          <li>In Windows, open "More Bluetooth settings", tab COM Ports. Use the port marked Outgoing. If there is none, choose Add, Outgoing, and select the Pi.</li>
-          <li>Choose that COM port in your program. Any baud rate works. Set PTT to CAT: RTS and DTR do nothing.</li>
-        </ol>
-      </details>
-      <p class="warning">If the Bluetooth link drops while transmitting, it can take about 20 seconds before the Pi notices and stops the transmission. Use the network if that is too long.</p>
+      <div class="frames">
+        <div class="frame">
+          <h2>Paired devices</h2>
+          <p id="bt-none" class="hint">None yet.</p>
+          <ul id="bt-list"></ul>
+        </div>
+        <div class="frame">
+          <h2>Pair a device</h2>
+          <p id="bt-state" role="status"></p>
+          <button type="button" id="bt-pair"></button>
+        </div>
+        <div class="frame wide">
+          <h2>Use it as a COM port in Windows</h2>
+          <ol>
+            <li>Choose "Pair a new device" here, then add the Pi in the Bluetooth settings of Windows.</li>
+            <li>Compare the code on both screens. Choose Pair here and in Windows.</li>
+            <li>In Windows, open "More Bluetooth settings", tab COM Ports. Use the port marked Outgoing. If there is none, choose Add, Outgoing, and select the Pi.</li>
+            <li>Choose that COM port in your program. Any baud rate works. Set PTT to CAT: RTS and DTR do nothing.</li>
+          </ol>
+        </div>
+      </div>
     </div>
   </section>
 
   <section id="users" hidden>
     <h1>Users</h1>
     <p>Each user can connect with the remote software and open this page. One can be connected at a time.</p>
-    <ul id="user-list"></ul>
-    <h2>Add a user</h2>
-    <form id="user-add">
-      <label>Username <input name="username" minlength="4" maxlength="32" autocomplete="off" required><small>4 to 32 characters.</small></label>
-      <label>Password <input name="password" type="password" minlength="10" maxlength="32" autocomplete="new-password" required><small>10 to 32 characters.</small></label>
-      <footer><button>Add the user</button></footer>
-    </form>
+    <div class="frames">
+      <div class="frame">
+        <h2>Who can log in</h2>
+        <ul id="user-list"></ul>
+      </div>
+      <form id="user-add" class="frame">
+        <h2>Add a user</h2>
+        <label>Username <input name="username" minlength="4" maxlength="32" autocomplete="off" required><small>4 to 32 characters.</small></label>
+        <label>Password <input name="password" type="password" minlength="10" maxlength="32" autocomplete="new-password" required><small>10 to 32 characters.</small></label>
+        <footer><button>Add the user</button></footer>
+      </form>
+    </div>
   </section>
 
   <template id="ip-fields">
@@ -252,9 +322,12 @@
 
   <section id="update" hidden>
     <h1>Update</h1>
-    <p id="update-text" role="status"></p>
-    <progress id="update-bar" max="100" aria-label="Progress of the update" hidden></progress>
-    <button type="button" id="start-update" hidden>Install the newest version</button>
+    <div class="frame">
+      <h2>Version</h2>
+      <p id="update-text" role="status"></p>
+      <progress id="update-bar" max="100" aria-label="Progress of the update" hidden></progress>
+      <button type="button" id="start-update" hidden>Install the newest version</button>
+    </div>
   </section>
 </main>
 <p id="credits">Developed by Björn Pasteuning PA5DJ, <a href="https://www.ham4life.com" target="_blank" rel="noopener noreferrer">www.ham4life.com</a>, <a href="https://www.pa5dj.nl" target="_blank" rel="noopener noreferrer">www.pa5dj.nl</a></p>

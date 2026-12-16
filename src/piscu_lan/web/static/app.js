@@ -107,10 +107,12 @@ function read(...forms) {
 }
 
 function connection() {
+  const ports = [settings.cat_port, settings.audio_port, settings.scope_port];
+  const auto = ports.every((port, i) => port === settings.base_port + 1 + i);
   const rows = [
     ["Host", location.hostname],
     ["Port", settings.base_port],
-    ["CAT, Audio, Scope", "auto"],
+    ["CAT, Audio, Scope", auto ? "auto" : ports.join(", ")],
     ["User", settings.username],
     ["Password", "the one you chose"],
     ["Format", "PCM (16 kHz)"],

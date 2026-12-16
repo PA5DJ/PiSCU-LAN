@@ -3,9 +3,13 @@
 
 [network]
 bind = "0.0.0.0"
-# First of four UDP ports (CTRL, CAT, AUDIO, SCOPE). A real SCU-LAN10
-# allows 49990-50009; the default is 50000.
+# UDP port of the control channel. A real SCU-LAN10 allows 49990-50009; the
+# default is 50000.
 base_port = 50000
+# The other channels. Without these lines: the three ports after base_port.
+# cat_port = 50001
+# audio_port = 50002
+# scope_port = 50003
 
 # One or more logins. Use either password or password_sha256:
 #   python -c "import hashlib; print(hashlib.sha256(b'my password').hexdigest())"

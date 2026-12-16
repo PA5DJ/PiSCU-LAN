@@ -44,11 +44,21 @@ PORT_ORDER = (Channel.CTRL, Channel.CAT, Channel.AUDIO, Channel.SCOPE)
 class ServerConfig:
     session: SessionConfig
     bind: str = "0.0.0.0"
+    #: UDP port of the control channel.
     base_port: int = 50000
+    #: The other channels; 0 = the ports after ``base_port``.
+    cat_port: int = 0
+    audio_port: int = 0
+    scope_port: int = 0
     #: CAT commands polled while a client is connected, e.g. meters.
     poll_commands: tuple[str, ...] = ()
     poll_interval: float = 0.1
     tick_interval: float = 0.5
+
+    @property
+    def ports(self) -> dict[Channel, int]:
+        own = {Channel.CAT: self.cat_port, Channel.AUDIO: self.audio_port, Channel.SCOPE: self.scope_port}
+        return {c: own.get(c) or self.base_port + c.port_offset for c in PORT_ORDER}
 
 
 class _PortProtocol(asyncio.DatagramProtocol):
@@ -70,7 +80,7 @@ class _PortProtocol(asyncio.DatagramProtocol):
 
 
 class ScuLanServer:
-    """Serves the SCU-LAN10 protocol on ``base_port`` .. ``base_port + 3``."""
+    """Serves the SCU-LAN10 protocol on the four UDP ports of ``config.ports``."""
 
     def __init__(
         self,
@@ -106,14 +116,14 @@ class ScuLanServer:
 
     @property
     def ports(self) -> dict[Channel, int]:
-        return {c: self.config.base_port + c.port_offset for c in PORT_ORDER}
+        return self.config.ports
 
     async def start(self) -> None:
         try:
-            for ch in PORT_ORDER:
+            for ch, port in self.ports.items():
                 transport, protocol = await open_udp(
                     lambda ch=ch: _PortProtocol(self, ch),
-                    (self.config.bind, self.config.base_port + ch.port_offset),
+                    (self.config.bind, port),
                 )
                 self._transports[ch] = transport
                 self._closing.append(protocol.closed)
@@ -134,10 +144,9 @@ class ScuLanServer:
         if self.bluetooth is not None:
             await self.bluetooth.start(self.serve_serial)
         log.info(
-            "listening on %s UDP %d-%d",
+            "listening on %s UDP %s",
             self.config.bind,
-            self.config.base_port,
-            self.config.base_port + 3,
+            ", ".join(f"{port} ({ch.name})" for ch, port in self.ports.items()),
         )
 
     async def stop(self) -> None:

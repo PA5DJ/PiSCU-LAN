@@ -118,8 +118,6 @@ def parse(data: dict) -> Config:
     web = data.get("web", {})
 
     base_port = _get(net, "base_port", int, 50000)
-    if base_port not in PORT_RANGE or base_port + 3 not in PORT_RANGE:
-        log.warning("base_port %d is outside the range a real SCU-LAN10 allows", base_port)
 
     accounts = []
     for a in data.get("account", []):
@@ -167,9 +165,19 @@ def parse(data: dict) -> Config:
         session=session,
         bind=_get(net, "bind", str, "0.0.0.0"),
         base_port=base_port,
+        cat_port=_get(net, "cat_port", int, 0),
+        audio_port=_get(net, "audio_port", int, 0),
+        scope_port=_get(net, "scope_port", int, 0),
         poll_commands=tuple(polls),
         poll_interval=float(_get(cat, "poll_interval", (int, float), 0.1)),
     )
+    ports = list(server.ports.values())
+    if not all(1 <= p <= 65535 for p in ports):
+        raise ConfigError("the UDP ports must be 1 to 65535")
+    if len(set(ports)) < len(ports):
+        raise ConfigError("control, CAT, audio and scope each need their own UDP port")
+    if any(p not in PORT_RANGE for p in ports):
+        log.warning("UDP ports %s: a real SCU-LAN10 only allows 49990 to 50009", ", ".join(map(str, ports)))
     return Config(
         server=server,
         radio=RadioConfig(

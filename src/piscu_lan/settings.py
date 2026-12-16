@@ -15,6 +15,7 @@ import tomllib
 from pathlib import Path
 
 from .config import AUTO, ConfigError, parse
+from .protocol import Channel
 
 MODELS = ("FTDX10", "FTDX101D", "FTDX101MP", "FT-710")
 #: The radios go no faster than 38400 on USB.
@@ -26,6 +27,8 @@ MAX_LOGIN = 32
 MIN_USERNAME = 4
 MIN_PASSWORD = 10
 MAX_USERS = 10
+#: The UDP port of each channel, as named in the file and in the web interface.
+UDP_PORTS = {"base_port": Channel.CTRL, "cat_port": Channel.CAT, "audio_port": Channel.AUDIO, "scope_port": Channel.SCOPE}
 
 
 def load_raw(path: Path) -> dict:
@@ -82,11 +85,9 @@ def current(data: dict) -> dict:
         "port": cfg.radio.port,
         "baudrate": cfg.radio.baudrate,
         "transmit": cfg.audio.tx != "off",
-        "audio_in": cfg.audio.device,
-        "audio_out": cfg.audio.tx_device,
         "scope": cfg.scope.source != "off",
         "gpio": cfg.scope.gpio,
-        "base_port": cfg.server.base_port,
+        **{key: cfg.server.ports[channel] for key, channel in UDP_PORTS.items()},
         "max_tx_seconds": cfg.server.session.ptt.max_tx,
         "bluetooth": cfg.bluetooth.enabled,
         "username": accounts[0]["username"] if accounts else "",
@@ -157,23 +158,16 @@ def update(data: dict, form: dict) -> dict:
     if "baudrate" in form:
         _need(form["baudrate"] in BAUDRATES, "invalid baud rate")
         radio["baudrate"] = form["baudrate"]
-    for key, name in (("audio_in", "device"), ("audio_out", "tx_device")):
-        if key in form:
-            device = form[key]
-            _need(isinstance(device, str) and re.fullmatch(r"[\w:=,.-]{1,64}", device), "invalid audio device")
-            audio[name] = device
     if "transmit" in form:
         audio["tx"] = "alsa" if form["transmit"] is True else "off"
-    if "gpio" in form:
-        _need(_whole(form["gpio"], 2, 25), "the first GPIO must be 2 to 25")
-        scope["gpio"] = form["gpio"]
     if "scope" in form or "model" in form:
         on = form.get("scope", scope.get("source") != "off")
         kind = "ft4222" if radio.get("model") == "FT-710" else "acc"
         scope["source"] = kind if on is True else "off"
-    if "base_port" in form:
-        _need(_whole(form["base_port"], 1024, 65532), "the UDP port must be 1024 to 65532")
-        net["base_port"] = form["base_port"]
+    for key in UDP_PORTS:
+        if key in form:
+            _need(_whole(form[key], 1024, 65535), "the UDP ports must be 1024 to 65535")
+            net[key] = form[key]
     if "max_tx_seconds" in form:
         _need(_whole(form["max_tx_seconds"], 0, 3600), "the longest transmission must be 0 to 3600 seconds")
         safety["max_tx_seconds"] = form["max_tx_seconds"]

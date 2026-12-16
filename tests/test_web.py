@@ -283,6 +283,29 @@ def test_network_page(tmp_path, monkeypatch):
     with_app(tmp_path, test, "")
 
 
+def test_each_udp_port_can_be_chosen(tmp_path):
+    base = free_udp_base()
+    ports = {"base_port": base + 2, "cat_port": base, "audio_port": base + 3, "scope_port": base + 1}
+
+    async def test(app, browser, path):
+        await browser("/api/login", {"code": "123456"})
+        assert await browser("/api/settings", WIZARD | ports) == (200, {})
+        assert ports.items() <= (await browser("/api/settings"))[1].items()
+        by_channel = {channel: ports[key] for key, channel in settings.UDP_PORTS.items()}
+        assert app.server.ports == by_channel
+        async with ScuLanClient("127.0.0.1", username="oper", password="long enough", ports=by_channel) as c:
+            assert await c.query("ID;") == "ID0681;"
+
+    with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n')
+
+
+def test_udp_ports_follow_the_control_port_until_they_are_chosen():
+    data = settings.update(ACCOUNT, {"base_port": 49990})
+    assert [settings.current(data)[key] for key in settings.UDP_PORTS] == [49990, 49991, 49992, 49993]
+    data = settings.update(data, {"scope_port": 50005})
+    assert [settings.current(data)[key] for key in settings.UDP_PORTS] == [49990, 49991, 49992, 50005]
+
+
 def test_udp_port_in_use_is_shown_not_fatal(tmp_path):
     async def main(base):
         path = tmp_path / "c.toml"
@@ -304,10 +327,10 @@ def test_udp_port_in_use_is_shown_not_fatal(tmp_path):
         {"baudrate": "38400"},
         {"baudrate": 115200},
         {"base_port": 80},
-        {"gpio": 26},
-        {"gpio": True},
+        {"cat_port": 50000},  # the control port already
+        {"scope_port": "50003"},
+        {"audio_port": 65536},
         {"max_tx_seconds": -1},
-        {"audio_in": "a; rm"},
         {"username": "with space"},
         {"username": "x" * 33},
         {"username": "abc"},

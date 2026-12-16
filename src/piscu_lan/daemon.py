@@ -98,7 +98,7 @@ def override(cfg: Config, args: argparse.Namespace) -> Config:
     if args.radio:
         cfg = dataclasses.replace(cfg, radio=dataclasses.replace(cfg.radio, port=args.radio))
     if args.base_port:
-        cfg = dataclasses.replace(cfg, server=dataclasses.replace(cfg.server, base_port=args.base_port))
+        cfg = dataclasses.replace(cfg, server=dataclasses.replace(cfg.server, base_port=args.base_port, cat_port=0, audio_port=0, scope_port=0))
     return cfg
 
 

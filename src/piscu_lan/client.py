@@ -60,9 +60,10 @@ class ScuLanClient:
         step_delay: float = 0.15,
         timeout: float = 3.0,
         keepalive_interval: float = 1.0,
+        ports: dict[Channel, int] | None = None,
     ) -> None:
         self.host = host
-        self.base_port = base_port
+        self.ports = ports or {c: base_port + c.port_offset for c in PORTS}
         self.username = username
         self.password = password
         self.step_delay = step_delay
@@ -143,7 +144,7 @@ class ScuLanClient:
         for ch in PORTS:
             t, _ = await loop.create_datagram_endpoint(
                 lambda ch=ch: _ClientProtocol(self, ch),
-                remote_addr=(self.host, self.base_port + ch.port_offset),
+                remote_addr=(self.host, self.ports[ch]),
             )
             self._transports[ch] = t
 
