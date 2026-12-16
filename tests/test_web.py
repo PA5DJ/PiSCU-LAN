@@ -403,15 +403,17 @@ class FakeSerial:
 
 def test_probe_finds_baud_rate_and_model():
     expected = {"port": "/dev/x", "baudrate": 4800, "id": "0761", "model": "FTDX10"}
-    assert probe_radio("/dev/x", FakeSerial, wait=0.04, settle=0) == expected
+    assert probe_radio("/dev/x", FakeSerial, wait=0.04, first_wait=0.04, settle=0) == expected
 
 
 def test_probe_asks_again_when_the_first_question_is_lost(monkeypatch):
     monkeypatch.setattr(FakeSerial, "deaf", 1)
-    assert probe_radio("/dev/x", FakeSerial, wait=0.2, settle=0)["model"] == "FTDX10"
-    monkeypatch.setattr(FakeSerial, "deaf", 2)
-    with pytest.raises(OSError, match="CAT RATE"):
-        probe_radio("/dev/x", FakeSerial, wait=0.04, settle=0)
+    assert probe_radio("/dev/x", FakeSerial, wait=0.2, first_wait=0.04, ask_every=0.05, settle=0)["model"] == "FTDX10"
+    monkeypatch.setattr(FakeSerial, "deaf", 99)
+    with pytest.raises(OSError, match="CAT RATE") as error:
+        probe_radio("/dev/x", FakeSerial, wait=0.04, first_wait=0.04, ask_every=0.05, settle=0)
+    # It says what came in, at which rate.
+    assert "38400: nothing; 4800: nothing" in str(error.value)
 
 
 def test_update_progress_outlives_the_login_and_old_files(tmp_path, monkeypatch):
@@ -491,7 +493,7 @@ def test_wiring_follows_the_pi(tmp_path, monkeypatch):
     async def test(app, browser, path):
         assert (await browser("/api/login", {"code": "123456"}))[0] == 200
         found = (await browser("/api/devices"))[1]
-        assert found["board"].startswith("Raspberry Pi 4") and found["scope"]["method"] == "pcm"
+        assert found["board"].startswith("Raspberry Pi 4") and found["scope"]["method"] == found["board_method"] == "pcm"
         assert ["Clock", "pin 5", "pin 12 (GPIO 18)"] in found["wiring"]
 
     with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n')

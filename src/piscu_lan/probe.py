@@ -11,32 +11,44 @@ from .settings import BAUDRATES
 MODELS_BY_ID = {"0761": "FTDX10", "0681": "FTDX101D", "0682": "FTDX101MP", "0800": "FT-710"}
 
 
-def probe_radio(port: str = AUTO, opener=None, wait: float = 1.0, settle: float = 0.15) -> dict:
+def probe_radio(
+    port: str = AUTO, opener=None, wait: float = 1.0, first_wait: float = 3.0, ask_every: float = 0.5, settle: float = 0.15
+) -> dict:
     """``{"port", "baudrate", "model"}``; model is None for an unknown radio.
 
-    Patient, because a freshly opened port may lose the first bytes: on a
-    Raspberry Pi 3 the radio did not answer within 0.4 s, though CAT worked
-    once the port stayed open. So: wait ``settle`` after opening, drop what
-    came in meanwhile, ask, and ask again halfway through ``wait``.
+    Patient, because on a Raspberry Pi 3 the radio did not answer the wizard,
+    though CAT worked on the same port once PiSCU-LAN kept it open. So the
+    port is opened as the CAT transport does, it waits ``settle``, drops what
+    came in meanwhile, and asks every ``ask_every`` seconds: ``first_wait``
+    long at 38400, the radios' default, ``wait`` at the other rates. If no
+    answer comes, the error says what did come, to find out why.
     """
     if opener is None:
         import serial
 
         opener = serial.serial_for_url
     url = find_cat_port() if port == AUTO else port
+    heard = []
     for baudrate in sorted(BAUDRATES, key=lambda b: b != 38400):  # the radios' default first
         with opener(url, baudrate=baudrate, timeout=0.05, write_timeout=1.0) as ser:
+            ser.rts = True  # as the CAT transport, with which the radio answers
             time.sleep(settle)
             ser.reset_input_buffer()
-            ser.write(b";ID;")  # the first ; ends whatever was half sent
-            answer, start = b"", time.monotonic()
-            again = True
-            while (now := time.monotonic()) < start + wait:
-                answer += ser.read(64)
+            answer, start, first = b"", time.monotonic(), None
+            asked = start - ask_every
+            while (now := time.monotonic()) < start + (first_wait if baudrate == 38400 else wait):
+                if now - asked >= ask_every:
+                    ser.write(b";ID;")  # the first ; ends whatever was half sent
+                    asked = now
+                got = ser.read(64)
+                if got and first is None:
+                    first = now - start
+                answer += got
                 if found := re.search(rb"ID(\d{4});", answer):
                     radio_id = found[1].decode()
                     return {"port": url, "baudrate": baudrate, "id": radio_id, "model": MODELS_BY_ID.get(radio_id)}
-                if again and now >= start + wait / 2:
-                    ser.write(b";ID;")
-                    again = False
-    raise DetectError(f"the radio does not answer on {url}: is it switched on, and is its CAT RATE 4800 to 38400?")
+        heard.append(f"{baudrate}: " + (f"{answer[:24]!r} after {first:.1f} s" if answer else "nothing"))
+    raise DetectError(
+        f"the radio does not answer on {url}: is it switched on, and is its CAT RATE 4800 to 38400? "
+        f"Received at {'; '.join(heard)}"
+    )
