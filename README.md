@@ -256,6 +256,10 @@ Not affiliated with Yaesu Musen. "Yaesu", "SCU-LAN10", "FTDX10", "FTDX101" and "
 trademarks of their respective owners and are used descriptively only. This project contains no
 Yaesu firmware or software.
 
+Use PiSCU-LAN at your own risk. The author is not responsible for any damage to your radio, Raspberry
+Pi or other equipment, for example from wrong wiring or from transmitting. See also sections 15 and
+16 of the [license](LICENSE).
+
 ## License
 
 GPL-3.0, see [LICENSE](LICENSE).
