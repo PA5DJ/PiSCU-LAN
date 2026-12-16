@@ -1,0 +1,190 @@
+# PiSCU-LAN guide
+
+From a bare Raspberry Pi 5 to a working connection, with pictures of every page.
+
+The pictures were made with a simulated radio and example addresses. Yours will show other values.
+
+1. [What you need](#1-what-you-need)
+2. [Connect the radio](#2-connect-the-radio)
+3. [Install PiSCU-LAN](#3-install-piscu-lan)
+4. [The wizard](#4-the-wizard)
+5. [Connect your software](#5-connect-your-software)
+6. [The web interface](#6-the-web-interface)
+7. [If something does not work](#7-if-something-does-not-work)
+
+## 1. What you need
+
+- Raspberry Pi 5 with a 5 V, 5 A power supply and an SD card of 8 GB or larger
+- USB A-B cable to the radio
+- Network cable to your router
+- For the scope of an FTDX10 or FTDX101: a 13-pin DIN plug, four 470 Ω resistors and five wires
+
+## 2. Connect the radio
+
+> **Switch off the radio and the Pi first.** ACC pin 8 carries 13.8 V and destroys the Pi.
+
+![Wiring: ACC pin 5 CLOCK, pin 6 CS and pin 4 DATA 2 go through 470 ohm to Pi pins 22, 18 and 16. ACC pin 2 GND goes to Pi pin 20. ACC pins 11 and 12 are joined through 470 ohm. A USB cable goes from the radio to the Pi.](images/wiring.svg)
+
+- **USB cable:** CAT and sound, both ways. Always needed.
+- **ACC cable:** the spectrum scope of the FTDX10 and FTDX101 only. You can leave it out and add it later.
+  The FT-710 sends its scope over USB.
+- The drawing shows which pin goes where, not where the pins sit in the round plug. Use the numbers
+  moulded in the plug or the drawing in the radio's manual. The solder side is the mirror image of the front.
+- Before connecting the Pi, check with a multimeter that none of the four wires carries 13.8 V.
+
+A table of all 13 pins is in the [README](../README.md#wiring-the-13-pin-acc-socket-to-the-pi-ftdx10ftdx101).
+
+## 3. Install PiSCU-LAN
+
+**With the SD card image,** if there is one in the [releases](https://github.com/PA5DJ/PiSCU-LAN/releases):
+write it to the card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (**Use custom**), put
+the card in the Pi and connect the network cable. Switch on the radio and the Pi, and wait two minutes.
+
+**On an existing 64-bit Raspberry Pi OS:** log in on the Pi and run
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/PA5DJ/PiSCU-LAN/main/deploy/install.sh | sudo bash
+```
+
+It ends with a web address and a setup code.
+
+## 4. The wizard
+
+Open <http://piscu-lan.local> in a browser, or the address that the installer showed. If the name does not
+work, look up the Pi's address in your router.
+
+![The start page of the setup](images/start.png)
+
+With the SD card image there is no code, but the wizard is only open for the first 30 minutes after the Pi
+starts. Too late? Unplug the Pi and plug it in again.
+
+### Step 1: Radio
+
+![Wizard, step 1: radio, audio and the settings for the radio's menu](images/wizard-radio.png)
+
+1. Choose **Find the radio**. It fills in the model and the CAT rate.
+2. Set your radio's menu as in the list.
+3. Leave **Allow transmit audio** off if you only want to listen for now. You can switch it on later.
+
+Keep the radio's VOX off: sound streams to the radio all the time, so VOX could key the transmitter.
+
+### Step 2: Scope
+
+![Wizard, step 2: the wiring of the scope](images/wizard-scope.png)
+
+Switch **Use the spectrum scope** off if the ACC cable is not connected.
+
+### Step 3: Login
+
+![Wizard, step 3: username and password](images/wizard-login.png)
+
+This login is for the remote software and for the web interface. Use a password that you use nowhere
+else: the SCU-LAN10 protocol hardly protects it.
+
+### Step 4: Network
+
+![Wizard, step 4: cable and Wi-Fi](images/wizard-network.png)
+
+With a cable and a router there is nothing to do: choose **Next**.
+
+### Step 5: Finish
+
+![Wizard, step 5: the values for the remote software](images/wizard-finish.png)
+
+If you used the SD card image, open **Update** now, as the image can be older than the newest version.
+
+## 5. Connect your software
+
+Enter the values of the last step in Yaesu's SCU-LAN10 software, ShackAssistant or FT-Control:
+
+| Field | Value |
+|---|---|
+| Host | the Pi's IP address |
+| Port | 50000 |
+| CAT, Audio, Scope | `auto`, or 50001, 50002 and 50003 |
+| User, password | as chosen in the wizard |
+| Format | PCM (16 kHz) |
+| Send / receive buffer | 200 ms / 100 ms |
+
+One client can be connected at a time. [What has been tried](../README.md#status) is in the README.
+
+**Do the first transmission into a dummy load,** and check that the log on the Status page says
+"transmitting". Also set the radio's own TX TIME OUT TIMER.
+
+## 6. The web interface
+
+### Status
+
+![Status page](images/status.png)
+
+Shows whether the radio, the sound and the scope work, who is connected, and the log. **Restart the
+connection** ends a running connection and starts again.
+
+### Scope
+
+![Scope page with spectrum and waterfall](images/scope.png)
+
+A live view of the main receiver, also without a client connected.
+
+### Settings
+
+![Settings page: radio, transmitting, scope and UDP ports](images/settings.png)
+
+- **Radio:** leave the serial port on `auto`.
+- **Transmitting:** after the longest transmission PiSCU-LAN switches the radio back to receive.
+- **UDP ports:** control, CAT, audio and scope each have their own port. Change them only if you must, and
+  enter the same ports in the remote software.
+
+### Network
+
+![Network page](images/network.png)
+
+Set a fixed address for the cable or for each Wi-Fi network, and save several Wi-Fi networks in order of
+preference. Choose the Wi-Fi country first.
+
+After a change of address this question stays in view until you answer it:
+
+![The question whether to keep the new network settings](images/network-confirm.png)
+
+Choose **Keep the new settings** within 3 minutes. If you do not, or if the new address does not work, the old
+settings come back by themselves.
+
+### Bluetooth
+
+![Bluetooth page while a device is pairing](images/bluetooth.png)
+
+Gives a program the radio's CAT port as a serial port, without sound or scope. Switch it on, choose **Pair a
+new device** and compare the codes.
+
+### Users
+
+![Users page](images/users.png)
+
+Up to 10 users. Each can connect and change all settings.
+
+### Update
+
+![Update page](images/update.png)
+
+Installs the newest version from GitHub. Your settings stay. The connection is gone for a moment.
+
+## 7. If something does not work
+
+| Problem | Try |
+|---|---|
+| `piscu-lan.local` does not open | Use the Pi's IP address from your router |
+| The setup is closed | Unplug the Pi, plug it in again and open the page within 30 minutes |
+| The radio is not found | Switch the radio on. Try another USB cable: some only charge. Check CAT-1 RATE in the radio's menu |
+| No scope | Check the link between ACC pins 11 and 12: without it the radio sends nothing. Then the wires to CLOCK, CS and DATA 2 |
+| The sound stutters | Use a network cable instead of Wi-Fi. The log on the Status page says on which side it stuttered |
+| The software does not log in | Check the username, password and ports on the Status page, and that nobody else is connected |
+
+For the scope there is a test on the Pi itself. It should show about 25 frames per second:
+
+```sh
+sudo systemctl stop piscu-lan
+sudo /opt/piscu-lan/bin/piscu-acc-dump
+sudo systemctl start piscu-lan
+```
+
+Do not open the Pi to the internet. Use a VPN to reach it from elsewhere.

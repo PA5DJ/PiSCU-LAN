@@ -6,23 +6,33 @@ The Pi connects to the radio (FTDX10, FTDX101D/MP or FT-710) by USB and speaks
 the same UDP protocol on the network as the real SCU-LAN10. The existing Yaesu remote software
 therefore works unchanged, with CAT, RX/TX audio and the spectrum scope.
 
+**[Guide with pictures](docs/GUIDE.md):** wiring, installation, the wizard and every page.
+
+![Status page of the web interface](docs/images/status.png)
+
 ## Status
 
-In development. Tried in December 2026 on a Raspberry Pi 5 with an FTDX10:
+All planned parts are built. Tried in December 2026 on a Raspberry Pi 5 with an FTDX10:
 
 | | |
 |---|---|
 | Yaesu's LAN software | Works: login, CAT, meters, RX audio and switching the radio on |
 | ShackAssistant | CAT works and RX audio arrives |
-| FT-Control | Not tried yet |
-| Transmitting, TX audio | Not confirmed on a radio yet: use a dummy load |
-| CAT over Bluetooth | Works: pairing and CAT. Transmitting and a lost link not confirmed yet |
 | Spectrum scope | Works on the ACC cable: 25 frames per second |
-| FTDX101D/MP, FT-710 | Not tried yet |
+| CAT over Bluetooth | Works: pairing and CAT |
+| SD card image, wizard, updates | Work |
+
+Still to be tried:
+
+- transmitting and TX audio, on the network and over Bluetooth: **use a dummy load**
+- switching the radio off through CAT (`PS0;`)
+- how long a lost Bluetooth link takes to stop a transmission
+- FT-Control
+- the FTDX101D/MP and the FT-710
 
 The answers to Yaesu's software were compared with a capture of a real SCU-LAN10. See
 [docs/DESIGN.md](docs/DESIGN.md) for how the SCU-LAN10 works, the hardware, the software
-architecture, the phases and the open questions.
+architecture and the open questions.
 
 ## In short
 
@@ -66,9 +76,9 @@ At the end it shows a web address and a setup code. Open the address in a browse
 
 ### The web interface
 
-The wizard finds
-the radio, shows how to wire the scope, sets your login and, if you want, the network. After that the
-same address shows the status, a live scope, settings, network, users, log and updates.
+The wizard finds the radio, shows how to wire the scope, sets your login and, if you want, the network.
+After that the same address shows the status, a live scope, settings, network, Bluetooth, users, log and
+updates.
 
 - **Network:** the router gives the Pi its address (DHCP) unless you choose a fixed one, for the cable
   and for each Wi-Fi network. Several Wi-Fi networks can be saved, in order of preference. A changed
@@ -79,7 +89,8 @@ same address shows the status, a live scope, settings, network, users, log and u
 - **Radio menu:** the wizard lists the settings from Yaesu's SCU-LAN10 manual, such as CAT-1 RATE
   38400bps.
 
-Updating from the web interface runs the installer again; that works on a real Raspberry Pi 5.
+Updating from the web interface runs the installer again. Do this once after installing from an SD card
+image, as the image can be older than the newest version.
 
 The radio's USB cable provides:
 
@@ -97,17 +108,7 @@ streaming it could key the transmitter.
 This cable carries the scope only; CAT and audio go over USB. The FT-710 does not need it. You need
 a 13-pin DIN plug, four 470 Ω resistors and five wires. **Switch off the radio and the Pi first.**
 
-```
- Radio, 13-pin ACC plug                   Raspberry Pi 5, 40-pin header
-
-  4  DATA 2 ─────[ 470 Ω ]─────────────── pin 16  (GPIO 23)
-  6  CS ─────────[ 470 Ω ]─────────────── pin 18  (GPIO 24)
-  2  GND ──────────────────────────────── pin 20  (GND)
-  5  CLOCK ──────[ 470 Ω ]─────────────── pin 22  (GPIO 25)
-
- 11  CNT RX ─────[ 470 Ω ]───┐
- 12  CNT TX ─────────────────┘            inside the plug, not to the Pi
-```
+![Wiring between the radio and the Pi 5: the ACC plug with four wires and three resistors to the 40-pin header, the link between ACC pins 11 and 12, and the USB cable](docs/images/wiring.svg)
 
 On the Pi, the four wires sit next to each other in the outer row (the even pins):
 
@@ -144,7 +145,7 @@ All 13 pins of the radio's socket:
 - **Before connecting the Pi,** check with a multimeter that there is no 13.8 V on the four wires
   and no short to pin 8. The Pi's pins take 3.3 V at most. The
   [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum) project measured 3.3 V on
-  these signals, but this cable has not been tried on a Pi yet.
+  these signals, and this wiring works between an FTDX10 and a Pi 5.
 - **To test:** `sudo systemctl stop piscu-lan`, then `sudo /opt/piscu-lan/bin/piscu-acc-dump`. It
   should show about 25 frames per second. Afterwards: `sudo systemctl start piscu-lan`.
 
@@ -155,31 +156,28 @@ In FT-Control (Connection Setup), the Yaesu software or ShackAssistant:
 | Field | Value |
 |---|---|
 | Host | the Pi's IP address |
-| Port | 50000; leave CAT, Audio and Scope on `auto` (50001-50003) |
+| Port | 50000; leave CAT, Audio and Scope on `auto` (50001-50003), unless you changed them under **Settings** |
 | User, Password | as chosen in the wizard |
 | Format | any; PCM (16 kHz) is the best, u-Law (8 kHz) uses the least bandwidth |
 | Send / receive buffer | 200 ms / 100 ms |
 
 ## Development
 
-Done so far:
+The parts:
 
-- **Phase 1:** the protocol library in `src/piscu_lan/protocol` (framing, obfuscation and message
-  bodies, no I/O) and `piscu-decode` for packets copied from Wireshark.
-- **Phase 2:** the emulator server `piscu-lan`: login, sessions, keepalives and CAT over LAN to the
-  radio's serial port, plus a simulated radio and a test client `piscu-client`.
-- **Phase 3:** RX audio (ALSA via `arecord`, 16 kHz stereo, 10 ms packets) and the spectrum scope
-  (ACC socket through the Pi 5's PIO, or FT4222; 25 frames/s), plus simulated sources. The PIO
-  program is tested in simulation with real FTDX10 frames. RX audio works with an FTDX10; the scope
-  has not run on hardware here yet.
-- **Phase 4, software part:** PTT safety (maximum transmit time, unkey on link loss, stop repeated
-  until the radio confirms) and TX audio (ALSA via `aplay`). Not yet confirmed on a
-  radio: test into a dummy load first, and check that the log says "transmitting". If it does not,
-  the PTT safety does not recognise how your software keys the radio. A program or Pi that hangs is restarted and then unkeys
-  the radio; also set the radio's own TX TIME OUT TIMER. Yaesu's software can switch on an
-  FTDX10 through the Pi.
-- **Phase 5, mostly done:** installer and web interface with installation wizard, network settings and
-  users, tested automatically on 64-bit ARM Linux. A read-only SD card is still to do.
+- **Protocol library** in `src/piscu_lan/protocol`: framing, obfuscation and message bodies, no I/O.
+  `piscu-decode` shows packets copied from Wireshark.
+- **Server** `piscu-lan`: login, sessions, keepalives and CAT to the radio's serial port. There is also a
+  simulated radio and a test client, `piscu-client`.
+- **RX audio** through ALSA (`arecord`, 16 kHz stereo, 10 ms packets), **TX audio** through `aplay`.
+- **Scope** from the ACC socket through the Pi 5's PIO, or from the FT-710's FT4222; 25 frames/s.
+- **PTT safety:** a maximum transmit time, unkeying when the link is lost, and a stop that is repeated
+  until the radio confirms it. A program or Pi that hangs is restarted and then unkeys the radio. Also set
+  the radio's own TX TIME OUT TIMER.
+- **Web interface, installer and SD card image**, tested automatically on 64-bit ARM Linux.
+
+At the first transmission, check that the log says "transmitting". If it does not, the PTT safety does
+not recognise how your software keys the radio.
 
 ```sh
 python -m venv .venv
@@ -194,7 +192,7 @@ python -m venv .venv
 # Transmit a 16 kHz 16-bit WAV file. With a real radio this puts it on the air!
 .venv/bin/piscu-client 127.0.0.1 --transmit tx.wav
 
-# Phase 0 on the Pi: check the scope source
+# On the Pi: check the scope source
 .venv/bin/piscu-acc-dump --frames 100 --out frames.bin     # FTDX10/FTDX101: ACC socket
 .venv/bin/piscu-scope-dump --frames 100 --out frames.bin   # FT-710: the radio's FT4222
 
