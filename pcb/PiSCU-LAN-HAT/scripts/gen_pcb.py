@@ -283,9 +283,9 @@ track([(tx, ty), (tx - 2.0, ty)], "GND", 1.0)
 # Light guide at the far end. Anodes through a via beside each LED and up on top, nested so that
 # nothing crosses (past the light guide's pegs), down again by the resistors near the header, and
 # from there on the bottom between the header's pads to pins 11, 13 and 15.
-LEDS = [("D10", "R14", "LED_BT_A", "LED_BT", 1.25, -22.2, "11", 19.8, -1.6),
-        ("D9", "R13", "LED_NET_A", "LED_NET", 6.33, -24.6, "13", 22.34, -2.2),
-        ("D8", "R12", "LED_SCOPE_A", "LED_SCOPE", 8.87, -26.2, "15", 24.88, -2.85)]
+LEDS = [("D10", "R14", "LED_BT_A", "LED_BT", -0.75, -22.2, "11", 19.8, -1.6),
+        ("D9", "R13", "LED_NET_A", "LED_NET", 4.33, -24.6, "13", 22.34, -2.2),
+        ("D8", "R12", "LED_SCOPE_A", "LED_SCOPE", 6.87, -26.2, "15", 24.88, -2.85)]
 for d, r, anode, gpio_net, vx, row, pin, gx, grow in LEDS:
     ax_, ay_ = pad(d, "2")
     rx, ry = pad(r, "2")
