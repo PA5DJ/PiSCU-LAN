@@ -33,3 +33,5 @@ ls fabricage
 "$BIN/kicad-cli.exe" pcb render --side top --rotate 310,0,30 --zoom 1.1 --width 1600 --height 1100 --quality high -o render-fan.png PiSCU-LAN-HAT.kicad_pcb > /dev/null
 # exploded view: fan, HAT and a block model of the Pi
 cd scripts && "$BIN/python.exe" exploded.py && cd ..
+# bare board for 3D printing, holes 0.6 mm wider (print_step.py takes another value)
+cd scripts && "$BIN/python.exe" print_step.py 2>&1 | grep -v -i "swig\|leak" && cd ..

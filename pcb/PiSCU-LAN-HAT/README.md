@@ -54,6 +54,7 @@ v1.2 is gegenereerd en gecontroleerd met KiCad 9.0.7; KiCad 10 opent het project
 | `render-boven.png`, `render-onder.png` | 3D-weergave van boven en onder |
 | `render-exploded.png` | exploded view: fan, HAT en een blokmodel van de Pi (`scripts/exploded.py`, op een kopie van de print in `scripts/build/`) |
 | `render-voor.png`, `render-schuin.png`, `render-fan.png` | vooraanzicht (connectoren), schuin van onder, schuin van boven met de fan |
+| `PiSCU-LAN-HAT-print.step` | kale print om te 3D-printen, als dummy voor een behuizing: alle gaten 0,6 mm groter (een printer maakt gaten kleiner), zonder vias en muizenbeten. Gemaakt door `scripts/print_step.py`; een andere vergroting geef je mee, bv. `print_step.py 0.8` |
 | `render-met-pi-voor.png`, `-zij.png`, `-achter.png` | op een Raspberry Pi (blokmodel, met SD-kaart); `achter` toont de lichtleider naast de SD-kaart. Gemaakt door `scripts/render_pi.py` |
 | `3d/` | eenvoudige blokmodellen (mini-DIN, Mentor, FB1, L1, LED, fan, Raspberry Pi), gemaakt door `scripts/mk_3d.py`: ruwe vormen, geen fabrieksmodellen |
 | `scripts/` | Python-scripts waarmee alles gegenereerd is (`design.py` = onderdelen en netlijst, `placement.py` = plaatsing) |
