@@ -90,6 +90,7 @@ class WebApp:
         self.data = settings.load_raw(path)
         self.config = parse(self.data)
         self.server: ScuLanServer | None = None
+        self.panel = None  # the HAT's LEDs and fan, set by the daemon
         self.problem = ""
         self.log = RecentLog()
         self.logins: dict[str, tuple[float, str]] = {}  # until when, and who
@@ -243,6 +244,7 @@ class WebApp:
                 "scope_on": cfg.scope.source != "off",
                 "scope_frames": server.scope_frames if server else 0,
                 "transmit_on": cfg.audio.tx != "off",
+                "hat": self.panel.status() if self.panel is not None else None,
                 "time": time.monotonic(),
                 "log": list(self.log.lines),
             }

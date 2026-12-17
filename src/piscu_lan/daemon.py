@@ -19,6 +19,7 @@ from .audio import AplayAudio, ArecordAudio, SimulatedAudio, WavFileAudio, WavFi
 from .bluetooth import BluetoothSerial
 from .cat import SerialTransport, SimulatedRadio
 from .config import SIMULATE, AudioConfig, Config, ConfigError, ScopeConfig, load
+from .panel import Panel
 from .quietlog import NoRepeats
 from .scope import AccPcmScope, AccPioScope, FT4222Scope, SimulatedScope
 from .server.udp import ScuLanServer
@@ -119,14 +120,22 @@ async def run(args: argparse.Namespace) -> None:
 
     if cfg.web.port and args.config:
         app = WebApp(Path(args.config), lambda new: make_server(override(new, args)))
+        app.panel = panel = Panel(cfg.hat, lambda: app.server, lambda: app.config.scope.source != "off")
         try:
             await app.start()
+            await panel.start()
             await watchdog.run_until(stop)
         finally:
+            await panel.stop()
             await app.stop()
         return
-    async with make_server(cfg):
-        await watchdog.run_until(stop)
+    async with make_server(cfg) as server:
+        panel = Panel(cfg.hat, lambda: server, lambda: cfg.scope.source != "off")
+        await panel.start()
+        try:
+            await watchdog.run_until(stop)
+        finally:
+            await panel.stop()
 
 
 def main(argv: list[str] | None = None) -> int:

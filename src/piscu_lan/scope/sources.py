@@ -76,6 +76,41 @@ class RateLimiter:
         return True
 
 
+class ScopeHealth:
+    """How the scope is doing, for the status LED on the HAT: "good" while frames come in,
+    "bad" when bits come in but frames go wrong or are not found, "none" when nothing comes in."""
+
+    BAD_HOLD = 3.0  # a frame that went wrong shows this long
+    QUIET = 1.0  # no frames for this long: no longer good
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self.clock = clock
+        self.last_good = self.last_bad = self.last_data = -math.inf
+
+    def good(self) -> None:
+        self.last_good = self.last_data = self.clock()
+
+    def bad(self) -> None:
+        self.last_bad = self.last_data = self.clock()
+
+    def data(self) -> None:
+        self.last_data = self.clock()
+
+    def state(self) -> str:
+        now = self.clock()
+        if now - self.last_bad < self.BAD_HOLD:
+            return "bad"
+        if now - self.last_good < self.QUIET:
+            return "good"
+        if now - self.last_data < self.QUIET:
+            return "bad"  # bits, but no frame in them
+        return "none"
+
+
+#: The one scope of this program; its sources report here.
+HEALTH = ScopeHealth()
+
+
 # ----------------------------------------------------------------- simulated
 
 
@@ -110,6 +145,7 @@ class SimulatedScope:
 
     def _tick(self) -> None:
         if self._on_frame is not None:
+            HEALTH.good()
             self._on_frame(self.next_frame())
 
     async def start(self, on_frame: FrameCallback) -> None:
@@ -172,6 +208,7 @@ class FT4222Scope:
             try:
                 while not self._stop.is_set():
                     frame = dev.read_frame()
+                    HEALTH.good()
                     if self.paused.is_set() or not self.limiter.allow():
                         continue
                     body = usb_to_network(frame, self.transform)

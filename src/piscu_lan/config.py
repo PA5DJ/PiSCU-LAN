@@ -82,6 +82,22 @@ class BluetoothConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class HatConfig:
+    """The PiSCU-LAN HAT (v1.2): status LEDs and the fan on the break-off part."""
+
+    #: Status LEDs: SCOPE on GPIO 12, LAN/WIFI on GPIO 16, BT on GPIO 26.
+    leds: bool = True
+    #: 4-wire fan: PWM on GPIO 13 (inverted on the HAT), tacho on GPIO 6.
+    fan: bool = True
+    #: The fan starts at this CPU temperature (degrees C) and stops 3 degrees lower.
+    fan_start: float = 55.0
+    #: Full speed from this temperature on.
+    fan_full: float = 70.0
+    #: Speed at fan_start, 0 to 1.
+    fan_min: float = 0.3
+
+
+@dataclass(frozen=True, slots=True)
 class Config:
     server: ServerConfig
     radio: RadioConfig = field(default_factory=RadioConfig)
@@ -89,6 +105,7 @@ class Config:
     scope: ScopeConfig = field(default_factory=ScopeConfig)
     web: WebConfig = field(default_factory=WebConfig)
     bluetooth: BluetoothConfig = field(default_factory=BluetoothConfig)
+    hat: HatConfig = field(default_factory=HatConfig)
 
 
 class ConfigError(ValueError):
@@ -204,7 +221,23 @@ def parse(data: dict) -> Config:
             setup_minutes=_get(web, "setup_minutes", int, 0),
         ),
         bluetooth=BluetoothConfig(enabled=_get(data.get("bluetooth", {}), "enabled", bool, False)),
+        hat=_parse_hat(data.get("hat", {})),
     )
+
+
+def _parse_hat(hat: dict) -> HatConfig:
+    cfg = HatConfig(
+        leds=_get(hat, "leds", bool, True),
+        fan=_get(hat, "fan", bool, True),
+        fan_start=float(_get(hat, "fan_start", (int, float), 55.0)),
+        fan_full=float(_get(hat, "fan_full", (int, float), 70.0)),
+        fan_min=float(_get(hat, "fan_min", (int, float), 0.3)),
+    )
+    if not cfg.fan_start < cfg.fan_full:
+        raise ConfigError("hat.fan_start must be lower than hat.fan_full")
+    if not 0 <= cfg.fan_min <= 1:
+        raise ConfigError("hat.fan_min must be 0 to 1")
+    return cfg
 
 
 def _parse_audio(aud: dict) -> AudioConfig:

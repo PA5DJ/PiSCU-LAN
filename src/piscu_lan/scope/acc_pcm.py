@@ -25,6 +25,7 @@ from pathlib import Path
 from .. import detect
 from ..protocol.constants import SCOPE_BODY_LEN
 from .acc_pio import HelperScope, helper_command
+from .sources import HEALTH
 
 FRAME = SCOPE_BODY_LEN
 FRAME_BITS = FRAME * 8
@@ -181,8 +182,12 @@ class AccPcmScope(HelperScope):
 
     async def _read(self, stream: asyncio.StreamReader, on_frame) -> None:
         while data := await stream.read(65536):
+            HEALTH.data()
+            resyncs = self.finder.resyncs
             for frame in self.finder.feed(data):
                 self._pass_on(frame, on_frame)
+            if self.finder.resyncs != resyncs:
+                HEALTH.bad()
         raise asyncio.IncompleteReadError(b"", None)
 
 

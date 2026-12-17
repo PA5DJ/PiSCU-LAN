@@ -106,6 +106,10 @@ class BluetoothSerial:
                 pass
         self._drop_bus()
 
+    def connected(self) -> bool:
+        """A device is connected to the serial port now."""
+        return bool(self._links)
+
     # ---------------------------------------------------------- web interface
 
     async def status(self) -> dict:

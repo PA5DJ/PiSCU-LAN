@@ -51,6 +51,18 @@ scope_overlay() { # source folder, pio|pcm|both
     fi
 }
 
+# The fan of the PiSCU-LAN HAT: hardware PWM at 25 kHz on GPIO 13 (pin 33). Known for the
+# Pi 3, 4 and Zero 2 W; a Pi 5 switches the fan on and off until its PWM is tested.
+fan_overlay() {
+    [ -d "$BOOT/overlays" ] || return 0
+    local config=$BOOT/config.txt begin="# PiSCU-LAN: fan PWM on GPIO 13" end="# PiSCU-LAN fan end"
+    touch "$config"
+    sed -i "/^$begin\$/,/^$end\$/d" "$config"
+    [ -z "$(tail -c 1 "$config")" ] || echo >> "$config"
+    printf '%s\n[pi3]\n%s\n[pi4]\n%s\n[pi02]\n%s\n[all]\n%s\n' \
+        "$begin" "dtoverlay=pwm,pin=13,func=4" "dtoverlay=pwm,pin=13,func=4" "dtoverlay=pwm,pin=13,func=4" "$end" >> "$config"
+}
+
 # Everything is in a function, so a download that breaks off runs nothing.
 main() {
     [ "$(id -u)" -eq 0 ] || fail "Run as root (with sudo)"
@@ -103,6 +115,7 @@ main() {
     gcc -O2 -Wall -I/usr/include/piolib -o "$WORK/piscu-acc-pio" "$src/native/piscu-acc-pio.c" -lpio
     install -m 755 "$WORK/piscu-acc-pio" "$APP/bin/"
     scope_overlay "$src" "$scope"
+    fan_overlay
     install -m 755 "$src/deploy/install.sh" "$APP/install.sh"
 
     step 80 "Configuration"

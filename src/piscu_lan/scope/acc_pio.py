@@ -27,7 +27,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ..protocol.constants import SCOPE_BODY_LEN
-from .sources import FrameCallback, RateLimiter, usb_to_network
+from .sources import HEALTH, FrameCallback, RateLimiter, usb_to_network
 
 log = logging.getLogger(__name__)
 
@@ -109,6 +109,7 @@ class HelperScope:
 
     def _pass_on(self, frame: bytes, on_frame: FrameCallback) -> None:
         self.frames += 1
+        HEALTH.good()
         if self.limiter.allow():
             on_frame(usb_to_network(frame, self.transform))
 
