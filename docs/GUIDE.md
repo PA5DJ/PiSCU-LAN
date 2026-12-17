@@ -23,7 +23,7 @@ The pictures were made with a simulated radio and example addresses. Yours will 
 
 > **Switch off the radio and the Pi first.** ACC pin 8 carries 13.8 V and destroys the Pi.
 
-![Wiring: ACC pin 4 DATA 2 and pin 5 CLOCK go through 470 ohm to Pi pins 38 and 12. ACC pin 2 GND goes to Pi pin 14. ACC pin 6 CS is not connected. ACC pins 11 and 12 are joined with a plain wire. A USB cable goes from the radio to the Pi.](images/wiring.svg)
+![Wiring: ACC pin 4 DATA 2 and pin 5 CLOCK go through 470 ohm to Pi pins 38 and 12. ACC pin 2 GND goes to Pi pin 14. ACC pin 6 CS is not connected. ACC pins 11 and 12 are joined with a plain wire. A USB cable goes from the radio to the Pi. Optional status LEDs, each through 470 ohm to GND on Pi pin 9: SCOPE on pin 15, LAN/WIFI on pin 13, BT on pin 11. Optional fan: PWM from pin 33 through a 2N7002 FET, tacho through 1 kilohm to pin 31.](images/wiring.svg)
 
 - **USB cable:** CAT and sound, both ways. Always needed.
 - **ACC cable:** the spectrum scope of the FTDX10 and FTDX101 only. You can leave it out and add it later.

@@ -153,7 +153,7 @@ The wiring is the same on every Pi.
 The wizard and **Settings** also draw the Pi's 40-pin header with the pins to use marked, numbered as in
 Raspberry Pi's [documentation](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#gpio).
 
-![Wiring between the radio and the Pi, signal connections only: the ACC plug with three wires and two resistors to the 40-pin header, the link between ACC pins 11 and 12, and the USB cable](docs/images/wiring.svg)
+![Wiring between the radio and the Pi, signal connections only: the ACC plug with three wires and two resistors to the 40-pin header, the link between ACC pins 11 and 12, the USB cable, three optional status LEDs on Pi pins 11, 13 and 15, and an optional fan on Pi pins 31 and 33](docs/images/wiring.svg)
 
 On the Pi, the three wires go to the outer row (the even pins):
 
@@ -188,6 +188,34 @@ audio HAT.
 
 A Pi 5 used to have a wiring of its own, with CS, on pins 16, 18, 20 and 22. It is gone: rewire such a
 cable to the pins above.
+
+#### Status LEDs (optional)
+
+Three LEDs show the state of PiSCU-LAN. They go to the inner row (odd pins) of the header. Each LED
+gets a 470 Ω resistor in series, from the Pi pin to the anode; all cathodes go to GND on Pi pin 9. A
+pin that is high switches its LED on. The PiSCU-LAN HAT has these LEDs on board.
+
+| Pi pin | GPIO | LED | Shows |
+|---|---|---|---|
+| 15 | 22 | SCOPE | on: scope frames come in well; blinks: bits come in but the frames go wrong |
+| 13 | 27 | LAN/WIFI | on: network cable; blinks: Wi-Fi only; off: no network |
+| 11 | 17 | BT | on: a device is connected over Bluetooth |
+| 9 | | GND | the cathodes of all three LEDs |
+
+#### Fan (optional)
+
+A 4-wire 5 V fan follows the CPU temperature: it starts at 55 °C and runs at full speed from 70 °C
+(`fan_start` and `fan_full` under `[hat]` in the configuration file). The PiSCU-LAN HAT has this circuit on board.
+
+| Pi pin | GPIO | Fan wire | Through |
+|---|---|---|---|
+| 33 | 13 | PWM (pin 4, blue) | 100 Ω to the gate of a 2N7002; 100 kΩ from gate to GND; the drain to the PWM wire, the source to GND |
+| 31 | 6 | TACH (pin 3, green) | 1 kΩ; the Pi's own pull-up is used |
+| 4 | | +5 V (pin 2) | direct |
+| 9 | | GND (pin 1) | direct |
+
+The FET inverts the PWM: a high pin slows the fan down, and a Pi that is off or starting lets the fan
+run at full speed. Do not connect the PWM wire straight to the Pi: the software expects the FET.
 
 #### For every Pi
 
