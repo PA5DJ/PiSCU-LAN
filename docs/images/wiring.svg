@@ -172,29 +172,34 @@
 <rect x="30" y="920" width="1000" height="230" rx="8" fill="#eef3f4" stroke="#52676d" stroke-width="1.5"/>
 <text x="50" y="950" font-size="17" font-weight="700" fill="#14262b" text-anchor="start">Fan (optional), 4-wire 5 V</text>
 <text x="290" y="950" font-size="13" font-weight="400" fill="#52676d" text-anchor="start">The Pi drives the PWM wire through a small FET, so a high pin slows the fan down.</text>
-<circle cx="72" cy="995" r="16" fill="#ef6c00"/>
-<text x="72" y="1000" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">33</text>
-<text x="72" y="971" font-size="12" font-weight="600" fill="#ef6c00" text-anchor="middle">Pi pin</text>
-<text x="72" y="1027" font-size="12" font-weight="400" fill="#52676d" text-anchor="middle">GPIO 13</text>
-<path d="M88 995 H120" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
-<rect x="120" y="984" width="70" height="22" rx="4" fill="#f7e7c1" stroke="#8a6a1f" stroke-width="1.5"/>
-<text x="155.0" y="1000" font-size="13" font-weight="600" fill="#14262b" text-anchor="middle">100 Ω</text>
-<path d="M190 995 H262" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="225" cy="995" r="4" fill="#ef6c00"/>
-<path d="M225 995 V1012" fill="none" stroke="#ef6c00" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-<rect x="214" y="1012" width="22" height="40" rx="4" fill="#f7e7c1" stroke="#8a6a1f" stroke-width="1.5"/>
-<text x="244" y="1037" font-size="13" font-weight="600" fill="#14262b" text-anchor="start">100 kΩ</text>
-<path d="M225 1052 V1060" fill="none" stroke="#222222" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M215 1060 H235 M219 1065 H231 M223 1070 H227" stroke="#222222" stroke-width="2.5"/>
-<rect x="262" y="970" width="110" height="50" rx="6" fill="#ffffff" stroke="#52676d" stroke-width="1.5"/>
-<text x="317" y="992" font-size="13" font-weight="700" fill="#14262b" text-anchor="middle">2N7002</text>
-<text x="317" y="1010" font-size="11" font-weight="400" fill="#52676d" text-anchor="middle">N-FET</text>
-<text x="268" y="999" font-size="11" font-weight="700" fill="#52676d" text-anchor="start">G</text>
-<text x="366" y="999" font-size="11" font-weight="700" fill="#52676d" text-anchor="end">D</text>
-<text x="321" y="1033" font-size="11" font-weight="700" fill="#52676d" text-anchor="start">S</text>
-<path d="M317 1020 V1036" fill="none" stroke="#222222" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M307 1036 H327 M311 1041 H323 M315 1046 H319" stroke="#222222" stroke-width="2.5"/>
-<path d="M372 995 H649" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="72" cy="1015" r="16" fill="#ef6c00"/>
+<text x="72" y="1020" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">33</text>
+<text x="72" y="991" font-size="12" font-weight="600" fill="#ef6c00" text-anchor="middle">Pi pin</text>
+<text x="72" y="1047" font-size="12" font-weight="400" fill="#52676d" text-anchor="middle">GPIO 13</text>
+<path d="M88 1015 H120" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="120" y="1004" width="70" height="22" rx="4" fill="#f7e7c1" stroke="#8a6a1f" stroke-width="1.5"/>
+<text x="155.0" y="1020" font-size="13" font-weight="600" fill="#14262b" text-anchor="middle">100 Ω</text>
+<path d="M190 1015 H298" fill="none" stroke="#ef6c00" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="225" cy="1015" r="4" fill="#ef6c00"/>
+<path d="M225 1015 V1030" fill="none" stroke="#ef6c00" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="214" y="1030" width="22" height="34" rx="4" fill="#f7e7c1" stroke="#8a6a1f" stroke-width="1.5"/>
+<text x="244" y="1052" font-size="13" font-weight="600" fill="#14262b" text-anchor="start">100 kΩ</text>
+<path d="M225 1064 V1068" fill="none" stroke="#222222" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M215 1068 H235 M219 1073 H231 M223 1078 H227" stroke="#222222" stroke-width="2.5"/>
+<path d="M298 993 V1037" fill="none" stroke="#222222" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M310 989 V1001" fill="none" stroke="#222222" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M310 1009 V1021" fill="none" stroke="#222222" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M310 1029 V1041" fill="none" stroke="#222222" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M310 1035 H342 V1053" fill="none" stroke="#222222" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M332 1053 H352 M336 1058 H348 M340 1063 H344" stroke="#222222" stroke-width="2.5"/>
+<path d="M310 1015 H342 V1035" fill="none" stroke="#222222" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M312 1015 l12 -6 v12 z" fill="#222222"/>
+<path d="M310 995 H649" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="290" y="1033" font-size="12" font-weight="700" fill="#52676d" text-anchor="end">G</text>
+<text x="342" y="987" font-size="12" font-weight="700" fill="#52676d" text-anchor="middle">D</text>
+<text x="350" y="1049" font-size="12" font-weight="700" fill="#52676d" text-anchor="start">S</text>
+<text x="372" y="1021" font-size="13" font-weight="700" fill="#14262b" text-anchor="start">2N7002</text>
+<text x="372" y="1037" font-size="11" font-weight="400" fill="#52676d" text-anchor="start">N-channel FET</text>
 <circle cx="72" cy="1095" r="16" fill="#558b2f"/>
 <text x="72" y="1100" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">31</text>
 <text x="72" y="1127" font-size="12" font-weight="400" fill="#52676d" text-anchor="middle">GPIO 6</text>
@@ -202,7 +207,7 @@
 <rect x="400" y="1084" width="70" height="22" rx="4" fill="#f7e7c1" stroke="#8a6a1f" stroke-width="1.5"/>
 <text x="435.0" y="1100" font-size="13" font-weight="600" fill="#14262b" text-anchor="middle">1 kΩ</text>
 <path d="M470 1095 H649" fill="none" stroke="#558b2f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="104" y="1085" font-size="12" font-weight="400" fill="#3c5a48" text-anchor="start">the Pi's own pull-up; 2 pulses a turn</text>
+<text x="104" y="1117" font-size="12" font-weight="400" fill="#3c5a48" text-anchor="start">the Pi's own pull-up; 2 pulses a turn</text>
 <rect x="640" y="955" width="370" height="175" rx="8" fill="#ffffff" stroke="#52676d" stroke-width="1.5"/>
 <text x="1000" y="975" font-size="13" font-weight="700" fill="#14262b" text-anchor="end">Fan connector</text>
 <circle cx="665" cy="995" r="12" fill="#ef6c00"/>
