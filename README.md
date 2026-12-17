@@ -153,7 +153,7 @@ The wiring is the same on every Pi.
 The wizard and **Settings** also draw the Pi's 40-pin header with the pins to use marked, numbered as in
 Raspberry Pi's [documentation](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#gpio).
 
-![Wiring between the radio and the Pi: the ACC plug with three wires and two resistors to the 40-pin header, the link between ACC pins 11 and 12, and the USB cable](docs/images/wiring.svg)
+![Wiring between the radio and the Pi, signal connections only: the ACC plug with three wires and two resistors to the 40-pin header, the link between ACC pins 11 and 12, and the USB cable](docs/images/wiring.svg)
 
 On the Pi, the three wires go to the outer row (the even pins):
 

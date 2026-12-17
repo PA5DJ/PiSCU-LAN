@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 740" font-family="Segoe UI, Roboto, Arial, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">Wiring between the radio and a Raspberry Pi</title>
-<desc id="d">The same on every Raspberry Pi. ACC pin 4 DATA 2 through 470 ohm to Pi pin 38. ACC pin 2 GND to Pi pin 14. ACC pin 5 CLOCK through 470 ohm to Pi pin 12. ACC pin 6 CS not connected. ACC pin 11 to ACC pin 12 with a plain wire. A USB cable from the radio to any USB port of the Pi.</desc>
+<desc id="d">Only the signal connections; the same on every Raspberry Pi. ACC pin 4 DATA 2 through 470 ohm to Pi pin 38. ACC pin 2 GND to Pi pin 14. ACC pin 5 CLOCK through 470 ohm to Pi pin 12. ACC pin 6 CS not connected. ACC pin 11 to ACC pin 12 with a plain wire. A USB cable from the radio to any USB port of the Pi.</desc>
 <rect width="1060" height="740" fill="#ffffff"/>
 <text x="30" y="38" font-size="22" font-weight="700" fill="#14262b" text-anchor="start">PiSCU-LAN: radio to Raspberry Pi, the same on every model</text>
 <rect x="30" y="62" width="330" height="640" rx="8" fill="#eef3f4" stroke="#52676d" stroke-width="1.5"/>
@@ -45,7 +45,7 @@
 <text x="66" y="612" font-size="13" font-weight="400" fill="#52676d" text-anchor="start">CAT and sound, both ways</text>
 <rect x="262" y="626" width="58" height="36" rx="4" fill="#d5dee0" stroke="#52676d" stroke-width="1.5"/>
 <rect x="274" y="636" width="34" height="16" rx="2" fill="#ffffff" stroke="#52676d" stroke-width="1.5"/>
-<rect x="560" y="410" width="420" height="260" rx="12" fill="#dff0e4" stroke="#10703f" stroke-width="2"/>
+<rect x="560" y="410" width="420" height="220" rx="12" fill="#dff0e4" stroke="#10703f" stroke-width="2"/>
 <text x="580" y="560" font-size="20" font-weight="700" fill="#10703f" text-anchor="start">Raspberry Pi 3, 4 or 5</text>
 <text x="580" y="582" font-size="13" font-weight="400" fill="#3c5a48" text-anchor="start">seen from above, USB ports on the right</text>
 <rect x="597" y="424" width="368" height="46" rx="3" fill="#20282b"/>
@@ -106,12 +106,6 @@
 <text x="964" y="532" font-size="14" font-weight="600" fill="#14262b" text-anchor="middle">USB</text>
 <rect x="936" y="558" width="56" height="42" rx="4" fill="#d5dee0" stroke="#52676d" stroke-width="1.5"/>
 <text x="964" y="584" font-size="14" font-weight="600" fill="#14262b" text-anchor="middle">USB</text>
-<rect x="936" y="612" width="56" height="46" rx="4" fill="#d5dee0" stroke="#52676d" stroke-width="1.5"/>
-<text x="964" y="639" font-size="14" font-weight="600" fill="#14262b" text-anchor="middle">LAN</text>
-<text x="926" y="639" font-size="13" font-weight="400" fill="#3c5a48" text-anchor="end">cable to the router</text>
-<rect x="580" y="652" width="64" height="24" rx="4" fill="#d5dee0" stroke="#52676d" stroke-width="1.5"/>
-<text x="612" y="669" font-size="13" font-weight="600" fill="#14262b" text-anchor="middle">power</text>
-<text x="580" y="644" font-size="13" font-weight="400" fill="#3c5a48" text-anchor="start">power: the Pi's own supply</text>
 <path d="M320 644 H420 V712 H1026 V527 H992" fill="none" stroke="#0b5563" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="440" y="702" font-size="15" font-weight="600" fill="#0b5563" text-anchor="start">USB A-B cable: to any of the four USB-A sockets of the Pi</text>
 </svg>
