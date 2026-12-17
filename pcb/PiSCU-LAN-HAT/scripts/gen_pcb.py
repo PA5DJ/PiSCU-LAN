@@ -204,57 +204,71 @@ def pad(ref, num):
 F, B = pcbnew.F_Cu, pcbnew.B_Cu
 
 # ======================= input chain (bottom) =======================
+# Every track ends on a pad centre or on a vertex of another track; bends are 45 degrees.
 j3, f1 = pad("J3", "1"), pad("F1", "1")
-track([j3, (j3[0], f1[1] - 1.6), (j3[0] - 1.6, f1[1]), f1], "VIN_RAW", 1.2)
+track([j3, (j3[0], f1[1] - (j3[0] - f1[0] - 1.0)), (f1[0] + 1.0, f1[1]), f1], "VIN_RAW", 1.2)
 track([pad("F1", "2"), pad("Q1", "3")], "VIN_F", 1.0)
-q2, d2p, d1p, fb1 = pad("Q1", "2"), pad("D2", "1"), pad("D1", "1"), pad("FB1", "1")
-track([q2, (fb1[0] + 0.8, q2[1]), fb1], "VIN_P", 0.8)
-track([d2p, (fb1[0], d2p[1]), fb1], "VIN_P", 0.8)
-track([d1p, (d1p[0], fb1[1] + 1.6), (fb1[0], fb1[1] + 1.6), fb1], "VIN_P", 0.6)
-q1, d1g, r4g = pad("Q1", "1"), pad("D1", "2"), pad("R4", "1")
-track([q1, (q1[0], r4g[1]), r4g], "GATE", 0.4)
-track([d1g, (q1[0], d1g[1])], "GATE", 0.4)
+q1s, d2p, d1k, fb1 = pad("Q1", "2"), pad("D2", "1"), pad("D1", "1"), pad("FB1", "1")
+dy = fb1[1] - q1s[1]
+track([q1s, (fb1[0] - dy, q1s[1]), fb1], "VIN_P", 0.8)                      # source -> ferrite
+track([d2p, (d2p[0], fb1[1] - (d2p[0] - fb1[0])), fb1], "VIN_P", 0.8)       # TVS -> ferrite
+track([d1k, (d1k[0], fb1[1] + (d1k[0] - fb1[0])), fb1], "VIN_P", 0.6)       # zener cathode -> ferrite
+q1g, d1a, r4g = pad("Q1", "1"), pad("D1", "2"), pad("R4", "1")
+gn = (q1g[0], r4g[1] - (r4g[0] - q1g[0]))                                   # gate node
+track([q1g, gn, r4g], "GATE", 0.4)
+track([d1a, (gn[0] - (d1a[1] - gn[1]), d1a[1]), gn], "GATE", 0.4)
 
 # ======================= TPS54340 (bottom) =======================
 u = {n: pad("U1", n) for n in "12345678"}
 # Only GND is a plane; the supply nets are tracks, so that nothing but GND lies near the holes.
-# VIN: ferrite -> C1 and a column through the input capacitors to pin 2; R5 on its own track
-fb2 = pad("FB1", "2")
-track([fb2, (40.6, fb2[1]), pad("C1", "1")], "VIN", 1.2)
-track([(45.32, fb2[1]), pad("C4", "1")], "VIN", 1.0)
+# VIN: ferrite -> C1, a column through the input capacitors to pin 2, R5 on its own track
+fb2, c1v = pad("FB1", "2"), pad("C1", "1")
+col = pad("C3", "1")[0]
+track([fb2, (col, fb2[1]), (c1v[0] + (fb2[1] - c1v[1]), fb2[1]), c1v], "VIN", 1.2)
+track([(col, fb2[1]), pad("C3", "1"), pad("C2", "1"), pad("C4", "1")], "VIN", 1.0)
 track([pad("C4", "1"), u["2"]], "VIN", 0.6)
-track([pad("R5", "1"), (pad("R5", "1")[0], fb2[1]), fb2], "VIN", 0.4)
-# SW: pin 8 -> diode -> inductor, C5 beside it
+r5v = pad("R5", "1")
+track([r5v, (r5v[0], fb2[1] + (r5v[0] - fb2[0])), fb2], "VIN", 0.4)
+# SW: pin 8 -> diode -> inductor; C5 from below
 d7k, l1a = pad("D7", "1"), pad("L1", "1")
-track([u["8"], (d7k[0], u["8"][1])], "SW", 0.8)
+track([u["8"], d7k], "SW", 0.8)
 track([d7k, (d7k[0], l1a[1] + (d7k[0] - l1a[0])), l1a], "SW", 1.5)
-track([pad("C5", "2"), (u["8"][0], u["8"][1] - 1.92), u["8"]], "SW", 0.5)
-# 5.1 V: inductor -> a column through the output capacitors -> TVS, and a trunk to Pi pins 2 and 4
-l1b = pad("L1", "2"); c7p = pad("C7", "1")
-track([l1b, (l1b[0], -21.4), (c7p[0], -21.4), c7p], "+5V", 1.5)
-d3k = pad("D3", "1")
-track([c7p, (c7p[0], -34.4), (d3k[0] + 1.0, -34.4), (d3k[0], -33.4), d3k], "+5V", 1.0)
-TRUNK_X = 9.64
-track([(c7p[0], -21.4), (TRUNK_X, -21.4), (TRUNK_X, pad("J1", "2")[1])], "+5V", 2.0)
-
+c5s = pad("C5", "2")
+track([c5s, (c5s[0], u["8"][1] - (c5s[0] - u["8"][0])), u["8"]], "SW", 0.5)
+# BOOT: pin 1 down and 45 degrees to C5
 c5b = pad("C5", "1")
-track([u["1"], (u["1"][0], u["1"][1] - 0.8), (c5b[0] + 0.6, c5b[1]), c5b], "BOOT", 0.4)
+track([u["1"], (u["1"][0], c5b[1] + (u["1"][0] - c5b[0])), c5b], "BOOT", 0.4)
+# 5.1 V: inductor -> node -> a column through the output capacitors; the trunk to Pi pins 2 and 4
+l1b, c7p = pad("L1", "2"), pad("C7", "1")
+TRUNK_X, ROW5 = 9.64, -21.4
+node5 = (c7p[0], ROW5)
+track([l1b, (l1b[0], ROW5), node5], "+5V", 1.5)
+track([node5] + [pad(c, "1") for c in ("C18", "C10", "C9", "C8", "C7")], "+5V", 1.2)
+d3k = pad("D3", "1")
+track([c7p, (d3k[0] + (c7p[1] - d3k[1]) * -1, c7p[1]), d3k], "+5V", 1.0)
+SENSE_Y, FAN5_Y = -8.0, pad("J4", "2")[1]
+p2, p4 = pad("J1", "2"), pad("J1", "4")
+fork = (TRUNK_X, p2[1] - (TRUNK_X - p2[0]))
+track([node5, (TRUNK_X, ROW5), (TRUNK_X, SENSE_Y), (TRUNK_X, FAN5_Y), fork], "+5V", 2.0)
+track([fork, p2], "+5V", 1.2); track([fork, p4], "+5V", 1.2)
+# EN divider
 r5e, r6e = pad("R5", "2"), pad("R6", "1")
 track([u["3"], (r5e[0], u["3"][1]), r6e], "EN", 0.3)
 track([(r5e[0], u["3"][1]), r5e], "EN", 0.3)
 r10 = pad("R10", "1")
-track([u["4"], (r10[0] - 0.6, u["4"][1]), r10], "RT", 0.3)
+track([u["4"], (r10[0] - (r10[1] - u["4"][1]), u["4"][1]), r10], "RT", 0.3)
 # feedback: R8, R7 and C11 in a column below the IC
-r8f, r7f, c11f = pad("R8", "1"), pad("R7", "2"), pad("C11", "2")
-track([u["5"], (r8f[0], u["5"][1] + 1.4), r8f, r7f, c11f], "FB", 0.3)
+r8f = pad("R8", "1")
+track([u["5"], (u["5"][0], r8f[1] - (r8f[0] - u["5"][0])), r8f, pad("R7", "2"), pad("C11", "2")], "FB", 0.3)
 r7v, c11v = pad("R7", "1"), pad("C11", "1")
-track([r7v, c11v, (c11v[0], -8.0), (TRUNK_X, -8.0)], "+5V", 0.3)     # sense from the trunk to the Pi
+track([r7v, (r7v[0], c11v[1] - (c11v[0] - r7v[0])), c11v], "+5V", 0.3)
+track([c11v, (c11v[0] - (SENSE_Y - c11v[1]), SENSE_Y), (TRUNK_X, SENSE_Y)], "+5V", 0.3)   # sense from the trunk
 # compensation, left of the IC under the diode
-r11c, c17c, r11r, c16r = pad("R11", "1"), pad("C17", "1"), pad("R11", "2"), pad("C16", "1")
-track([u["6"], (r11c[0], u["6"][1]), r11c, c17c], "COMP", 0.3)
-track([r11r, c16r], "COMP_RC", 0.3)
+r11c = pad("R11", "1")
+track([u["6"], (r11c[0], u["6"][1]), r11c, pad("C17", "1")], "COMP", 0.3)
+track([pad("R11", "2"), pad("C16", "1")], "COMP_RC", 0.3)
 # GND pin 7 to the exposed pad
-track([u["7"], (u["7"][0] + 1.2, u["7"][1])], "GND", 0.5)
+track([u["7"], (39.35, u["7"][1])], "GND", 0.5)
 
 # GND: every pad gets a via to the top plane next to it
 def gvia(ref, num, dx, dy, w=0.6):
@@ -266,18 +280,19 @@ for ref, dx, dy in [("C4", 1.0, 0), ("C2", 1.0, 0), ("C3", 1.0, 0), ("R10", 0.9,
     gvia(ref, "2", dx, dy, 0.4)
 for ref in ("C7", "C8", "C9", "C10", "C18"):
     gvia(ref, "2", 1.3, 0)
-gvia("D3", "2", 1.9, 0, 1.0); gvia("D3", "2", 1.9, -1.0, 0.6)
+dx3, dy3 = pad("D3", "2")
+via(dx3 + 1.9, dy3, "GND"); via(dx3 + 1.9, dy3 + 1.0, "GND")
+track([(dx3, dy3), (dx3 + 1.9, dy3)], "GND", 0.8); track([(dx3 + 1.9, dy3), (dx3 + 1.9, dy3 + 1.0)], "GND", 0.8)
 ax, ay = pad("D7", "2")
 for dx, dy in [(-1.9, 0), (-1.9, -1.2), (-1.9, 1.2), (0, -2.3), (0, 2.3)]:
     via(ax + dx, ay + dy, "GND")
 cx, cy = pad("C1", "2")
 for dx in (-2.3, 2.3):
     via(cx + dx, cy, "GND")
-track([(cx - 2.3, cy), (cx + 2.3, cy)], "GND", 1.0)
+track([(cx - 2.3, cy), (cx, cy), (cx + 2.3, cy)], "GND", 1.0)
 tx, ty = pad("D2", "2")
-for dy in (-0.8, 0.8):
-    via(tx - 2.0, ty + dy, "GND")
-track([(tx, ty), (tx - 2.0, ty)], "GND", 1.0)
+via(tx - 1.95, ty, "GND"); via(tx - 2.95, ty, "GND")
+track([(tx, ty), (tx - 1.95, ty), (tx - 2.95, ty)], "GND", 1.0)
 
 # ======================= status LEDs =======================
 # Light guide at the far end. Anodes through a via beside each LED and up on top, nested so that
@@ -297,27 +312,33 @@ for d, r, anode, gpio_net, vx, row, pin, gx, grow in LEDS:
     gx0, gy0 = pad(r, "1")
     px, py = pad("J1", pin)
     track([(gx0, gy0), (gx0, grow), (gx, grow), (gx, py - (px - gx)), (px, py)], gpio_net, 0.25)
-# PWR: R9 beside the light guide, from the 5.1 V of the output capacitors
+# PWR: R9 beside the light guide, from the 5.1 V column at C10
 track([pad("D4", "2"), pad("R9", "2")], "LED_A", 0.3)
-track([pad("R9", "1"), (pad("C10", "1")[0], pad("R9", "1")[1])], "+5V", 0.3)
+track([pad("R9", "1"), pad("C10", "1")], "+5V", 0.3)
 
-# ---- fan: J4 on top left of the header, pins up from y -4: GND, +5V, TACH, PWM; drive on the bottom
+# ---- fan: J4 on top left of the header, pins up from y -4: GND, +5V, TACH, PWM; drive on the bottom,
+# lined up so that pin 3 (TACH) and pin 4 (PWM) run straight across to R18 and the drain of Q2
 track([pad("J4", "4"), pad("Q2", "3")], "FAN_PWM", 0.4)
 track([pad("J4", "3"), pad("R18", "1")], "FAN_TACH", 0.3)
-via(8.9, -6.5, "+5V")                                   # onto the +5 V trunk
-track([pad("J4", "2"), (8.9, -6.5)], "+5V", 0.6, F)
-qg, r17a, r17b, r16a, r16b = pad("Q2", "1"), pad("R17", "1"), pad("R17", "2"), pad("R16", "1"), pad("R16", "2")
-track([qg, (qg[0], r17a[1] + 0.6), r17a], "FAN_G", 0.3)
-track([r17a, (5.3, r17a[1] - 0.6), (5.3, r16b[1] + 0.6), r16b], "FAN_G", 0.3)
-via(8.0, -14.9, "GND"); track([pad("Q2", "2"), (8.0, -14.9)], "GND", 0.4)
-via(8.0, r17b[1], "GND"); track([r17b, (8.0, r17b[1])], "GND", 0.4)
-# GPIO13 (pin 33) up on top beside the trunk, between header pins 1/2 and 3/4, along under the header
-via(8.0, r16a[1], "FAN_PWM_PI"); track([r16a, (8.0, r16a[1])], "FAN_PWM_PI", 0.3)
+via(TRUNK_X, FAN5_Y, "+5V")                               # onto the middle of the +5 V trunk
+track([pad("J4", "2"), (TRUNK_X, FAN5_Y)], "+5V", 0.6, F)
+track([pad("Q2", "1"), pad("R17", "1"), pad("R16", "2")], "FAN_G", 0.3)   # gate, R17, R16 in a column
+qs, r17g = pad("Q2", "2"), pad("R17", "2")
+via(qs[0] + 0.35, qs[1] - 1.52, "GND")
+track([qs, (qs[0], qs[1] - 1.17), (qs[0] + 0.35, qs[1] - 1.52)], "GND", 0.4)
+via(r17g[0], r17g[1] - 1.06, "GND"); track([r17g, (r17g[0], r17g[1] - 1.06)], "GND", 0.4)
+# GPIO13 (pin 33): through a via below R16 up on top, past the header between pins 1/2 and 3/4,
+# along under the header to pin 33
+r16a = pad("R16", "1")
+pv = (r16a[0], r16a[1] - 1.08)
+via(*pv, "FAN_PWM_PI"); track([r16a, pv], "FAN_PWM_PI", 0.3)
 p31, p33 = pad("J1", "31"), pad("J1", "33")
-track([(8.0, r16a[1]), (9.64, r16a[1] + 1.64), (9.64, 6.1), (p33[0], 6.1), p33], "FAN_PWM_PI", 0.25, F)
+FX, UNDER = 11.0, 6.1
+track([pv, (FX, pv[1]), (FX, -0.2 - (FX - TRUNK_X)), (TRUNK_X, -0.2),
+       (TRUNK_X, UNDER), (p33[0], UNDER), p33], "FAN_PWM_PI", 0.25, F)
 # tacho (pin 31, GPIO6) on the bottom, past the hole H1 and under the header
 r18b = pad("R18", "2")
-track([r18b, (7.0, r18b[1] + 0.4), (7.0, 5.75), (7.35, 6.1), (p31[0], 6.1), p31], "FAN_TACH_PI", 0.25)
+track([r18b, (r18b[0], UNDER - 0.35), (r18b[0] + 0.35, UNDER), (p31[0], UNDER), p31], "FAN_TACH_PI", 0.25)   # tight bend: pin 1 is close
 
 # ======================= keep-outs at the mounting holes =======================
 # The standoffs (M3: 7 mm across) and the Pi's stand on bare board: no copper at all, also no GND.
@@ -345,56 +366,38 @@ poly_zone(FULL, "GND", B, prio=0, conn=pcbnew.ZONE_CONNECTION_THT_THERMAL)
 # J2 (bottom) pins: 1 GND(78.5,-15.8) 2 DATA2(78.5,-13.2) 3 CLK(78.5,-17.9) 4 CS, unused (78.5,-11.1)
 #                  5 and 6 (76,-17.9 / -11.1) not connected: the heartbeat loop is in the ACC plug
 CLK_Y, DATA_Y, CS_Y = -19.3, -7.5, -12.5
-# CS: from J2 pin 4 on top over pin 6, down to its filter row
-j4 = pad("J2", "4")
-track([j4, (j4[0], -9.6), (73.2, -9.6)], "ACC_CS", 0.3, F)
-via(73.2, -9.6, "ACC_CS")
-track([(73.2, -9.6), (73.2, CS_Y)], "ACC_CS", 0.3)
-track([pad("J2", "3"), (77.1, CLK_Y), (72.9, CLK_Y)], "ACC_CLK", 0.3)
-track([pad("J2", "2"), (74.6, -13.2), (74.6, DATA_Y), (72.9, DATA_Y)], "ACC_DATA2", 0.3)
-
-def line(y, along, shunts, w=0.3):
-    """A row at height y on the bottom: series pads and shunt pads joined in order of x."""
-    for ref, num, netname in shunts:
-        x, py = pad(ref, num)
-        track([(x, py), (x, y)], netname, w)
-    xs = {}
-    for x, netname in along:
-        xs.setdefault(netname, []).append(x)
-    for netname, v in xs.items():
-        track([(min(v), y), (max(v), y)], netname, w)
-
-def at(ref, num):
-    return pad(ref, num)[0]
-
-CLK_X, DATA_X, CS_X = 57.4, 59.0, 58.2   # where each line goes up to the top layer
-for y, end, viax, acc, f, pi, D, Cc, FBd, R, Cp in (
-        (CLK_Y, 72.9, CLK_X, "ACC_CLK", "CLK_F", "CLK_PI", "D5", "C12", "FB2", "R2", "C14"),
-        (DATA_Y, 72.9, DATA_X, "ACC_DATA2", "DATA2_F", "DATA2_PI", "D6", "C13", "FB3", "R1", "C15"),
-        (CS_Y, 73.2, CS_X, "ACC_CS", "CS_F", "CS_PI", "D11", "C19", "FB4", "R15", "C20")):
-    line(y, [(end, acc), (at(D, "1"), acc), (at(Cc, "1"), acc), (at(FBd, "1"), acc),
-             (at(FBd, "2"), f), (at(R, "1"), f), (at(R, "2"), pi), (at(Cp, "1"), pi), (viax, pi)],
-         [(D, "1", acc), (Cc, "1", acc), (Cp, "1", pi)])
-    for num in ("2",):
-        for ref in ((D, Cc, Cp) if acc != "ACC_DATA2" else (Cp,)):
-            x, py = pad(ref, num)
-            via(x, py + 0.9, "GND"); track([(x, py), (x, py + 0.9)], "GND", 0.3)
-# The three lines stay on the bottom to the jumpers JP5 (CLK), JP7 (CS), JP6 (DATA), side by side
-# on top above the header; a via beside each middle pad. From the jumpers on top to the pins:
-# pads 1 (bottom) to pins 12 and 38, the Pi 5 CS pins from the top pads through vias by the header.
+CLK_X, DATA_X, CS_X = 57.4, 59.0, 58.2   # where each line goes towards its jumper
+# Each line is one row on the bottom through the pad centres: pad 1 of the ESD diode and the capacitors
+# lies on the row. From the connector: ESD, 47p, ferrite | 470R | 33p, then on to the jumper.
+j2c, j2d, j2s = pad("J2", "3"), pad("J2", "2"), pad("J2", "4")
+CS_TOP = -8.8
+track([j2s, (j2s[0], CS_TOP), (73.2, CS_TOP)], "ACC_CS", 0.3, F)   # CS on top over pin 6
+via(73.2, CS_TOP, "ACC_CS")
 p12, p38 = pad("J1", "12"), pad("J1", "38")
-j5 = {n: pad("JP5", n) for n in "123"}
-j6 = {n: pad("JP6", n) for n in "123"}
-j7 = {n: pad("JP7", n) for n in "12"}
-for (sx, sy), turn, (jx, jy), netname in (((CLK_X, CLK_Y), -9.5, j5["2"], "CLK_PI"),
-                                         ((CS_X, CS_Y), -8.7, j7["1"], "CS_PI"),
-                                         ((DATA_X, DATA_Y), -7.5, j6["2"], "DATA2_PI")):
-    vx = jx + 1.4
-    track([(sx, sy), (sx, turn), (vx, turn), (vx, jy)], netname, 0.3)
-    via(vx, jy, netname)
-    track([(vx, jy), (jx, jy)], netname, 0.3, F)
+JP = {"JP5": {n: pad("JP5", n) for n in "123"}, "JP6": {n: pad("JP6", n) for n in "123"},
+      "JP7": {n: pad("JP7", n) for n in "12"}}
+for y, lead, viax, turn, jin, acc, f, pi, D, Cc, FBd, R, Cp in (
+        (CLK_Y, [j2c, (j2c[0] - (j2c[1] - CLK_Y), CLK_Y)], CLK_X, -9.5, JP["JP5"]["2"],
+         "ACC_CLK", "CLK_F", "CLK_PI", "D5", "C12", "FB2", "R2", "C14"),
+        (CS_Y, [(73.2, CS_TOP), (73.2, CS_Y)], CS_X, -8.7, JP["JP7"]["1"],
+         "ACC_CS", "CS_F", "CS_PI", "D11", "C19", "FB4", "R15", "C20"),
+        (DATA_Y, [j2d, (74.6, j2d[1]), (74.6, DATA_Y)], DATA_X, DATA_Y, JP["JP6"]["2"],
+         "ACC_DATA2", "DATA2_F", "DATA2_PI", "D6", "C13", "FB3", "R1", "C15")):
+    track(lead + [pad(D, "1"), pad(Cc, "1"), pad(FBd, "1")], acc, 0.3)
+    track([pad(FBd, "2"), pad(R, "1")], f, 0.3)
+    vx = jin[0] + 1.4
+    pts = [pad(R, "2"), pad(Cp, "1"), (viax, y)] + ([(viax, turn)] if turn != y else []) + [(vx, turn), (vx, jin[1])]
+    track(pts, pi, 0.3)
+    via(vx, jin[1], pi)
+    track([(vx, jin[1]), jin], pi, 0.3, F)
+    for ref in ((D, Cc, Cp) if acc != "ACC_DATA2" else (Cp,)):
+        x, py = pad(ref, "2")
+        via(x, py + 0.9, "GND"); track([(x, py), (x, py + 0.9)], "GND", 0.3)
+# The jumpers JP5 (CLK), JP7 (CS), JP6 (DATA) sit side by side on top above the header. From their
+# pads 1 to pins 12 and 38; the Pi 5 CS pins from the pads 3 through vias by the header.
+j5, j6, j7 = JP["JP5"], JP["JP6"], JP["JP7"]
 track([j5["1"], (j5["1"][0], -4.0), (p12[0], -4.0), p12], "CLK_GPIO18", 0.3, F)
-track([j6["1"], p38], "DATA_GPIO20", 0.3, F)
+track([j6["1"], (j6["1"][0], p38[1] - (j6["1"][0] - p38[0])), p38], "DATA_GPIO20", 0.3, F)
 for (jx, jy), row, pin, netname in ((j5["3"], -9.0, "22", "CLK_GPIO25"),
                                    (j7["2"], -9.8, "18", "CS_GPIO24"),
                                    (j6["3"], -10.6, "16", "DATA_GPIO23")):
