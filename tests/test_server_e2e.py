@@ -65,7 +65,7 @@ def test_login_and_cat_roundtrip():
         async with server:
             async with client(base) as c:
                 assert c.session_id == 0x30
-                assert c.capabilities == bytes.fromhex("0125013f51")
+                assert c.capabilities == bytes.fromhex("0125013f0b")
                 assert await c.query("FA;") == "FA014074000;"
                 c.send_cat("FA007074000;")
                 await asyncio.sleep(0.05)

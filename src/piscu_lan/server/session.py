@@ -14,7 +14,6 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
-import secrets
 from dataclasses import dataclass, field
 
 from ..audio.formats import AudioFormat, RxEncoder, TxDecoder
@@ -137,6 +136,7 @@ class Session:
     resp_seq: SeqCounter = field(default_factory=SeqCounter)
     audio_seq: int = 0  # 16 bits
     channels_ready: set[Channel] = field(default_factory=set)
+    setup_acked: set[Channel] = field(default_factory=set)
     tx_audio_seq: int = 0
     upload_name: str = ""
     upload: bytearray = field(default_factory=bytearray)
@@ -171,7 +171,7 @@ class SessionManager:
     def __init__(self, config: SessionConfig, first_session_id: int | None = None) -> None:
         self.config = config
         if first_session_id is None:
-            first_session_id = 0x20 + secrets.randbelow(0x60)
+            first_session_id = 1  # as the real unit after power-up
         self._next_sid = first_session_id & 0xFF
         self.session: Session | None = None
         self.serial = ""  # name of the client on the serial link
@@ -293,11 +293,14 @@ class SessionManager:
 
     # -------------------------------------------------------------- internals
 
-    def _send(self, port: Channel, channel_id: Channel, msg_type: MsgType, body: bytes) -> Send:
+    def _send(
+        self, port: Channel, channel_id: Channel, msg_type: MsgType, body: bytes, counter: Channel | None = None
+    ) -> Send:
+        """``counter``: whose packet numbers to use, if not the port's own."""
         s = self.session
         assert s is not None
         addr = s.addrs[port]
-        return Send(port, addr, encode(s.seq[port].next(), channel_id, msg_type, body))
+        return Send(port, addr, encode(s.seq[counter or port].next(), channel_id, msg_type, body))
 
     def _send_twice(self, port: Channel, body: bytes) -> list[Action]:
         """The unit sends CAT and audio twice, in case one gets lost. Clients drop the copy."""
@@ -401,8 +404,14 @@ class SessionManager:
         body = self._session_body(packet)
         if body is None or body.setup_id not in (SETUP_ID_CONTINUATION, SETUP_ID_CAT, SETUP_ID_AUDIO):
             return []
-        # UNVERIFIED: the ack echoes the request's channel id.
-        return [self._send(Channel.CTRL, packet.channel, MsgType.SETUP_ACK, m.SETUP_ACK_BODY)]
+        # The real unit answers the software's repeated setup only once per channel, with that
+        # channel's packet numbers (1 here, 2 for the port init that follows).
+        s = self.session
+        assert s is not None
+        if packet.channel in s.setup_acked:
+            return []
+        s.setup_acked.add(packet.channel)
+        return [self._send(Channel.CTRL, packet.channel, MsgType.SETUP_ACK, m.SETUP_ACK_BODY, counter=packet.channel)]
 
     def _on_port_init(self, port: Channel, packet: Packet) -> list[Action]:
         if port is Channel.CTRL or self._session_body(packet) is None:

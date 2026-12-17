@@ -138,8 +138,29 @@ def test_full_setup_acks():
     assert all(a.body == b"\x00\x00\x00\x00" for _, _, a in acks)
     # Each reply goes to the source address of that port.
     assert [to for _, to, _ in acks] == [addr(p) for p, _, _ in acks]
-    # Server sequence numbers count per port.
-    assert [a.seq for p, _, a in acks if p is Channel.CTRL] == [2, 3, 4]  # 1 was the auth response
+    # As the real unit: each setup ack carries its channel's id and that channel's packet
+    # number, 1; the port init ack on that channel's own port follows with 2.
+    assert [(a.channel, a.seq) for p, _, a in acks] == [
+        (Channel.CAT, 1), (Channel.CAT, 2), (Channel.AUDIO, 1), (Channel.AUDIO, 2), (Channel.SCOPE, 1), (Channel.SCOPE, 2)
+    ]
+
+
+def test_repeated_setup_is_answered_once():
+    """Yaesu's software sends every setup twice. The real unit answers once; answering both made the
+    software send keepalives every 3 s instead of every second and end the session after ~28 s."""
+    sm = mgr()
+    sid = login(sm)
+    setup = pkt(Channel.CAT, MsgType.SETUP, m.build_continuation(sid))
+    assert len(sm.handle(Channel.CTRL, CLIENT, setup, 0)) == 1
+    assert sm.handle(Channel.CTRL, CLIENT, setup, 0) == []
+    # A new session is set up afresh.
+    sid = login(sm)
+    assert len(sm.handle(Channel.CTRL, CLIENT, pkt(Channel.CAT, MsgType.SETUP, m.build_continuation(sid)), 0)) == 1
+
+
+def test_session_ids_start_at_1_like_the_real_unit():
+    sm = SessionManager(SessionConfig(accounts=(Account("op", "secret123"),)))
+    assert sm._next_sid == 1
 
 
 def test_setup_with_wrong_session_id_is_dropped():

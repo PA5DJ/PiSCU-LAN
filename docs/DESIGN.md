@@ -339,7 +339,12 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
 - Packet numbers of the software jump back and forth, so they say nothing about the order. In audio
   the frame number (16 bits) does count up.
 - RX audio has a 1 at header byte 8, and buffers 2000/1000 although the client asked 2000/2000.
-- The last capability byte was `0B` on this unit. Not captured yet: transmitting.
+- The last capability byte was `0B` on this unit; PiSCU-LAN sends the same. Not captured yet: transmitting.
+- The software sends every SETUP twice. The unit answers once per channel, from the CTRL port, with
+  that channel's id and packet number 1; the port init ack on the channel's own port follows with 2.
+  Session ids start at 1 after power-up. Answering both setups with CTRL's numbers (PiSCU-LAN up
+  to 0.2.0) made the software send CTRL keepalives every 3 s instead of every second and give up
+  after ~28 s with a timeout on the control port, while CAT and audio kept running.
 
 ### RX audio and scope
 

@@ -12,7 +12,7 @@ def test_example_config_loads():
     cfg = load(EXAMPLE)
     assert cfg.server.base_port == 50000
     assert cfg.server.session.accounts[0].username == "defaultuser"
-    assert cfg.server.session.capabilities == bytes.fromhex("0125013f51")
+    assert cfg.server.session.capabilities == bytes.fromhex("0125013f0b")
     assert cfg.server.poll_commands == ("RM0;",)
     assert cfg.radio.port == SIMULATE
 

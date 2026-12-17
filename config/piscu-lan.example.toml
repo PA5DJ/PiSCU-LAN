@@ -114,6 +114,6 @@ setup_minutes = 0
 [session]
 # Seconds without packets from the client before the session ends.
 timeout = 5.0
-# Five bytes at the end of the login reply. Meaning unknown; the spec saw
-# 01 25 01 3f 51, an FTDX10 owner reported 01 25 01 3f ea.
-capabilities = "0125013f51"
+# Five bytes at the end of the login reply. Meaning unknown; a real SCU-LAN10
+# sent 01 25 01 3f 0b, the spec saw 01 25 01 3f 51, an FTDX10 owner 01 25 01 3f ea.
+capabilities = "0125013f0b"

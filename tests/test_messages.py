@@ -43,7 +43,7 @@ def test_auth_request_limits():
 
 def test_auth_response_layout():
     body = m.build_auth_response(0x22)
-    assert body == bytes.fromhex("22 0000000000000000 0125013f51".replace(" ", ""))
+    assert body == bytes.fromhex("22 0000000000000000 0125013f0b".replace(" ", ""))
     r = m.parse_auth_response(body)
     assert r.session_id == 0x22 and r.capabilities == DEFAULT_CAPABILITIES
 

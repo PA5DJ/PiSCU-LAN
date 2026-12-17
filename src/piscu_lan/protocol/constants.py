@@ -85,8 +85,9 @@ CREDENTIAL_MAX_LEN = 32
 AUTH_PREFIX = b"\x01\x00"
 
 #: Capability bytes at the end of the auth response. Meaning unknown.
-#: Seen in the spec's captures; an FTDX10 owner reported ``01 25 01 3F EA``.
-DEFAULT_CAPABILITIES = bytes.fromhex("0125013f51")
+#: A real SCU-LAN10 with an FTDX10 sent ``01 25 01 3F 0B`` (December 2026); the spec's
+#: captures had ``... 51``, an FTDX10 owner reported ``... EA``.
+DEFAULT_CAPABILITIES = bytes.fromhex("0125013f0b")
 
 #: Setup payload markers (byte 4 of a setup body, followed by 0xC3).
 SETUP_MARKER = 0xC3
