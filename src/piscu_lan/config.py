@@ -85,7 +85,7 @@ class BluetoothConfig:
 class HatConfig:
     """The PiSCU-LAN HAT (v1.2): status LEDs and the fan on the break-off part."""
 
-    #: Status LEDs: SCOPE on GPIO 12, LAN/WIFI on GPIO 16, BT on GPIO 26.
+    #: Status LEDs: SCOPE on GPIO 22, LAN/WIFI on GPIO 27, BT on GPIO 17.
     leds: bool = True
     #: 4-wire fan: PWM on GPIO 13 (inverted on the HAT), tacho on GPIO 6.
     fan: bool = True

@@ -277,26 +277,26 @@ for dy in (-0.8, 0.8):
 track([(tx, ty), (tx - 2.0, ty)], "GND", 1.0)
 
 # ======================= status LEDs =======================
-# Anode vias beside the light guide's LEDs, rows on top to the left, down again at x 62.3..64.7,
-# rows on the bottom to the resistors above the header, and from there to the Pi pins.
-LEDS = [("D4", "R9", "LED_A", -5.8, -3.4, 62.3), ("D8", "R12", "LED_SCOPE_A", -4.6, -2.7, 63.1),
-        ("D9", "R13", "LED_NET_A", -3.8, -2.0, 63.9), ("D10", "R14", "LED_BT_A", -3.0, -1.3, 64.7)]
-for i, (d, r, netname, yf, yb, vx) in enumerate(LEDS):
+# Light guide at the far end. Anodes through a via beside each LED and up on top, nested so that
+# nothing crosses (past the light guide's pegs), down again by the resistors near the header, and
+# from there on the bottom between the header's pads to pins 11, 13 and 15.
+LEDS = [("D10", "R14", "LED_BT_A", "LED_BT", 1.25, -22.2, "11", 19.8, -1.6),
+        ("D9", "R13", "LED_NET_A", "LED_NET", 6.33, -24.6, "13", 22.34, -2.2),
+        ("D8", "R12", "LED_SCOPE_A", "LED_SCOPE", 8.87, -26.2, "15", 24.88, -2.85)]
+for d, r, anode, gpio_net, vx, row, pin, gx, grow in LEDS:
     ax_, ay_ = pad(d, "2")
-    lx = ax_ - 0.26 if i == 0 else ax_ + 0.26
-    via(lx, -5.8, netname)
-    track([(lx, -5.8), (ax_, -5.8), (ax_, ay_)] if i == 0 else [(lx, -5.8), (ax_, ay_ + -0.0)], netname, 0.3)
-    track([(lx, -5.8), (lx, yf), (vx, yf), (vx, yb)], netname, 0.3, F)
-    via(vx, yb, netname)
-    rp = pad(r, "2")
-    track([(vx, yb), (rp[0], yb), rp], netname, 0.3)
-    # cathode to the bottom plane, and a via to the top one
-    kx, ky = pad(d, "1")
-track([(36.0, -8.0), (36.0, -0.4), pad("R9", "1")], "+5V", 0.3)
-for r, pin in (("R12", "32"), ("R13", "36")):
-    track([pad(r, "1"), pad("J1", pin)], {"R12": "LED_SCOPE", "R13": "LED_NET"}[r], 0.3)
-r14 = pad("R14", "1"); p37 = pad("J1", "37")
-track([r14, (55.36, 0.0), (55.36, 3.5), p37], "LED_BT", 0.25)
+    rx, ry = pad(r, "2")
+    track([(ax_, ay_), (vx, ay_)], anode, 0.3)
+    via(vx, ay_, anode)
+    track([(vx, ay_), (vx, row), (rx, row), (rx, ry - 1.2)], anode, 0.3, F)
+    via(rx, ry - 1.2, anode)
+    track([(rx, ry - 1.2), (rx, ry)], anode, 0.3)
+    gx0, gy0 = pad(r, "1")
+    px, py = pad("J1", pin)
+    track([(gx0, gy0), (gx0, grow), (gx, grow), (gx, py - (px - gx)), (px, py)], gpio_net, 0.25)
+# PWR: R9 beside the light guide, from the 5.1 V of the output capacitors
+track([pad("D4", "2"), pad("R9", "2")], "LED_A", 0.3)
+track([pad("R9", "1"), (pad("C10", "1")[0], pad("R9", "1")[1])], "+5V", 0.3)
 
 # ---- fan: J4 on top left of the header, pins up from y -4: GND, +5V, TACH, PWM; drive on the bottom
 track([pad("J4", "4"), pad("Q2", "3")], "FAN_PWM", 0.4)
@@ -414,7 +414,8 @@ def add_texts():
         txt(line_, 18.2, -19.0 + i * 2.0 + (0 if i == 0 else 0.5), size if i == 0 else 0.8)
     txt("13.8V", 84.0, -32.0, 1.0, rot=90)
     txt("ACC", 84.5, -14.5, 1.0, rot=90)
-    txt("LEDs: PWR SCOPE NET BT", 66.5, -11.2, 0.8)
+    txt("LEDs, from the board:", 16.0, -22.1, 0.8)
+    txt("BT NET SCOPE PWR", 16.0, -20.9, 0.8)
     # jumper legend: name above, the pins beside the pads
     txt("Pi 3/4/5: JP5 JP6 1-2, JP7 open", 40.0, -14.6, 0.8)
     txt("Pi 5 with CS: JP5 JP6 2-3, JP7 closed", 40.0, -13.2, 0.8)

@@ -18,13 +18,13 @@ v1.2 is gegenereerd en gecontroleerd met KiCad 9.0.7; KiCad 10 opent het project
 - Sporen zonder haakse bochten: elke bocht van 90° is twee bochten van 45°.
 - **Alleen GND is een kopervlak.** VIN, SW en +5V lopen als brede sporen (+5V naar de Pi: 2 mm). Rond elk montagegat is een kopervrije cirkel op beide lagen, ook zonder GND: Ø8 mm bij de M3-gaten H3/H4 (afstandsbussen van 7 mm), Ø6,4 mm bij de Pi-gaten H1/H2. Een afstandsbus aan het chassis raakt dus geen koper.
 - **Ingangsfilter FB1** is een Fair-Rite 2744555577: een smoorspoel van 2½ winding, 11,0 × 5,0 × 5,0 mm. De draadeinden liggen onder het lijf, 2,5 ± 0,5 mm per kant (volgens de catalogustekening van Fair-Rite). Fair-Rite geeft geen landpatroon. De draad loopt in de gleuf in het midden en is alleen bij de uiteinden blank, waar hij om het lijf buigt. De pads zijn daarom 4,2 × 3,0 mm, 8,6 mm hart op hart: van 2,2 mm uit het midden tot 0,9 mm voorbij het lijf, zodat ook de bochten gesoldeerd worden. **L1** is een afgeschermde PISM-spoel van 12,7 × 10 mm met een metalen lipje van ongeveer 2,3 × 2 mm aan elke korte zijde. De pads zijn 3,0 × 2,8 mm, 10,8 mm hart op hart, en lopen 0,55 mm voorbij het lijf. De maten van L1 heb ik van een foto afgelezen: leg de spoel op een 1:1-afdruk van de footprint (`PiSCU.pretty`) voordat je bestelt.
-- **Vier status-LED's** onder een MENTOR 1296.1004-lichtleider (4 koppen van Ø2 mm boven elkaar, liggend), aan de voorkant tussen de mini-DIN en de rand. De koppen steken 1,1 mm voorbij de print, net als de connectoren. De LED het verst van de voorkant hoort bij de kop het verst van de print. De koppen staan, van ver van de print naar dichtbij, in deze volgorde:
+- **Vier status-LED's** onder een MENTOR 1296.1004-lichtleider (4 koppen van Ø2 mm boven elkaar, liggend), **aan de achterkant, de kant van de SD-kaart van de Pi**. Een micro-SD-kaart steekt ongeveer 3 mm buiten de Pi uit (tot x = −3), dus een behuizing moet daar ruimte voor hebben. De koppen steken 4 mm voorbij de print (tot x = −4): 1 mm verder dan de kaart, zodat ze door de wand van zo'n behuizing komen. Meet de kaart in je eigen Pi na en pas zo nodig `LP1` in `scripts/placement.py` aan. De LED het verst van de rand hoort bij de kop het verst van de print. De koppen staan, van ver van de print naar dichtbij, in deze volgorde:
   1. D4 PWR, op +5V met R9 1k;
-  2. D8 SCOPE, GPIO12 (pin 32);
-  3. D9 LAN/WIFI, GPIO16 (pin 36);
-  4. D10 BT, GPIO26 (pin 37).
+  2. D8 SCOPE, GPIO22 (pin 15);
+  3. D9 LAN/WIFI, GPIO27 (pin 13);
+  4. D10 BT, GPIO17 (pin 11).
 
-  De drie GPIO-LED's branden als de pin hoog is, via 470 Ω. LED's: 0805, maximaal 1,25 mm hoog. De gaten voor de pennen (Ø1,5 mm) komen uit de layout-tekening van de datasheet: controleer met een echte lichtleider dat ze niet gespiegeld zitten.
+  De drie GPIO-LED's branden als de pin hoog is, via 470 Ω (R12–R14, vlak bij de header). R9 zit naast de lichtleider. LED's: 0805, maximaal 1,25 mm hoog. De gaten voor de pennen (Ø1,5 mm) komen uit de layout-tekening van de datasheet: controleer met een echte lichtleider dat ze niet gespiegeld zitten.
 - **Keuze voor de oude Pi 5-bedrading met CS.** Tot december 2026 las een Pi 5 de scope op GPIO 23, 24 en 25, met CS. Die pinnen zijn met soldeerjumpers bovenop de print te kiezen, mocht dat ooit weer nodig zijn:
   - CS (ACC pin 6) krijgt nu hetzelfde RF-filter als CLOCK en DATA (D11, C19, FB4, R15, C20).
   - **JP5 (CLK) en JP6 (DATA) zijn 3-polig: óf de ene pin, óf de andere.** Op 1-2 (zoals geleverd) gaan ze naar pin 12 en 38. Op 2-3 gaan ze naar pin 22 (GPIO 25) en pin 16 (GPIO 23).
@@ -53,7 +53,8 @@ v1.2 is gegenereerd en gecontroleerd met KiCad 9.0.7; KiCad 10 opent het project
 | `PiSCU-LAN-HAT-gerbers.zip`, `fabricage/` | gerbers, boorbestand en plaatsingsbestand (2 lagen, 1,6 mm) |
 | `render-boven.png`, `render-onder.png` | 3D-weergave van boven en onder |
 | `render-exploded.png` | exploded view: fan, HAT en een blokmodel van de Pi (`scripts/exploded.py`, op een kopie van de print in `scripts/build/`) |
-| `render-voor.png`, `render-schuin.png`, `render-fan.png` | vooraanzicht (connectoren en lichtleider), schuin van onder, schuin van boven met de fan |
+| `render-voor.png`, `render-schuin.png`, `render-fan.png` | vooraanzicht (connectoren), schuin van onder, schuin van boven met de fan |
+| `render-met-pi-voor.png`, `-zij.png`, `-achter.png` | op een Raspberry Pi (blokmodel, met SD-kaart); `achter` toont de lichtleider naast de SD-kaart. Gemaakt door `scripts/render_pi.py` |
 | `3d/` | eenvoudige blokmodellen (mini-DIN, Mentor, FB1, L1, LED, fan, Raspberry Pi), gemaakt door `scripts/mk_3d.py`: ruwe vormen, geen fabrieksmodellen |
 | `scripts/` | Python-scripts waarmee alles gegenereerd is (`design.py` = onderdelen en netlijst, `placement.py` = plaatsing) |
 
@@ -132,9 +133,9 @@ De waarden zijn berekend volgens de datasheet, niet afgelezen van het voorbeeldb
 - **De PWM is omgekeerd:** GPIO 13 hoog trekt de PWM-lijn laag. R17 (100k) houdt de gate laag zolang de Pi uit staat of opstart, en dan draait de fan op vol toeren. De 5 V-pull-up in de fan komt zo nooit op de GPIO.
 - **De software regelt de fan** op de CPU-temperatuur: uit tot 55 °C, dan 30 % en oplopend tot vol toeren bij 70 °C, met 3 °C hysterese. Op een Pi 3, 4 en Zero 2 W gaat dat met hardware-PWM op 25 kHz: de installer zet `dtoverlay=pwm,pin=13,func=4` in `config.txt`. Een Pi 5 schakelt de fan voorlopig alleen aan en uit, tot de PWM daar getest is. Het toerental (tacho) en de temperatuur staan in `/api/status` onder `hat`. Instellen kan in `[hat]` in `piscu-lan.toml`.
 - **Status-LED's:**
-  - SCOPE (GPIO 12): uit zonder scope, aan met goede scope-data, knippert bij slechte data.
-  - LAN/WIFI (GPIO 16): uit zonder netwerk, aan met een kabel, knippert op Wi-Fi.
-  - BT (GPIO 26): aan zolang er een apparaat via Bluetooth verbonden is.
+  - SCOPE (GPIO 22): uit zonder scope, aan met goede scope-data, knippert bij slechte data.
+  - LAN/WIFI (GPIO 27): uit zonder netwerk, aan met een kabel, knippert op Wi-Fi.
+  - BT (GPIO 17): aan zolang er een apparaat via Bluetooth verbonden is.
   - PWR zit direct op de 5 V.
 
 ## Mechanica (controleer dit vóór je bestelt)

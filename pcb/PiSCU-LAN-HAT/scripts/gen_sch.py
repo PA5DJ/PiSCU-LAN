@@ -165,7 +165,7 @@ notes = [
  (20, 38, "De heartbeat-lus ACC11<->ACC12 zit in de ACC-stekker; mini-DIN pin 5 en 6 zijn op de print niet aangesloten. Pi-pinnen 35 en 40 blijven vrij (PCM)."),
  (20, 44, "Voeding via GPIO pin 2/4 (5.1V): NIET tegelijk de USB-C voeding van de Pi gebruiken. Pi 5: USB-stroom beperkt tot 600 mA zonder PD."),
  (180, 172, "13.8V in -> zekering -> ompoolbeveiliging (Q1) -> TVS -> ferriet -> TPS54340 buck ~620 kHz (RT 162k), 3.5 A -> 5.09 V."),
- (295, 44, "Status-LED's onder lichtleider LP1: D4 PWR (+5V), D8 SCOPE (GPIO12), D9 LAN/WIFI (GPIO16), D10 BT (GPIO26)."),
+ (295, 44, "Status-LED's onder lichtleider LP1: D4 PWR (+5V), D8 SCOPE (GPIO22), D9 LAN/WIFI (GPIO27), D10 BT (GPIO17)."),
  (180, 178, "EN-deler R5/R6: aan boven ~9 V, uit onder ~8 V. Compensatie R11/C16/C17: kantelfrequentie ~25 kHz. Alle onderdelen op de onderkant."),
 ]
 for x, y, t in notes:

@@ -32,11 +32,13 @@ PL = {
  "C7": [18.5, -33.2, 0, "B"], "C8": [18.5, -30.8, 0, "B"], "C9": [18.5, -28.4, 0, "B"],
  "C10": [18.5, -26.0, 0, "B"], "C18": [18.5, -23.6, 0, "B"],
  "D3": [12.0, -31.0, 0, "B"],
- # status LEDs: light guide LP1 at the front between the mini-DIN and the board edge, its heads
- # 1.1 mm past the edge like the connectors; resistors on a row above the header
- "LP1": [73.46, -3.8, 0, "B"],
- "D4": [73.46, -3.8, 0, "B"], "D8": [76.0, -3.8, 0, "B"], "D9": [78.54, -3.8, 0, "B"], "D10": [81.08, -3.8, 0, "B"],
- "R9": [44.0, -0.6, 0, "B"], "R12": [47.5, -0.6, 0, "B"], "R13": [52.6, -0.6, 0, "B"], "R14": [56.4, -0.6, 0, "B"],
+ # status LEDs: light guide LP1 at the far end (the Pi's SD card side), the light out at -x. Its heads
+ # reach x -4.0: 1 mm past a micro SD card in the Pi (out to about x -3), so they go through the wall of a
+ # case that has room for the card. R9 beside it; R12..R14 by header pins 11, 13 and 15.
+ "LP1": [10.14, -25.4, 180, "B"],
+ "D4": [10.14, -25.4, 0, "B"], "D8": [7.6, -25.4, 0, "B"], "D9": [5.06, -25.4, 0, "B"], "D10": [2.52, -25.4, 0, "B"],
+ "R9": [13.6, -26.2, 180, "B"],
+ "R14": [12.5, -4.5, 90, "B"], "R13": [14.5, -4.5, 90, "B"], "R12": [16.5, -4.5, 90, "B"],
  # RF filter per line, from the connector: ESD, 47p, ferrite, 470R, 33p. CLOCK at y -19.3, DATA2 at y -7.5
  "D5": [71.6, -17.6, 270, "B"], "C12": [69.5, -17.75, 270, "B"], "FB2": [66.6, -19.3, 180, "B"],
  "R2": [62.9, -19.3, 180, "B"], "C14": [60.2, -17.75, 270, "B"],

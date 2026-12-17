@@ -100,7 +100,8 @@ pi = [box(0, 85, 0, 56, -1.4, 0.0, "pcb"),
       box(70, 87.1, 20.5, 33.6, 0.0, 16.0, "metal"),
       box(66, 87.1, 37.2, 53.2, 0.0, 13.5, "metal"),               # Ethernet
       box(6.5, 15.5, 52, 57.5, 0.0, 3.2, "metal"),                 # USB-C power
-      box(22, 30, 51, 57.5, 0.0, 3.0, "metal"), box(35.5, 43.5, 51, 57.5, 0.0, 3.0, "metal")]  # micro-HDMI
+      box(22, 30, 51, 57.5, 0.0, 3.0, "metal"), box(35.5, 43.5, 51, 57.5, 0.0, 3.0, "metal"),  # micro-HDMI
+      box(-3.0, 12.0, 22.5, 33.5, -2.4, -1.4, "dark")]             # micro SD card, about 3 mm out
 for i in range(20):
     for y in (2.23, 4.77):
         x = 8.37 + 2.54 * i

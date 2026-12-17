@@ -89,9 +89,9 @@ transform = "passthrough"
 enabled = false
 
 [hat]
-# The PiSCU-LAN HAT (v1.2). Status LEDs: SCOPE (GPIO 12) on with good frames,
-# blinking with bad data; LAN/WIFI (GPIO 16) on with a cable, blinking on Wi-Fi;
-# BT (GPIO 26) on while a device is connected.
+# The PiSCU-LAN HAT (v1.2). Status LEDs: SCOPE (GPIO 22) on with good frames,
+# blinking with bad data; LAN/WIFI (GPIO 27) on with a cable, blinking on Wi-Fi;
+# BT (GPIO 17) on while a device is connected.
 leds = true
 # 4-wire fan: PWM on GPIO 13 (inverted on the HAT), tacho on GPIO 6. It runs from
 # fan_start (at fan_min speed) to full speed at fan_full, degrees C of the CPU.

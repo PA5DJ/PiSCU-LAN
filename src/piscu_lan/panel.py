@@ -2,10 +2,10 @@
 
 LEDs (the fourth, PWR, is on the 5 V and needs no software):
 
-* SCOPE (GPIO 12): off without a scope, on while good frames come in, blinks when
+* SCOPE (GPIO 22): off without a scope, on while good frames come in, blinks when
   bits come in but the frames go wrong (see :class:`~piscu_lan.scope.sources.ScopeHealth`).
-* LAN/WIFI (GPIO 16): off without a network, on with a cable, blinks on Wi-Fi only.
-* BT (GPIO 26): on while a device is connected over Bluetooth.
+* LAN/WIFI (GPIO 27): off without a network, on with a cable, blinks on Wi-Fi only.
+* BT (GPIO 17): on while a device is connected over Bluetooth.
 
 The fan (4-wire, on the break-off part) follows the CPU temperature. Its PWM line is
 driven through a FET (open drain), so it is inverted: high on GPIO 13 slows the fan,
@@ -29,7 +29,7 @@ from .scope.sources import HEALTH
 
 log = logging.getLogger(__name__)
 
-LED_SCOPE, LED_NET, LED_BT = 12, 16, 26
+LED_SCOPE, LED_NET, LED_BT = 22, 27, 17
 FAN_PWM, FAN_TACH = 13, 6
 TICK = 0.25  # LED update; blinking at 2 Hz
 FAN_EVERY = 2.0  # seconds between temperature readings

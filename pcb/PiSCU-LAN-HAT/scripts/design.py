@@ -16,9 +16,9 @@ def header_pins():
     m["12"] = "CLK_GPIO18"   # GPIO18 PCM_CLK, through JP5 1-2
     m["38"] = "DATA_GPIO20"  # GPIO20 PCM_DIN, through JP6 1-2
     # status LEDs, active high (GPIO 19 and 21 stay free: PCM on a Pi 3/4)
-    m["32"] = "LED_SCOPE"  # GPIO12
-    m["36"] = "LED_NET"    # GPIO16
-    m["37"] = "LED_BT"     # GPIO26
+    m["15"] = "LED_SCOPE"  # GPIO22
+    m["13"] = "LED_NET"    # GPIO27
+    m["11"] = "LED_BT"     # GPIO17
     # Pi 5 wiring with CS (as before December 2026): DATA GPIO23, CS GPIO24, CLOCK GPIO25,
     # either/or with JP5 and JP6 (2-3), CS through JP7
     m["16"] = "DATA_GPIO23"
@@ -114,7 +114,7 @@ PARTS = {
  "C17": ("Device:C", "47p", "Capacitor_SMD:C_0805_2012Metric", {"1": "COMP", "2": "GND"}, {}),
  "D3": ("Device:D_TVS", "SMAJ5.0CA", "Diode_SMD:D_SMA", {"1": "+5V", "2": "GND"}, {}),
  "R9": ("Device:R", "1k", "Resistor_SMD:R_0805_2012Metric", {"1": "+5V", "2": "LED_A"}, {}),
- # Status LEDs under a MENTOR 1296.1004 light guide (4 x 2 mm, front side): 0805, max 1.25 mm high.
+ # Status LEDs under a MENTOR 1296.1004 light guide (4 x 2 mm, SD card side): 0805, max 1.25 mm high.
  # D4 Power on +5V; D8 scope, D9 LAN/WiFi, D10 Bluetooth from the Pi, active high.
  "D4": ("Device:LED", "groen PWR", "PiSCU:LED_0805_Mentor", {"1": "GND", "2": "LED_A"}, {}),
  "R12": ("Device:R", "470", "Resistor_SMD:R_0805_2012Metric", {"1": "LED_SCOPE", "2": "LED_SCOPE_A"}, {}),
