@@ -36,9 +36,10 @@ def footprint(name, descr, body, pad, pitch, height):
 # Fair-Rite 2744555577, 2-1/2 turn SM wide band choke (catalogue drawing): 11.00 max long over the
 # wire ends, 5.00 +-0.25 wide, 5.00 max high; terminal D = 2.50 +-0.5 at each end, under the body.
 # Fair-Rite gives no land pattern. The wire runs lengthwise in the middle groove and is bare near the ends,
-# where it bends round the body: pads from 2.2 mm from the centre to 0.9 mm past the body, for the bends.
+# where it bends round the body: pads from 2.2 mm from the centre to 0.5 mm past the bends (checked on a
+# 1:1 print with the real part: 0.9 mm stuck out too far).
 footprint("Fair-Rite_2744555577", "Fair-Rite 2744555577 SM wide band choke, 11 x 5 x 5 mm; terminals 2.5 mm per end",
-          body=(11.0, 5.0), pad=(4.2, 3.0), pitch=8.6, height=5.0)
+          body=(11.0, 5.0), pad=(3.8, 3.0), pitch=8.2, height=5.0)
 # L1: shielded power inductor (PISM), body 12.7 x 10 mm, a metal tab about 2.3 x 2 mm at each short side,
 # about 10 mm centre to centre (measured from a photo): pads 3.0 x 2.8 mm, 0.55 mm past the body.
 footprint("L_12.7x10mm", "Shielded power inductor PISM, 12.7 x 10 mm, tabs on the short sides; CHECK before ordering",
