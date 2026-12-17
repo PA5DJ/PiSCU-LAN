@@ -4,6 +4,8 @@ set -e
 cd "$(dirname "$0")"
 BIN=${KICAD_BIN:-"/c/Program Files/KiCad/10.0/bin"}
 python gen_sch.py
+"$BIN/python.exe" mk_fp.py
+"$BIN/python.exe" mk_3d.py
 python placement.py
 "$BIN/kicad-cli.exe" sch export netlist -o build/net.net ../PiSCU-LAN-HAT.kicad_sch > /dev/null
 python checknet.py | head -1
@@ -25,3 +27,9 @@ python -c "import shutil; shutil.make_archive('PiSCU-LAN-HAT-gerbers', 'zip', 'f
 "$BIN/kicad-cli.exe" pcb render --side top --width 1600 --height 1100 --quality high -o render-boven.png PiSCU-LAN-HAT.kicad_pcb > /dev/null
 "$BIN/kicad-cli.exe" pcb render --side bottom --width 1600 --height 1100 --quality high -o render-onder.png PiSCU-LAN-HAT.kicad_pcb > /dev/null
 ls fabricage
+# 3D views: the front with the connectors and the light guide, and from below at an angle
+"$BIN/kicad-cli.exe" pcb render --side right --zoom 2.2 --pan " -2.45,-1,0" --width 1600 --height 1000 --quality high -o render-voor.png PiSCU-LAN-HAT.kicad_pcb > /dev/null
+"$BIN/kicad-cli.exe" pcb render --side bottom --rotate 50,0,-30 --zoom 1.1 --width 1600 --height 1100 --quality high -o render-schuin.png PiSCU-LAN-HAT.kicad_pcb > /dev/null
+"$BIN/kicad-cli.exe" pcb render --side top --rotate 310,0,30 --zoom 1.1 --width 1600 --height 1100 --quality high -o render-fan.png PiSCU-LAN-HAT.kicad_pcb > /dev/null
+# exploded view: fan, HAT and a block model of the Pi
+cd scripts && "$BIN/python.exe" exploded.py && cd ..

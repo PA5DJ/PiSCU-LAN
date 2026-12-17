@@ -1,0 +1,7 @@
+#VRML V2.0 utf8
+# PiSCU-LAN block model, rough shape only
+Transform { translation 0.0000 -0.0000 1.0433 children [ Shape { appearance Appearance { material Material { diffuseColor 0.25 0.25 0.27 specularColor 0.3 0.3 0.3 shininess 0.35 } } geometry Box { size 3.7795 1.9685 1.8504 } } ] }
+Transform { translation -2.0276 -0.0000 0.7874 children [ Shape { appearance Appearance { material Material { diffuseColor 0.85 0.5 0.25 specularColor 0.6 0.6 0.6 shininess 0.50 } } geometry Box { size 0.2756 0.4724 1.5748 } } ] }
+Transform { translation 2.0276 -0.0000 0.7874 children [ Shape { appearance Appearance { material Material { diffuseColor 0.85 0.5 0.25 specularColor 0.6 0.6 0.6 shininess 0.50 } } geometry Box { size 0.2756 0.4724 1.5748 } } ] }
+Transform { translation -1.6732 -0.0000 0.0591 children [ Shape { appearance Appearance { material Material { diffuseColor 0.85 0.5 0.25 specularColor 0.6 0.6 0.6 shininess 0.50 } } geometry Box { size 0.9843 0.4724 0.1181 } } ] }
+Transform { translation 1.6732 -0.0000 0.0591 children [ Shape { appearance Appearance { material Material { diffuseColor 0.85 0.5 0.25 specularColor 0.6 0.6 0.6 shininess 0.50 } } geometry Box { size 0.9843 0.4724 0.1181 } } ] }

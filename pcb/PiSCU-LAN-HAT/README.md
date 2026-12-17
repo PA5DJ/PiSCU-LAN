@@ -1,19 +1,44 @@
-# PiSCU-LAN HAT v1.1
+# PiSCU-LAN HAT v1.2
 
 Opsteekprint voor de Raspberry Pi (3B+, 4, 5 en Zero 2 W) voor het project [PiSCU-LAN](https://github.com/PA5DJ/PiSCU-LAN):
 
 - **Mini-DIN-6 (J2)** voor de scope-kabel naar de 13-pins ACC-aansluiting van de FTDX10/FTDX101, met een **RFI-filter** per signaallijn
-- **13,8 V DC-ingang (J3)** met een step-down naar 5,1 V (LMR33640, max. 4 A), die de Pi voedt via GPIO-pin 2/4
-- **Koelvenster** boven de SoC, naast de header: ruimte en lucht voor een koeler of de Active Cooler
+- **13,8 V DC-ingang (J3)** met een step-down naar 5,1 V (TPS54340, max. 3,5 A), die de Pi voedt via GPIO-pin 2/4
+- **Alle onderdelen op de onderkant**, net als de connectoren; de bovenkant heeft alleen tekst en de soldeerjumpers JP5–JP7
+- **De print zelf loopt tot aan de 2×20-header.** Daarachter loopt de print direct door als **afbreekdeel** met een 40 mm-fan boven de SoC. Een rij muizenbeten over de hele breedte is de breeklijn. Zonder fan breek je dat deel eraf.
 - Beide connectoren zitten **aan de onderkant van een uitstekend deel** en komen naast de USB/LAN-poorten van de Pi uit, met de voorkant ongeveer gelijk aan die poorten
 
-Gemaakt en gecontroleerd met KiCad 10.
+v1.2 is gegenereerd en gecontroleerd met KiCad 9.0.7; KiCad 10 opent het project ook.
 
-## Wat is er anders dan v1.0
+## Wat is er anders dan v1.1
+
+- **Voeding met de TPS54340** (HSOP-8 met PowerPAD) in plaats van de LMR33640, opgebouwd zoals het bekende voedingsbordje: 4,7 µH, Schottky-diode B34 (MBRS340, SMC), vijf 22 µF-condensatoren aan de uitgang. **Alle weerstanden en condensatoren zijn 0805.** Zie *Voeding*.
+- **Alle onderdelen op de onderkant**, de kant van de connectoren. Alleen de soldeerjumpers JP5–JP7 zitten op de bovenkant.
+- **De print stopt bij de header**. Wat boven de Pi ligt, is een afbreekdeel met de fan (zie *Fan*). De M2.5-gaten H1 en H2 naast de header blijven; H3 en H4 zijn nu M3-gaten aan de verre kant, voor een behuizing.
+- Sporen zonder haakse bochten: elke bocht van 90° is twee bochten van 45°.
+- **Alleen GND is een kopervlak.** VIN, SW en +5V lopen als brede sporen (+5V naar de Pi: 2 mm). Rond elk montagegat is een kopervrije cirkel op beide lagen, ook zonder GND: Ø8 mm bij de M3-gaten H3/H4 (afstandsbussen van 7 mm), Ø6,4 mm bij de Pi-gaten H1/H2. Een afstandsbus aan het chassis raakt dus geen koper.
+- **Ingangsfilter FB1** is een Fair-Rite 2744555577: een smoorspoel van 2½ winding, 11,0 × 5,0 × 5,0 mm. De draadeinden liggen onder het lijf, 2,5 ± 0,5 mm per kant (volgens de catalogustekening van Fair-Rite). Fair-Rite geeft geen landpatroon. De draad loopt in de gleuf in het midden en is alleen bij de uiteinden blank, waar hij om het lijf buigt. De pads zijn daarom 4,2 × 3,0 mm, 8,6 mm hart op hart: van 2,2 mm uit het midden tot 0,9 mm voorbij het lijf, zodat ook de bochten gesoldeerd worden. **L1** is een afgeschermde PISM-spoel van 12,7 × 10 mm met een metalen lipje van ongeveer 2,3 × 2 mm aan elke korte zijde. De pads zijn 3,0 × 2,8 mm, 10,8 mm hart op hart, en lopen 0,55 mm voorbij het lijf. De maten van L1 heb ik van een foto afgelezen: leg de spoel op een 1:1-afdruk van de footprint (`PiSCU.pretty`) voordat je bestelt.
+- **Vier status-LED's** onder een MENTOR 1296.1004-lichtleider (4 koppen van Ø2 mm boven elkaar, liggend), aan de voorkant tussen de mini-DIN en de rand. De koppen steken 1,1 mm voorbij de print, net als de connectoren. De LED het verst van de voorkant hoort bij de kop het verst van de print. De koppen staan, van ver van de print naar dichtbij, in deze volgorde:
+  1. D4 PWR, op +5V met R9 1k;
+  2. D8 SCOPE, GPIO12 (pin 32);
+  3. D9 LAN/WIFI, GPIO16 (pin 36);
+  4. D10 BT, GPIO26 (pin 37).
+
+  De drie GPIO-LED's branden als de pin hoog is, via 470 Ω. LED's: 0805, maximaal 1,25 mm hoog. De gaten voor de pennen (Ø1,5 mm) komen uit de layout-tekening van de datasheet: controleer met een echte lichtleider dat ze niet gespiegeld zitten.
+- **Keuze voor de oude Pi 5-bedrading met CS.** Tot december 2026 las een Pi 5 de scope op GPIO 23, 24 en 25, met CS. Die pinnen zijn met soldeerjumpers bovenop de print te kiezen, mocht dat ooit weer nodig zijn:
+  - CS (ACC pin 6) krijgt nu hetzelfde RF-filter als CLOCK en DATA (D11, C19, FB4, R15, C20).
+  - **JP5 (CLK) en JP6 (DATA) zijn 3-polig: óf de ene pin, óf de andere.** Op 1-2 (zoals geleverd) gaan ze naar pin 12 en 38. Op 2-3 gaan ze naar pin 22 (GPIO 25) en pin 16 (GPIO 23).
+  - **JP7 (CS)** is standaard open. Dicht gaat CS naar pin 18 (GPIO 24).
+  - Voor de Pi 5-bedrading met CS: snijd JP5 en JP6 los tussen 1 en 2, soldeer ze op 2-3 en soldeer JP7 dicht.
+  - De drie jumpers staan naast elkaar boven de header (CLK, CS, DATA), met de pinnummers ernaast.
+  - De huidige software gebruikt CS niet. Voor die bedrading moet de oude PIO-modus (`-g 23`) terugkomen.
+- **Tekst op de print** is Engels.
+- **DC-bus J3** is nu een DC-005 met platte pinnen en sleufgaten, in plaats van de CUI PJ-102AH met ronde gaten.
+
+## Wat was er anders in v1.1 (ten opzichte van v1.0)
 
 - **Eén bedrading voor elke Pi**, zoals PiSCU-LAN sinds versie 0.2.0 werkt: CLOCK naar pin 12 (GPIO 18), DATA 2 naar pin 38 (GPIO 20). De soldeerjumpers JP1–JP3 en R3 (CS) zijn weg; CS (mini-DIN 4) wordt niet meer gebruikt.
 - **RFI-filter** op CLOCK en DATA 2 (zie hieronder).
-- **Koelvenster** van 49 × 37 mm boven de SoC. CLOCK en DATA lopen nu in de strook tussen de header en het venster; de tekst staat op de rand eronder.
 - **De mini-DIN zit 6 mm verder van de USB/LAN-poorten**, zodat de stekkers elkaar niet raken. De DC-ingang en de ingangsschakeling schuiven mee; het uitstekende deel is daardoor 6 mm langer (35,5 mm vanaf de rand van de Pi).
 - Ferrietkralen in 0805.
 
@@ -27,9 +52,12 @@ Gemaakt en gecontroleerd met KiCad 10.
 | `PiSCU-LAN-HAT-BOM.csv` | onderdelenlijst |
 | `PiSCU-LAN-HAT-gerbers.zip`, `fabricage/` | gerbers, boorbestand en plaatsingsbestand (2 lagen, 1,6 mm) |
 | `render-boven.png`, `render-onder.png` | 3D-weergave van boven en onder |
+| `render-exploded.png` | exploded view: fan, HAT en een blokmodel van de Pi (`scripts/exploded.py`, op een kopie van de print in `scripts/build/`) |
+| `render-voor.png`, `render-schuin.png`, `render-fan.png` | vooraanzicht (connectoren en lichtleider), schuin van onder, schuin van boven met de fan |
+| `3d/` | eenvoudige blokmodellen (mini-DIN, Mentor, FB1, L1, LED, fan, Raspberry Pi), gemaakt door `scripts/mk_3d.py`: ruwe vormen, geen fabrieksmodellen |
 | `scripts/` | Python-scripts waarmee alles gegenereerd is (`design.py` = onderdelen en netlijst, `placement.py` = plaatsing) |
 
-Alles opnieuw maken en controleren, met KiCad 10 geïnstalleerd: `sh scripts/make.sh` (in Git Bash). Het script maakt schema en print, controleert de netlijst, draait ERC en DRC, en maakt daarna de gerbers, BOM, PDF en renders.
+Alles opnieuw maken en controleren: `sh scripts/make.sh` (in Git Bash), met KiCad 10. Met KiCad 9: eerst `export KICAD_BIN="/c/Program Files/KiCad/9.0/bin" KICAD_SHARE="C:/Program Files/KiCad/9.0/share/kicad"`. Het script maakt schema en print, controleert de netlijst, draait ERC en DRC, en maakt daarna de gerbers, BOM, PDF en renders.
 
 ## Mini-DIN-6 aansluiting (J2) en kabel
 
@@ -38,17 +66,17 @@ Alles opnieuw maken en controleren, met KiCad 10 geïnstalleerd: `sh scripts/mak
 | 1 | GND | 2 |
 | 2 | DATA 2 | 4 |
 | 3 | CLOCK | 5 |
-| 4 | CS: niet gebruikt, op de print los | (6) |
-| 5 | CNT TX (heartbeat van de radio) | 12 |
-| 6 | CNT RX | 11 |
+| 4 | CS: via het RF-filter naar JP7, standaard open | (6) |
+| 5 | niet aangesloten | – |
+| 6 | niet aangesloten | – |
 | behuizing | GND | – |
 
-Een kabel van v1.0, met CS erin, past ook: pin 4 doet op deze print niets.
+Een kabel van v1.0, met CS erin, past ook. Pin 4 komt alleen bij de Pi als JP7 dicht is.
 
 **ACC-pin 8 (13,8 V) nergens aansluiten.** Meet de kabel door voordat je hem aansluit. De 470 Ω-serieweerstanden zitten op de print.
-De heartbeat-lus (ACC 11↔12) zit op de print via JP4 (standaard gesloten). Wil je de lus liever in de stekker maken, snijd JP4 dan door.
+De heartbeat-lus (ACC 11↔12) maak je in de ACC-stekker zelf. De print heeft er geen jumper meer voor (JP4 is weg).
 
-Op de Pi: CLOCK op pin 12 (GPIO 18), DATA 2 op pin 38 (GPIO 20), GND via de GND-pinnen van de header. Dat is op elke Pi hetzelfde: een Pi 3, 4 of Zero 2 W leest ze met zijn audiopoort, een Pi 5 met zijn PIO. Pi-pinnen 35 en 40 blijven vrij (audiopoort/PCM).
+Op de Pi, met JP5 en JP6 op 1-2 (zoals geleverd): CLOCK op pin 12 (GPIO 18), DATA 2 op pin 38 (GPIO 20), GND via de GND-pinnen van de header. Dat is op elke Pi hetzelfde: een Pi 3, 4 of Zero 2 W leest ze met zijn audiopoort, een Pi 5 met zijn PIO. Pi-pinnen 35 en 40 blijven vrij (audiopoort/PCM).
 
 ## RFI-filter
 
@@ -66,23 +94,60 @@ Het signaal van de radio is ongeveer 2 MHz. Het filter maakt de flanken iets tra
 
 ## Voeding
 
-13,8 V → zekering F1 (3 A traag) → ompoolbeveiliging Q1 → TVS D2 (18 V) → ferriet FB1 → LMR33640 (400 kHz) → 5,1 V op GPIO-pin 2 en 4. EN zit vast aan VIN. Groene LED D4 = 5 V aanwezig.
+13,8 V → zekering F1 (3 A traag) → ompoolbeveiliging Q1 → TVS D2 (18 V) → ferriet FB1 → C1 47 µF → TPS54340 → 5,09 V op GPIO-pin 2 en 4. Groene LED D4 = 5 V aanwezig.
+
+| Onderdeel | Waarde | Waarom |
+|---|---|---|
+| U1 | TPS54340DDA (HSOP-8, PowerPAD) | 42 V, 3,5 A; PowerPAD met thermische vias naar het GND-vlak boven (het enige kopervlak) |
+| R10 (RT) | 162k | schakelfrequentie ongeveer 620 kHz |
+| R5 / R6 (EN) | 226k / 33k2 | start boven ongeveer 9 V, stopt onder ongeveer 8 V |
+| R7 / R8 (FB) | 53k6 / 10k | 0,8 V × (1 + 53,6/10) = 5,09 V |
+| R11 / C16 / C17 | 12k1 / 6n8 / 47p | compensatie, kantelfrequentie ongeveer 25 kHz |
+| C5 | 100 nF | bootstrap |
+| L1 | 4,7 µH, PISM afgeschermd, 12,7 × 10 mm | rimpelstroom ongeveer 1,1 A bij 13,8 V; kies een spoel met minstens 4,5 A verzadigingsstroom |
+| D7 | MBRS340 (B34), SMC | vrijloopdiode, 40 V 3 A |
+| C2, C3, C4 | 2× 2,2 µF/50 V + 100 nF, 0805 | ingang, direct bij VIN en GND |
+| C7–C10, C18 | 5× 22 µF/10 V X5R, 0805 | uitgang |
+
+De waarden zijn berekend volgens de datasheet, niet afgelezen van het voorbeeldbordje. C11 (Cff) blijft leeg.
 
 - **Gebruik niet tegelijk de USB-C-voeding van de Pi:** via GPIO is er geen beveiliging tegen terugvoeden.
-- Een Pi 5 die via de GPIO gevoed wordt, beperkt de USB-poorten tot 600 mA samen. Voor de USB-kabel naar de radio is dat genoeg. Met `usb_max_current_enable=1` in `config.txt` kan het hoger, maar de converter levert maximaal 4 A.
-- De buck schakelt op 400 kHz. De harmonischen kunnen op HF hoorbaar zijn; de ingangsfilter en het compacte schakelgebied helpen, maar controleer het op je eigen ontvanger.
+- De converter levert maximaal ongeveer 3,5 A (v1.1: 4 A). Een Pi 5 die via de GPIO gevoed wordt, beperkt de USB-poorten tot 600 mA samen; voor de USB-kabel naar de radio is dat genoeg.
+- De buck schakelt op ongeveer 620 kHz. De harmonischen kunnen op HF hoorbaar zijn; de ingangsfilter en het compacte schakelgebied helpen, maar controleer het op je eigen ontvanger.
+- D3 (SMAJ5.0CA) heeft een werkspanning van 5,0 V, net onder de 5,09 V van de uitgang: hij kan een beetje lekstroom trekken. Een SMAJ5.0CA is gangbaar op 5 V-rails; wie het zeker wil, neemt een SMAJ6.0A.
+
+## Fan (afbreekdeel)
+
+- **Afbreekdeel:** geen sleuf. Het deel zit direct vast aan de print. De breeklijn is één rij muizenbeten over de hele breedte (65 mm): 80 gaatjes van 0,5 mm op 0,8 mm, met een lijn op de silkscreen aan beide kanten. Zonder fan breek je het deel eraf en vijl je de rand glad. Het afbreekdeel heeft geen koper. Op het vaste deel blijft het GND-vlak 0,6 mm van de breeklijn af. De sporen onder de header naar pin 31 en 33 liggen 0,9 mm van de lijn.
+- **Fan:** 40 × 40 mm, 5 V, 4-draads PWM, op de bovenkant. Luchtgat Ø37 mm, vier gaten van 3,4 mm op 32 mm voor de fan-schroeven. H5 en H6 (M2.5) vallen op de twee verre gaten van de Pi.
+- **J4 (JST-XH, 4-polig, B4B-XH-A)** zit op de bovenkant van het vaste deel, links naast de header. De pinnen, vanaf de header gerekend:
+
+| J4 | Fan | Naar |
+|---|---|---|
+| 1 | GND | GND |
+| 2 | +5 V | de 5,1 V-voeding |
+| 3 | tacho | 1k (R18) naar pin 31 (GPIO 6); zet in software de interne pull-up aan |
+| 4 | PWM | Q2 (2N7002) als open-drain, gate via R16 (100 Ω) aan pin 33 (GPIO 13, PWM1) |
+
+- **De PWM is omgekeerd:** GPIO 13 hoog trekt de PWM-lijn laag. R17 (100k) houdt de gate laag zolang de Pi uit staat of opstart, en dan draait de fan op vol toeren. De 5 V-pull-up in de fan komt zo nooit op de GPIO.
+- Gebruik 25 kHz, met duty = 1 − gewenste snelheid. De software regelt de fan nog niet.
 
 ## Mechanica (controleer dit vóór je bestelt)
 
-- De print steekt op de 40-pins header met een **2×20 female header van 8,5 mm** (onderkant), met **M2.5-afstandhouders van 11 mm** op de vier standaardgaten.
-- **Koelvenster:** x 8–57 mm, y 10–47 mm vanaf de hoek van de Pi met pin 1 (de gaten-kant). Het ligt boven de SoC van de Pi 4 en 5. Een Active Cooler of heatsink krijgt daar vrij lucht en mag erin uitsteken. Controleer de hoogte met je eigen koeler.
-- De mini-DIN en de DC-jack hangen aan de onderkant van het uitstekende deel. De voorkant zit op ongeveer 87,5 mm vanaf de gaten-kant van de Pi (Pi-print 85 mm + ongeveer 2 mm uitsteek van de poorten). De plaats staat in `scripts/placement.py`: J2 op x = 80,55, J3 op x = 73,3. Pas die aan als je poorten anders uitsteken.
+- De print steekt op de 40-pins header met een **2×20 female header van 8,5 mm** (onderkant), met **M2.5-afstandhouders van 11 mm** op de twee gaten naast de header (H1, H2).
+- **De print loopt tot aan de header**: de rand ligt 7 mm vanaf de rand van de Pi, net achter de header. Op die lijn begint direct het afbreekdeel, dat tot de verre rand van de Pi loopt (y = 7 tot 56 mm).
+- **Fan-positie:** het midden van de fan staat op 29,5 mm vanaf de kant van H1 en 32 mm vanaf de headerkant, ongeveer boven de SoC van een Pi 3, 4 en 5. Controleer dat op je eigen Pi. Onder het afbreekdeel liggen de camera- en display-connectoren: een lintkabel daar kan in de weg zitten.
+- **Twee M3-gaten (H3, H4) aan de rand aan de verre kant**, om de print op afstandsbussen in een behuizing vast te zetten. H3 zit achter op x = 4,0, y = −31,5; H4 voor op x = 66,5, y = −31,5, naast de DC-bus (mm, in het assenstelsel van `scripts/placement.py`). Het gat is 3,2 mm. Binnen 4 mm van het midden zit geen onderdeel en op geen van beide lagen koper, ook geen GND. Een afstandsbus van 7 mm ligt dus op kaal epoxy en kan geen kortsluiting maken met het chassis.
+- Het uitstekende deel met de connectoren is 35,5 mm lang. Met H3 en H4 hangt het niet meer alleen aan de header.
+- **Alle onderdelen zitten op de onderkant**, naast de Pi (niet erboven). De hoogste zijn C1 (7,7 mm) en L1 (6,0 mm); dat past onder de 11 mm.
+- De mini-DIN en de DC-jack hangen aan de onderkant van het uitstekende deel. De voorkant zit op ongeveer 87,5 mm vanaf de gaten-kant van de Pi (Pi-print 85 mm + ongeveer 2 mm uitsteek van de poorten). De plaats staat in `scripts/placement.py`: J2 op x = 80,55, J3 op x = 73,7. Pas die aan als je poorten anders uitsteken.
+- **DC-bus J3 is een DC-005** (5,5/2,1 mm, drie platte pinnen) met sleufgaten (KiCad-footprint `BarrelJack_Horizontal`). De voorkant ligt 13,8 mm voor de middenpin, gelijk met de voorkant van de mini-DIN. Leg de footprint naast je eigen bus: niet elke DC-005 heeft precies dezelfde pinafstanden.
 - **Afstand tot de poorten:** het midden van de mini-DIN ligt 14,5 mm buiten de rand van de Pi, de rand van zijn behuizing ongeveer 7 mm. Controleer met je eigen stekkers dat de mini-DIN-stekker en een USB- of LAN-stekker naast elkaar passen.
-- De onderkant van de mini-DIN komt ongeveer 1–2 mm onder de bovenkant van de Pi-print. Controleer de hoogte met de echte connector en je behuizing, bijvoorbeeld in de 3D-viewer van KiCad (*View → 3D Viewer*).
 - De mini-DIN-footprint (Kycon KMDGX-6S-BS) is gebaseerd op een bestaande, geproduceerde print (ps2x2pico, MIT-licentie). De afschermingslipjes zijn hier gemetalliseerd en aan GND gelegd. **Leg de footprint naast de actuele datasheet** voordat je bestelt.
 
-## Controle (KiCad 10.0.3)
+## Controle (KiCad 9.0.7)
 
 - Netlijst schema ↔ ontwerp (`design.py`): 0 verschillen.
 - ERC: 0 meldingen.
 - DRC, met controle tegen het schema: 0 fouten, 0 niet-verbonden pads, schema en print gelijk. Over blijven 4 waarschuwingen: B.Silkscreen-lijnen van de connectoren die tot de bordrand lopen.
+- **De nieuwe voeding is nog niet gebouwd of gemeten.**
