@@ -140,8 +140,11 @@ def rounded_poly(pts, radii):
 # The board proper ends at the 2x20 header (y = 7). The break-off part follows straight on, up to the
 # far edge of the Pi, with a 40 mm fan over the SoC; a row of mouse bites over the full width is the break line.
 EDGE, EXT1 = 7.0, 56.0
-OUTLINE = [(0, -35.5), (86.5, -35.5), (86.5, -0.5), (65, -0.5), (65, EXT1), (0, EXT1)]
-rounded_poly(OUTLINE, [3, 2, 1, 0, 3, 3])
+# X0: the board proper runs 2 mm past the Pi at the light guide (LP1) end; the break-off part stays
+# within the Pi (x = 0), so the mouse bites still cross its full width.
+X0 = -2.0
+OUTLINE = [(X0, -35.5), (86.5, -35.5), (86.5, -0.5), (65, -0.5), (65, EXT1), (0, EXT1), (0, EDGE), (X0, EDGE)]
+rounded_poly(OUTLINE, [3, 2, 1, 0, 3, 3, 0, 0])
 mb = pcbnew.FootprintLoad(OUT + "PiSCU.pretty", "MouseBite_Line_65mm")
 mb.SetReference("MB1"); mb.Reference().SetVisible(False); mb.Value().SetVisible(False)
 mb.SetPosition(P(32.5, EDGE)); board.Add(mb)
@@ -318,7 +321,7 @@ track([r18b, (7.0, r18b[1] + 0.4), (7.0, 5.75), (7.35, 6.1), (p31[0], 6.1), p31]
 
 # ======================= keep-outs at the mounting holes =======================
 # The standoffs (M3: 7 mm across) and the Pi's stand on bare board: no copper at all, also no GND.
-HOLES = {"H1": 3.2, "H2": 3.2, "H3": 4.0, "H4": 4.0, "H5": 3.2, "H6": 3.2}
+HOLES = {"H1": 3.2, "H2": 3.2, "H3": 4.0, "H4": 4.0, "H5": 3.2, "H6": 3.2}  # all M3 holes; 3.2 clears an M3 head (5.5 mm)
 for ref, rad in HOLES.items():
     x, y, _, _ = PL[ref]
     z = pcbnew.ZONE(board)
@@ -334,7 +337,7 @@ for ref, rad in HOLES.items():
     board.Add(z)
 
 # ======================= GND planes =======================
-FULL = [(0.2, -35.3), (86.3, -35.3), (86.3, -0.7), (64.8, -0.7), (64.8, EDGE - 0.6), (0.2, EDGE - 0.6)]
+FULL = [(X0 + 0.2, -35.3), (86.3, -35.3), (86.3, -0.7), (64.8, -0.7), (64.8, EDGE - 0.6), (X0 + 0.2, EDGE - 0.6)]
 poly_zone(FULL, "GND", F, prio=0, conn=pcbnew.ZONE_CONNECTION_THT_THERMAL)
 poly_zone(FULL, "GND", B, prio=0, conn=pcbnew.ZONE_CONNECTION_THT_THERMAL)
 
@@ -455,7 +458,7 @@ def stitch():
     n = 0
     cands = [(x, y) for x in range(2, 86, 4) for y in range(-34, 7, 4)] + [(x + 2, y + 2) for x in range(2, 84, 4) for y in range(-34, 4, 4)]
     for (x, y) in cands:
-        ok = 1.2 < x < 85.3 and -34.3 < y < EDGE - 1.2 and not (x > 63.8 and y > -1.7)
+        ok = X0 + 1.2 < x < 85.3 and -34.3 < y < EDGE - 1.2 and not (x > 63.8 and y > -1.7)
         for it in items:
             if not ok: break
             k = it[0]
@@ -493,7 +496,9 @@ def place_refs():
         for fp in sorted(board.GetFootprints(), key=lambda f: f.GetReference()):
             if fp.IsFlipped() != side: continue
             if fp.GetReference() in big:
-                if fp.GetReference()[:1] == "H" or fp.GetReference().startswith("JP"): fp.Reference().SetVisible(False)
+                # J1: its label would sit on the M3 hole H1 beside it; the header needs no label
+                if fp.GetReference()[:1] == "H" or fp.GetReference().startswith("JP") or fp.GetReference() == "J1":
+                    fp.Reference().SetVisible(False)
                 continue
             r = fp.Reference(); r.SetTextSize(VECTOR2I(MM(0.8), MM(0.8))); r.SetTextThickness(MM(0.12))
             r.SetTextAngleDegrees(0)
@@ -506,7 +511,7 @@ def place_refs():
             for (x, y) in cands:
                 r.SetPosition(P(x, y))
                 b = bb(r)
-                if b[0] < 0.4 or b[1] < -35.1 or (b[2] > 64.6 and b[3] > -0.9) or b[2] > 86.1 or b[3] > EDGE - 0.4: continue
+                if b[0] < X0 + 0.4 or b[1] < -35.1 or (b[2] > 64.6 and b[3] > -0.9) or b[2] > 86.1 or b[3] > EDGE - 0.4: continue
                 if any(ov(b, o) for o in obst): continue
                 obst.append(b); placed = True; break
             if not placed:
@@ -525,4 +530,15 @@ if __name__ == "__main__":
     filler = pcbnew.ZONE_FILLER(b2)
     filler.Fill(b2.Zones())
     pcbnew.SaveBoard(fn, b2)
+    # DRC severities that SaveBoard resets to KiCad's defaults. npth_inside_courtyard: the light guide LP1
+    # lies over the LEDs on purpose, and the mouse bites run 0.2 mm into the courtyard of the M3 holes
+    # H1/H2 (3.45 mm) but far from the screw head (2.75 mm).
+    import json
+    pro = OUT + PROJECT + ".kicad_pro"
+    with open(pro, encoding="utf-8") as f:
+        settings = json.load(f)
+    settings["board"]["design_settings"]["rule_severities"]["npth_inside_courtyard"] = "ignore"
+    with open(pro, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(settings, f, indent=2)
+        f.write("\n")
     print("saved", fn)

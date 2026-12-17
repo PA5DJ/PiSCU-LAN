@@ -125,14 +125,14 @@ PARTS = {
  "D10": ("Device:LED", "groen BT", "PiSCU:LED_0805_Mentor", {"1": "GND", "2": "LED_BT_A"}, {}),
  "LP1": ("Mechanical:MountingHole", "Mentor 1296.1004", "PiSCU:Mentor_1296.1004", {},
          {"MPN": "MENTOR 1296.1004 (lichtleider 4-voudig, liggend, 2 mm)"}),
- "H1": ("Mechanical:MountingHole", "M2.5", "MountingHole:MountingHole_2.7mm_M2.5", {}, {}),
- "H2": ("Mechanical:MountingHole", "M2.5", "MountingHole:MountingHole_2.7mm_M2.5", {}, {}),
+ "H1": ("Mechanical:MountingHole", "M3", "MountingHole:MountingHole_3.2mm_M3", {}, {}),
+ "H2": ("Mechanical:MountingHole", "M3", "MountingHole:MountingHole_3.2mm_M3", {}, {}),
  # On the far side, to fix the board in a case: back (x = 0 end) and front (connector end)
  "H3": ("Mechanical:MountingHole", "M3", "MountingHole:MountingHole_3.2mm_M3", {}, {}),
  "H4": ("Mechanical:MountingHole", "M3", "MountingHole:MountingHole_3.2mm_M3", {}, {}),
  # Break-off part over the Pi, with a 40 mm fan over the SoC; the Pi's two far holes
- "H5": ("Mechanical:MountingHole", "M2.5", "MountingHole:MountingHole_2.7mm_M2.5", {}, {}),
- "H6": ("Mechanical:MountingHole", "M2.5", "MountingHole:MountingHole_2.7mm_M2.5", {}, {}),
+ "H5": ("Mechanical:MountingHole", "M3", "MountingHole:MountingHole_3.2mm_M3", {}, {}),
+ "H6": ("Mechanical:MountingHole", "M3", "MountingHole:MountingHole_3.2mm_M3", {}, {}),
  "FAN1": ("Mechanical:MountingHole", "Fan 40x40 5V 4-wire PWM", "PiSCU:Fan_40mm", {},
           {"MPN": "40x40x10 mm fan, 5 V, 4-wire PWM (bv. Noctua NF-A4x10 5V PWM)"}),
  # Fan connector (top, fixed part) and its drive: open-drain PWM, so the 5 V pull-up in the fan never

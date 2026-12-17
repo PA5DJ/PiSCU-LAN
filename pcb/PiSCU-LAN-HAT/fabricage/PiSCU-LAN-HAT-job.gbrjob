@@ -3,9 +3,9 @@
     "GenerationSoftware": {
       "Vendor": "KiCad",
       "Application": "Pcbnew",
-      "Version": "9.0.7"
+      "Version": "10.0.3"
     },
-    "CreationDate": "2026-12-17T13:28:46+01:00"
+    "CreationDate": "2026-12-17T18:46:29+01:00"
   },
   "GeneralSpecs": {
     "ProjectId": {
@@ -14,7 +14,7 @@
       "Revision": "rev?"
     },
     "Size": {
-      "X": 86.6,
+      "X": 88.6,
       "Y": 91.6
     },
     "LayerNumber": 2,
