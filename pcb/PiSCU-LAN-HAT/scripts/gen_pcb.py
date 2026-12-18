@@ -244,8 +244,6 @@ TRUNK_X, ROW5 = 9.64, -21.4
 node5 = (c7p[0], ROW5)
 track([l1b, (l1b[0], ROW5), node5], "+5V", 1.5)
 track([node5] + [pad(c, "1") for c in ("C18", "C10", "C9", "C8", "C7")], "+5V", 1.2)
-d3k = pad("D3", "1")
-track([c7p, (d3k[0] + (c7p[1] - d3k[1]) * -1, c7p[1]), d3k], "+5V", 1.0)
 SENSE_Y, FAN5_Y = -8.0, pad("J4", "2")[1]
 p2, p4 = pad("J1", "2"), pad("J1", "4")
 fork = (TRUNK_X, p2[1] - (TRUNK_X - p2[0]))
@@ -280,9 +278,6 @@ for ref, dx, dy in [("C4", 1.0, 0), ("C2", 1.0, 0), ("C3", 1.0, 0), ("R10", 0.9,
     gvia(ref, "2", dx, dy, 0.4)
 for ref in ("C7", "C8", "C9", "C10", "C18"):
     gvia(ref, "2", 1.3, 0)
-dx3, dy3 = pad("D3", "2")
-via(dx3 + 1.9, dy3, "GND"); via(dx3 + 1.9, dy3 + 1.0, "GND")
-track([(dx3, dy3), (dx3 + 1.9, dy3)], "GND", 0.8); track([(dx3 + 1.9, dy3), (dx3 + 1.9, dy3 + 1.0)], "GND", 0.8)
 ax, ay = pad("D7", "2")
 for dx, dy in [(-1.9, 0), (-1.9, -1.2), (-1.9, 1.2), (0, -2.3), (0, 2.3)]:
     via(ax + dx, ay + dy, "GND")

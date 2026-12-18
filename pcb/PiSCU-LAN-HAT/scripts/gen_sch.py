@@ -152,7 +152,6 @@ place("C17", 188, Y + 21); place("R11", 196, Y + 18, 90); place("C16", 204, Y + 
 place("R7", 224, Y + 7); place("R8", 224, Y + 33); place("C11", 234, Y + 7)          # feedback
 for i, c in enumerate(["C7", "C8", "C9", "C10", "C18"]):
     place(c, 246 + 12 * i, Y + 7)
-place("D3", 306, Y + 7, 270)
 
 def draw_power():
     j1, j2 = P("J3", "1"), P("J3", "2")
@@ -171,7 +170,7 @@ def draw_power():
     # gate: Q1 gate, zener anode and R4 to GND
     W(d1a, (61, d1a[1]), g); W(g, P("R4", "1")); dot(g); lbl("GATE", (61, d1a[1]))
     for ref in ("R4", "D2", "C1", "C2", "C3", "C4", "R6", "R10", "D7", "C17", "C16", "R8",
-                "C7", "C8", "C9", "C10", "C18", "D3"):
+                "C7", "C8", "C9", "C10", "C18"):
         gnd(P(ref, "2"))
     # EN divider, the tap to EN
     en, tap = P("U1", "3"), (P("R5", "2")[0], P("U1", "3")[1])
@@ -193,9 +192,9 @@ def draw_power():
     W(comp, (180, comp[1]), (node[0], comp[1]), node); lbl("COMP", (180, comp[1]))
     W(node, P("R11", "1")); dot(node)
     W(P("R11", "2"), (200, node[1]), P("C16", "1")); lbl("COMP_RC", (200, node[1]))
-    # +5V: L1 -> divider R7/R8 (+ C11) -> output capacitors, TVS, to the header
+    # +5V: L1 -> divider R7/R8 (+ C11) -> output capacitors, to the header
     out = P("L1", "2")
-    ocaps = [P(c, "1")[0] for c in ("R7", "C11", "C7", "C8", "C9", "C10", "C18", "D3")]
+    ocaps = [P(c, "1")[0] for c in ("R7", "C11", "C7", "C8", "C9", "C10", "C18")]
     end = 318
     rail(out[1], [out[0]] + ocaps + [312, end], dots=ocaps + [312])
     p5v((end, out[1])); flag((312, out[1]))

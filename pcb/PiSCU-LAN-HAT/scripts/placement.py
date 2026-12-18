@@ -31,7 +31,6 @@ PL = {
  # 5.1 V
  "C7": [18.5, -33.2, 0, "B"], "C8": [18.5, -30.8, 0, "B"], "C9": [18.5, -28.4, 0, "B"],
  "C10": [18.5, -26.2, 0, "B"], "C18": [18.5, -23.6, 0, "B"],
- "D3": [12.0, -31.0, 0, "B"],
  # status LEDs: light guide LP1 at the far end (the Pi's SD card side), the light out at -x. It sits 2 mm
  # from the board edge (x -2), like it did before the board grew 2 mm; its heads reach x -6.0, 3 mm past a
  # micro SD card in the Pi (out to about x -3), so they go through the wall of a case that has room for the card. R9 beside it; R12..R14 by header pins 11, 13 and 15.

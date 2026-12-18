@@ -116,7 +116,6 @@ De waarden zijn berekend volgens de datasheet, niet afgelezen van het voorbeeldb
 - **Gebruik niet tegelijk de USB-C-voeding van de Pi:** via GPIO is er geen beveiliging tegen terugvoeden.
 - De converter levert maximaal ongeveer 3,5 A (v1.1: 4 A). Een Pi 5 die via de GPIO gevoed wordt, beperkt de USB-poorten tot 600 mA samen; voor de USB-kabel naar de radio is dat genoeg.
 - De buck schakelt op ongeveer 620 kHz. De harmonischen kunnen op HF hoorbaar zijn; de ingangsfilter en het compacte schakelgebied helpen, maar controleer het op je eigen ontvanger.
-- D3 (SMAJ5.0CA) heeft een werkspanning van 5,0 V, net onder de 5,09 V van de uitgang: hij kan een beetje lekstroom trekken. Een SMAJ5.0CA is gangbaar op 5 V-rails; wie het zeker wil, neemt een SMAJ6.0A.
 
 ## Fan (afbreekdeel)
 

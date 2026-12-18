@@ -33,7 +33,6 @@ Aantal;Referenties;Waarde;Footprint;Onderdeel / MPN;Opmerking
 1;R11;12k1;R_0805_2012Metric;;
 1;C16;6n8;C_0805_2012Metric;;
 1;C17;47p;C_0805_2012Metric;;
-1;D3;SMAJ5.0CA;D_SMA;;
 2;R9 R18;1k;R_0805_2012Metric;;
 1;D4;groen PWR;LED_0805_Mentor;;
 1;D8;groen SCOPE;LED_0805_Mentor;;

@@ -112,7 +112,6 @@ PARTS = {
  "R11": ("Device:R", "12k1", "Resistor_SMD:R_0805_2012Metric", {"1": "COMP", "2": "COMP_RC"}, {}),
  "C16": ("Device:C", "6n8", "Capacitor_SMD:C_0805_2012Metric", {"1": "COMP_RC", "2": "GND"}, {}),
  "C17": ("Device:C", "47p", "Capacitor_SMD:C_0805_2012Metric", {"1": "COMP", "2": "GND"}, {}),
- "D3": ("Device:D_TVS", "SMAJ5.0CA", "Diode_SMD:D_SMA", {"1": "+5V", "2": "GND"}, {}),
  "R9": ("Device:R", "1k", "Resistor_SMD:R_0805_2012Metric", {"1": "+5V", "2": "LED_A"}, {}),
  # Status LEDs under a MENTOR 1296.1004 light guide (4 x 2 mm, SD card side): 0805, max 1.25 mm high.
  # D4 Power on +5V; D8 scope, D9 LAN/WiFi, D10 Bluetooth from the Pi, active high.
