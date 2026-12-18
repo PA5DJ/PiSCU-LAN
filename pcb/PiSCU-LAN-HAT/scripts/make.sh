@@ -35,3 +35,5 @@ ls fabricage
 cd scripts && "$BIN/python.exe" exploded.py && cd ..
 # bare board for 3D printing, holes 0.6 mm wider (print_step.py takes another value)
 cd scripts && "$BIN/python.exe" print_step.py 2>&1 | grep -v -i "swig\|leak" && cd ..
+# the board with all parts as a mesh (VRML, mm) for drawing an enclosure: STEP leaves our block models out
+"$BIN/kicad-cli.exe" pcb export vrml --units mm -o PiSCU-LAN-HAT-3d.wrl PiSCU-LAN-HAT.kicad_pcb > /dev/null

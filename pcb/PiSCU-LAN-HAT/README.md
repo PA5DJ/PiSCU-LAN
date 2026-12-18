@@ -37,7 +37,7 @@ v1.2 is gegenereerd en gecontroleerd met KiCad 9.0.7; KiCad 10 opent het project
 
 ## Wat was er anders in v1.1 (ten opzichte van v1.0)
 
-- **Eén bedrading voor elke Pi**, zoals PiSCU-LAN sinds versie 0.2.0 werkt: CLOCK naar pin 12 (GPIO 18), DATA 2 naar pin 38 (GPIO 20). De soldeerjumpers JP1–JP3 en R3 (CS) zijn weg; CS (mini-DIN 4) wordt niet meer gebruikt.
+- **Eén bedrading voor elke Pi**, zoals PiSCU-LAN sinds versie 0.2.0 werkt: CLOCK naar pin 12 (GPIO 18), DATA 2 naar pin 38 (GPIO 20). De soldeerjumpers JP1–JP3 en R3 (CS) zijn weg; CS (mini-DIN pin 3) wordt niet meer gebruikt.
 - **RFI-filter** op CLOCK en DATA 2 (zie hieronder).
 - **De mini-DIN zit 6 mm verder van de USB/LAN-poorten**, zodat de stekkers elkaar niet raken. De DC-ingang en de ingangsschakeling schuiven mee; het uitstekende deel is daardoor 6 mm langer (35,5 mm vanaf de rand van de Pi).
 - Ferrietkralen in 0805.
@@ -56,24 +56,29 @@ v1.2 is gegenereerd en gecontroleerd met KiCad 9.0.7; KiCad 10 opent het project
 | `render-voor.png`, `render-schuin.png`, `render-fan.png` | vooraanzicht (connectoren), schuin van onder, schuin van boven met de fan |
 | `PiSCU-LAN-HAT-print.step` | kale print om te 3D-printen, als dummy voor een behuizing: alle gaten 0,6 mm groter (een printer maakt gaten kleiner), zonder vias en muizenbeten. Gemaakt door `scripts/print_step.py`; een andere vergroting geef je mee, bv. `print_step.py 0.8` |
 | `render-met-pi-voor.png`, `-zij.png`, `-achter.png` | op een Raspberry Pi (blokmodel, met SD-kaart); `achter` toont de lichtleider naast de SD-kaart. Gemaakt door `scripts/render_pi.py` |
-| `3d/` | eenvoudige blokmodellen (mini-DIN, Mentor, FB1, L1, LED, fan, Raspberry Pi), gemaakt door `scripts/mk_3d.py`: ruwe vormen, geen fabrieksmodellen |
+| `3d/` | eigen modellen, gemaakt door `scripts/mk_3d.py`. **Mini-DIN J2 en lichtleider LP1 op maat volgens de datasheets** (Kycon-tekening KMDGX-xS-BS rev C6, Mentor-catalogus blz. 30): buitenmaten, opening, koppen en pennen kloppen; kleine details (sleufjes, afrondingen) zijn vereenvoudigd. FB1, L1, LED, fan en Raspberry Pi zijn ruwe blokken |
+| `PiSCU-LAN-HAT-3d.wrl` | de print met alle onderdelen als mesh (VRML, mm), om een behuizing omheen te tekenen; leest in Rhino en de meeste CAD-pakketten. De STEP-export van KiCad laat de eigen modellen weg, daarom VRML |
 | `scripts/` | Python-scripts waarmee alles gegenereerd is (`design.py` = onderdelen en netlijst, `placement.py` = plaatsing) |
 
 Alles opnieuw maken en controleren: `sh scripts/make.sh` (in Git Bash), met KiCad 10. Met KiCad 9: eerst `export KICAD_BIN="/c/Program Files/KiCad/9.0/bin" KICAD_SHARE="C:/Program Files/KiCad/9.0/share/kicad"`. Het script maakt schema en print, controleert de netlijst, draait ERC en DRC, en maakt daarna de gerbers, BOM, PDF en renders.
 
 ## Mini-DIN-6 aansluiting (J2) en kabel
 
+Pinnummers van de mini-DIN zelf, zoals op de stekker en in het datablad (vooraanzicht van de bus met de sleuf boven: 1 rechtsonder, 2 linksonder):
+
 | Mini-DIN | Signaal | ACC 13-pin (radio) |
 |---|---|---|
-| 1 | GND | 2 |
-| 2 | DATA 2 | 4 |
-| 3 | CLOCK | 5 |
-| 4 | CS: via het RF-filter naar JP7, standaard open | (6) |
+| 1 | DATA 2 | 4 |
+| 2 | GND | 2 |
+| 3 | CS: via het RF-filter naar JP7, standaard open | (6) |
+| 4 | CLOCK | 5 |
 | 5 | niet aangesloten | – |
 | 6 | niet aangesloten | – |
 | behuizing | GND | – |
 
-Een kabel van v1.0, met CS erin, past ook. Pin 4 komt alleen bij de Pi als JP7 dicht is.
+**Let op: de padnummers in schema en print zijn gespiegeld** ten opzichte van de echte pinnen: pad 1 ligt op pin 2, pad 2 op pin 1, pad 3 op pin 4, pad 4 op pin 3, pad 5 op pin 6, pad 6 op pin 5. De footprint komt zo uit ps2x2pico. Aan de print verandert niets: alleen de nummers verschillen. Soldeer de kabel volgens deze tabel.
+
+Een kabel van v1.0, met CS erin, past ook. Pin 3 komt alleen bij de Pi als JP7 dicht is.
 
 **ACC-pin 8 (13,8 V) nergens aansluiten.** Meet de kabel door voordat je hem aansluit. De 470 Ω-serieweerstanden zitten op de print.
 De heartbeat-lus (ACC 11↔12) maak je in de ACC-stekker zelf. De print heeft er geen jumper meer voor (JP4 is weg).
@@ -149,7 +154,7 @@ De waarden zijn berekend volgens de datasheet, niet afgelezen van het voorbeeldb
 - De mini-DIN en de DC-jack hangen aan de onderkant van het uitstekende deel. De voorkant zit op ongeveer 87,5 mm vanaf de gaten-kant van de Pi (Pi-print 85 mm + ongeveer 2 mm uitsteek van de poorten). De plaats staat in `scripts/placement.py`: J2 op x = 80,55, J3 op x = 73,7. Pas die aan als je poorten anders uitsteken.
 - **DC-bus J3 is een DC-005** (5,5/2,1 mm, drie platte pinnen) met sleufgaten (KiCad-footprint `BarrelJack_Horizontal`). De voorkant ligt 13,8 mm voor de middenpin, gelijk met de voorkant van de mini-DIN. Leg de footprint naast je eigen bus: niet elke DC-005 heeft precies dezelfde pinafstanden.
 - **Afstand tot de poorten:** het midden van de mini-DIN ligt 14,5 mm buiten de rand van de Pi, de rand van zijn behuizing ongeveer 7 mm. Controleer met je eigen stekkers dat de mini-DIN-stekker en een USB- of LAN-stekker naast elkaar passen.
-- De mini-DIN-footprint (Kycon KMDGX-6S-BS) is gebaseerd op een bestaande, geproduceerde print (ps2x2pico, MIT-licentie). De afschermingslipjes zijn hier gemetalliseerd en aan GND gelegd. **Leg de footprint naast de actuele datasheet** voordat je bestelt.
+- De mini-DIN-footprint (Kycon KMDGX-6S-BS) is gebaseerd op een bestaande, geproduceerde print (ps2x2pico, MIT-licentie). De afschermingslipjes zijn hier gemetalliseerd en aan GND gelegd. De gaten kloppen met de Kycon-tekening KMDGX-xS-BS (rev C6); de padnummers zijn gespiegeld, zie de tabel bij J2.
 
 ## Controle (KiCad 9.0.7)
 

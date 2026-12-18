@@ -366,7 +366,7 @@ for p in sorted(DOTS):
 
 notes = [
  (20, 20, "PiSCU-LAN HAT  -  scope-kabel FTDX10/FTDX101 (ACC) + 13.8V -> 5V voeding voor Raspberry Pi 3B+/4/5"),
- (20, 26, "Mini-DIN-6 J2: 1=GND(ACC2) 2=DATA2(ACC4) 3=CLOCK(ACC5) 4=CS(ACC6, alleen via JP7) 5/6 = niet aangesloten (lus ACC11-12 in de stekker). ACC pin 8 (13.8V) NOOIT aansluiten."),
+ (20, 26, "Mini-DIN-6 J2, echte pinnen (datablad): 1=DATA2(ACC4) 2=GND(ACC2) 3=CS(ACC6, alleen via JP7) 4=CLOCK(ACC5) 5/6 = niet aangesloten. Padnummers hier gespiegeld: pad 1/2, 3/4, 5/6 verwisseld. ACC pin 8 (13.8V) NOOIT aansluiten."),
  (20, 32, "Scope op elke Pi (3B+, 4, 5, Zero 2 W) dezelfde pinnen: CLOCK -> pin 12 (GPIO18), DATA2 -> pin 38 (GPIO20), GND. Geen jumpers."),
  (20, 38, "De heartbeat-lus ACC11<->ACC12 zit in de ACC-stekker; mini-DIN pin 5 en 6 zijn op de print niet aangesloten. Pi-pinnen 35 en 40 blijven vrij (PCM)."),
  (20, 44, "Voeding via GPIO pin 2/4 (5.1V): NIET tegelijk de USB-C voeding van de Pi gebruiken. Pi 5: USB-stroom beperkt tot 600 mA zonder PD."),

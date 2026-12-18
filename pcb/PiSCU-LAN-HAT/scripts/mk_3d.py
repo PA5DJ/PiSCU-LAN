@@ -1,7 +1,7 @@
 """Simple block models (VRML) for the footprints in PiSCU.pretty, so the renders show the parts.
 
-These are rough shapes from the catalogue sizes, not manufacturer models: good enough to see
-whether parts fit and where they stick out, not for a mechanical check to a tenth of a millimetre.
+The mini-DIN and the MENTOR light guide follow the datasheet drawings (see their comments); the others are
+rough shapes from the catalogue sizes, good enough to see whether parts fit and where they stick out.
 Footprint coordinates in mm (y down, as in the footprint); z up from the board.
 The models go in 3d/ and every footprint gets a (model ...) line pointing there."""
 import os, math
@@ -45,20 +45,49 @@ def write(name, shapes):
     open(OUT + f"3d/{name}.wrl", "w", encoding="utf-8", newline="\n").write(
         "#VRML V2.0 utf8\n# PiSCU-LAN block model, rough shape only\n" + "\n".join(shapes) + "\n")
 
-# Mini-DIN-6 Kycon KMDGX-6S-BS, right angle, shielded: body 14.0 x 12.9 mm, about 13 mm high,
-# plug side at -y. Socket opening about 9.5 mm across, centre about 6.5 mm above the board.
+def prism_y(poly, y0, y1, c):
+    """Flat shape poly [(x, z), ...] (footprint x, height z, counter-clockwise) extruded from y0 to y1."""
+    n = len(poly)
+    pts = [f"{x * MM:.4f} {-y0 * MM:.4f} {z * MM:.4f}" for x, z in poly] + \
+          [f"{x * MM:.4f} {-y1 * MM:.4f} {z * MM:.4f}" for x, z in poly]
+    faces = [f"{i} {(i + 1) % n} {n + (i + 1) % n} {n + i} -1" for i in range(n)]
+    faces.append(" ".join(str(i) for i in range(n)) + " -1")
+    faces.append(" ".join(str(n + i) for i in reversed(range(n))) + " -1")
+    return (f"Shape {{ {mat(c)} geometry IndexedFaceSet {{ solid FALSE convex FALSE coord Coordinate {{ point [ "
+            + ", ".join(pts) + " ] } coordIndex [ " + " ".join(faces) + " ] } }")
+
+# Mini-DIN-6 Kycon KMDGX-6S-BS, right angle, fully shielded. Sizes from the Kycon drawing
+# KMDGX-xS-BS rev C6: body 14.0 wide, 12.9 deep, 13.0 high; plug side at -y (footprint front edge
+# y -6.45: pin rows 8.5 and 11.0 behind it). Socket opening Ø9.4 (measured on the drawing), centre
+# 6.5 above the board, key notch at the top. Pins and shield tabs 3.5 below the board.
 md = [box(-7.0, 7.0, -6.45, 6.45, 0.0, 13.0, "metal"),
-      cyl("y", 0, -6.55, 6.5, 4.75, 0.3, "black"),
-      cyl("y", 0, -6.75, 6.5, 3.6, 0.3, "dark"),
-      box(-1.6, 1.6, -6.8, -6.4, 3.6, 5.0, "metal")]   # key
+      cyl("y", 0, -6.5, 6.5, 4.7, 0.2, "black"),        # opening
+      cyl("y", 0, -6.6, 6.5, 3.6, 0.2, "dark"),         # contact insert, set back in the real part
+      box(-0.88, 0.88, -6.7, -6.5, 9.55, 11.2, "black")]  # key notch
+for x, y in ((1.3, 2.05), (-1.3, 2.05), (3.4, 2.05), (-3.4, 2.05), (3.4, 4.55), (-3.4, 4.55)):
+    md.append(cyl("z", x, y, -1.75, 0.35, 3.5, "metal"))
+for x in (-6.8, 6.8):
+    md.append(box(x - 0.15, x + 0.15, -1.75, -0.15, -3.5, 0.0, "metal"))   # shield tabs
+md.append(box(-1.3, 1.3, -2.15, -1.35, -3.5, 0.0, "metal"))                # centre fork
 write("MiniDIN-6_Kycon_KMDGX-6S-BS_Horizontal", md)
 
-# MENTOR 1296.1004: body x -1.56..9.1, y +-2.45, 11.1 mm high; four round heads Ø1.95 mm, 2.54 mm apart
-# one above the other, out at +x to 14.14 mm. The top head is fed by LED 1 (x 0), the lowest by LED 4.
-lg = [box(-1.56, 9.1, -2.45, 2.45, 0.0, 11.1, "clear")]
-for i in range(4):
-    z = 11.1 - 1.0 - i * 2.54
-    lg.append(cyl("x", (9.1 + 14.14) / 2, 0, z, 0.975, 14.14 - 9.1, "clear"))
+# MENTOR 1296.1004, from the Mentor catalogue "Miniatur Mehrfach-Lichtleiter, liegend Ø2mm" page 30.
+# Dimensioned: 15.7 overall, 11.1 high, base 4.9 wide, light guide 1.95 wide, heads Ø1.95 at
+# 2.54/5.08/7.62/10.16 above the board, head plane 5.08 in front of peg 2 (x 6.35), heads A = 2.8
+# long, pegs Ø1.5 x 3.1. So: back x -1.47, head plane x 11.43, tips x 14.23.
+# Measured on the drawing (about 0.1): black base 10.6 long x 3.1 high, guide back 0.5 in front of
+# the base back, outer bend radius about 3.9. The slits between the four guides are left out.
+# The top head is fed by LED 1 (x 0), the lowest by LED 4 (x 7.62).
+BK, HP, TIP = -1.47, 11.43, 14.23
+lg = [box(BK, BK + 10.6, -2.45, 2.45, 0.0, 3.1, "black")]
+gx, R = BK + 0.5, 3.9
+arc = [(gx + R - R * math.cos(math.pi / 2 * k / 8), 11.1 - R + R * math.sin(math.pi / 2 * k / 8)) for k in range(9)]
+lg.append(prism_y([(gx, 3.1), (HP, 3.1), (HP, 11.1)] + arc[::-1][:-1] + [arc[0]], -0.975, 0.975, "clear"))
+for z in (2.54, 5.08, 7.62, 10.16):
+    lg.append(cyl("x", (HP + TIP - 0.4) / 2, 0, z, 0.975, TIP - 0.4 - HP, "clear"))
+    lg.append(cyl("x", TIP - 0.2, 0, z, 0.65, 0.4, "clear"))          # rounded tip, as a step
+for x, y in ((1.27, 2.05), (6.35, -2.05)):
+    lg.append(cyl("z", x, y, -1.55, 0.75, 3.1, "black"))
 write("Mentor_1296.1004", lg)
 
 # Fair-Rite 2744555577: ferrite block 11 x 5 x 5 mm, wire ends at the short sides
