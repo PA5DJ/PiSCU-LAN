@@ -13,3 +13,5 @@ dist/
 *-backups/
 *.lck
 fp-info-cache
+# HAT on a Pi 5 as one STEP (over 100 MB, too large for GitHub)
+pcb/PiSCU-LAN-HAT/PiSCU-LAN-HAT-op-Pi5-*.step
