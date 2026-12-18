@@ -528,6 +528,11 @@ if __name__ == "__main__":
     filler = pcbnew.ZONE_FILLER(b2)
     filler.Fill(b2.Zones())
     pcbnew.SaveBoard(fn, b2)
+    # The stock TPS54340DDA footprint names a model that KiCad 9/10 ship as ..._P1.27mm (the SWIG copies
+    # from fp.Models() cannot be changed in place)
+    t = open(fn, encoding="utf-8").read()
+    open(fn, "w", encoding="utf-8", newline="\n").write(
+        t.replace("HTSOP-8-1EP_3.9x4.9mm_Pitch1.27mm", "HTSOP-8-1EP_3.9x4.9mm_P1.27mm"))
     # DRC severities that SaveBoard resets to KiCad's defaults. npth_inside_courtyard: the light guide LP1
     # lies over the LEDs on purpose, and the mouse bites run 0.2 mm into the courtyard of the M3 holes
     # H1/H2 (3.45 mm) but far from the screw head (2.75 mm).

@@ -4,7 +4,7 @@ The mini-DIN and the MENTOR light guide follow the datasheet drawings (see their
 rough shapes from the catalogue sizes, good enough to see whether parts fit and where they stick out.
 Footprint coordinates in mm (y down, as in the footprint); z up from the board.
 The models go in 3d/ and every footprint gets a (model ...) line pointing there."""
-import os, math
+import os, math, json
 from paths import OUT
 
 MM = 1 / 2.54          # KiCad VRML unit is 0.1 inch
@@ -13,6 +13,8 @@ COL = {"metal": (0.78, 0.79, 0.80, 0.6), "black": (0.08, 0.08, 0.08, 0.2), "ferr
        "copper": (0.85, 0.50, 0.25, 0.6), "clear": (0.80, 0.88, 0.95, 0.5), "white": (0.95, 0.95, 0.92, 0.2),
        "led": (0.3, 0.9, 0.3, 0.3), "dark": (0.18, 0.18, 0.18, 0.2)}
 
+PRIMS = []    # the same shapes as plain data, for mk_step.py (STEP needs a CAD kernel KiCad's Python lacks)
+
 def mat(c):
     r, g, b, s = COL[c]
     return (f"appearance Appearance {{ material Material {{ diffuseColor {r} {g} {b} "
@@ -20,6 +22,7 @@ def mat(c):
 
 def box(x0, x1, y0, y1, z0, z1, c):
     """Box between footprint x0..x1, y0..y1 (mm, y down) and z0..z1 above the board."""
+    PRIMS.append(["box", [x0, x1, y0, y1, z0, z1], c])
     cx, cy, cz = (x0 + x1) / 2 * MM, -(y0 + y1) / 2 * MM, (z0 + z1) / 2 * MM
     sx, sy, sz = abs(x1 - x0) * MM, abs(y1 - y0) * MM, abs(z1 - z0) * MM
     return (f"Transform {{ translation {cx:.4f} {cy:.4f} {cz:.4f} children [ Shape {{ {mat(c)} "
@@ -27,6 +30,7 @@ def box(x0, x1, y0, y1, z0, z1, c):
 
 def cyl(axis, cx, cy, cz, r, length, c):
     """Cylinder centred at (cx, cy, cz) along 'x', 'y' (footprint y) or 'z'."""
+    PRIMS.append(["cyl", [axis, cx, cy, cz, r, length], c])
     # KiCad reads no Cylinder node: a 24-sided prism as faces
     n, h = 24, length / 2
     def p(a, t):          # point at angle a, position t along the axis, in mm (footprint frame)
@@ -42,11 +46,15 @@ def cyl(axis, cx, cy, cz, r, length, c):
 
 def write(name, shapes):
     os.makedirs(OUT + "3d", exist_ok=True)
+    os.makedirs(OUT + "scripts/build", exist_ok=True)
+    json.dump({"colours": COL, "prims": PRIMS}, open(OUT + f"scripts/build/{name}.json", "w"))
+    PRIMS.clear()
     open(OUT + f"3d/{name}.wrl", "w", encoding="utf-8", newline="\n").write(
         "#VRML V2.0 utf8\n# PiSCU-LAN block model, rough shape only\n" + "\n".join(shapes) + "\n")
 
 def prism_y(poly, y0, y1, c):
     """Flat shape poly [(x, z), ...] (footprint x, height z, counter-clockwise) extruded from y0 to y1."""
+    PRIMS.append(["prism_y", [[list(q) for q in poly], y0, y1], c])
     n = len(poly)
     pts = [f"{x * MM:.4f} {-y0 * MM:.4f} {z * MM:.4f}" for x, z in poly] + \
           [f"{x * MM:.4f} {-y1 * MM:.4f} {z * MM:.4f}" for x, z in poly]

@@ -35,5 +35,11 @@ ls fabricage
 cd scripts && "$BIN/python.exe" exploded.py && cd ..
 # bare board for 3D printing, holes 0.6 mm wider (print_step.py takes another value)
 cd scripts && "$BIN/python.exe" print_step.py 2>&1 | grep -v -i "swig\|leak" && cd ..
-# the board with all parts as a mesh (VRML, mm) for drawing an enclosure: STEP leaves our block models out
+# the board with all parts as a mesh (VRML, mm) for drawing an enclosure
 "$BIN/kicad-cli.exe" pcb export vrml --units mm -o PiSCU-LAN-HAT-3d.wrl PiSCU-LAN-HAT.kicad_pcb > /dev/null
+# the same as STEP, with STEP versions of our models (needs Python with cadquery-ocp: set OCP_PYTHON).
+# Origin: the Pi corner by hole H1 (as in placement.py), x along the header
+if [ -n "$OCP_PYTHON" ]; then
+  cd scripts && "$OCP_PYTHON" mk_step.py > /dev/null && cd ..
+  "$BIN/kicad-cli.exe" pcb export step --subst-models --user-origin 100x100mm -f -o PiSCU-LAN-HAT-3d.step PiSCU-LAN-HAT.kicad_pcb 2>&1 | grep -i "could not\|not found" || true
+fi
