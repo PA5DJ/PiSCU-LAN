@@ -1,0 +1,45 @@
+﻿Designator,Footprint,Quantity,Value,LCSC Part #
+C1,CP_Elec_6.3x7.7,1,47u 35V,Panasonic EEE-FK1V470P
+"C10, C18, C7, C8, C9",0805,5,22u/10V X5R,Murata GRM21BR61A226ME44
+C11,0805,1,DNP (Cff),
+"C12, C13, C19",0805,3,47p C0G,
+"C14, C15, C20",0805,3,33p C0G,
+C16,0805,1,6n8,
+C17,0805,1,47p,
+"C2, C3",0805,2,2u2/50V X5R,Murata GRM188R61H225KE11
+C4,0805,1,100n/50V,
+C5,0805,1,100n,
+D1,D_SOD-123,1,12V,BZT52C12
+D10,LED_0805_Mentor,1,groen BT,
+"D11, D5, D6",D_SOD-323,3,PESD3V3L1BA,Nexperia PESD3V3L1BA
+D2,D_SMB,1,SMBJ18CA,
+D4,LED_0805_Mentor,1,groen PWR,
+D7,D_SMC,1,MBRS340 (B34),onsemi MBRS340T3G
+D8,LED_0805_Mentor,1,groen SCOPE,
+D9,LED_0805_Mentor,1,groen LAN/WIFI,
+F1,1206,1,3A slow,Bourns SF-1206S300-2
+FAN1,Fan_40mm,1,Fan 40x40 5V 4-wire PWM,"40x40x10 mm fan, 5 V, 4-wire PWM (bv. Noctua NF-A4x10 5V PWM)"
+FB1,Fair-Rite_2744555577,1,Fair-Rite 2744555577,"Fair-Rite 2744555577 (SM bead, 10x5x5 mm)"
+"FB2, FB3, FB4",0805,3,ferriet 0805,"0805 ferriet, bv. Murata BLM21BD102SN1 (1k@100MHz)"
+J1,PinSocket_2x20_P2.54mm_Vertical,1,RPi GPIO 2x20 female,Samtec SSW-120-01-T-D (of 2x20 female header 8.5 mm)
+J2,MiniDIN-6_Kycon_KMDGX-6S-BS_Horizontal,1,ACC scope (Mini-DIN-6),Kycon KMDGX-6S-BS
+J3,BarrelJack_Horizontal,1,13.8V DC in (5.5/2.1),DC-005 (platte pinnen)
+J4,JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical,1,Fan (JST-XH 4p),JST B4B-XH-A
+JP5,SolderJumper-3_P1.3mm_Bridged12_RoundedPad1.0x1.5mm,1,"CLK: 1-2 pin 12, 2-3 pin 22",
+JP6,SolderJumper-3_P1.3mm_Bridged12_RoundedPad1.0x1.5mm,1,"DATA: 1-2 pin 38, 2-3 pin 16",
+JP7,SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm,1,Pi5 CS: CS pin 18,
+L1,L_12.7x10mm,1,4.7u,"PISM 4.7 uH, afgeschermd, footprint 12.7x10 mm"
+LP1,Mentor_1296.1004,1,Mentor 1296.1004,"MENTOR 1296.1004 (lichtleider 4-voudig, liggend, 2 mm)"
+Q1,SOT-23,1,DMP3099L,Diodes DMP3099L-7
+Q2,SOT-23,1,2N7002,2N7002
+"R1, R12, R13, R14, R15, R2",0805,6,470,
+R10,0805,1,162k,
+R11,0805,1,12k1,
+R16,0805,1,100,
+"R17, R4",0805,2,100k,
+"R18, R9",0805,2,1k,
+R5,0805,1,226k,
+R6,0805,1,33k2,
+R7,0805,1,53k6,
+R8,0805,1,10k,
+U1,Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias,1,TPS54340DDA,TI TPS54340DDAR

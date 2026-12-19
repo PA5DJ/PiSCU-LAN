@@ -5,7 +5,7 @@ from paths import BUILD
 # where it can be cut. Two-pin parts keep their pads where they would be on top (gen_pcb.py).
 PL = {
  "J1": [8.37, 4.77, 90, "B"],
- "J2": [80.55, -14.5, 270, "B"],   # 6 mm further from the Pi's USB/LAN ports than v1.0
+ "J2": [80.55, -12.5, 270, "B"],   # 6 mm further from the Pi's USB/LAN ports than v1.0, 2 mm from J3
  "J3": [73.7, -29.0, 180, "B"],    # DC-005: front 13.8 mm from pin 1, as far out as the mini-DIN
  "H1": [3.5, 3.5, 0, "F"], "H2": [61.5, 3.5, 0, "F"],
  # M3, at the far edge, to fix the board in a case on 7 mm standoffs: 4 mm around each is kept free

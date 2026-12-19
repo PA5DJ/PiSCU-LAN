@@ -14,4 +14,14 @@ dist/
 *.lck
 fp-info-cache
 # HAT on a Pi 5 as one STEP (over 100 MB, too large for GitHub)
-pcb/PiSCU-LAN-HAT/PiSCU-LAN-HAT-op-Pi5-*.step
+pcb/PiSCU-LAN-HAT/*-HAT-op-Pi5-*.step
+# Rhino models of the enclosure (over 100 MB), backups and locks
+pcb/Enclosure/*.3dm
+*.3dmbak
+*.rhl
+# A zip of the Pi 5 STEP that is also there unpacked
+pcb/PiSCU-LAN-HAT/3d/raspberry-pi-5/rpi5-step.zip
+# Windows thumbnails
+Thumbs.db
+# 3D models of the Raspberry Pi 3, 4 and 5: out of git for now
+pcb/PiSCU-LAN-HAT/3d/raspberry-pi-*/

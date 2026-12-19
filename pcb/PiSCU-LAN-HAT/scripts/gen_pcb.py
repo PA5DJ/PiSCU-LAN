@@ -358,21 +358,22 @@ poly_zone(FULL, "GND", F, prio=0, conn=pcbnew.ZONE_CONNECTION_THT_THERMAL)
 poly_zone(FULL, "GND", B, prio=0, conn=pcbnew.ZONE_CONNECTION_THT_THERMAL)
 
 # ======================= signals =======================
-# J2 (bottom) pins: 1 GND(78.5,-15.8) 2 DATA2(78.5,-13.2) 3 CLK(78.5,-17.9) 4 CS, unused (78.5,-11.1)
-#                  5 and 6 (76,-17.9 / -11.1) not connected: the heartbeat loop is in the ACC plug
+# J2 (bottom) pins: 1 GND(78.5,-13.8) 2 DATA2(78.5,-11.2) 3 CLK(78.5,-15.9) 4 CS, unused (78.5,-9.1)
+#                  5 and 6 (76,-15.9 / -9.1) not connected: the heartbeat loop is in the ACC plug
 CLK_Y, DATA_Y, CS_Y = -19.3, -7.5, -12.5
 CLK_X, DATA_X, CS_X = 57.4, 59.0, 58.2   # where each line goes towards its jumper
 # Each line is one row on the bottom through the pad centres: pad 1 of the ESD diode and the capacitors
 # lies on the row. From the connector: ESD, 47p, ferrite | 470R | 33p, then on to the jumper.
 j2c, j2d, j2s = pad("J2", "3"), pad("J2", "2"), pad("J2", "4")
-CS_TOP = -8.8
-track([j2s, (j2s[0], CS_TOP), (73.2, CS_TOP)], "ACC_CS", 0.3, F)   # CS on top over pin 6
+CS_TOP, CS_UNDER = -8.8, -7.3
+# CS on top, under pin 6 to the via
+track([j2s, (j2s[0], CS_UNDER - 0.8), (j2s[0] - 0.8, CS_UNDER), (74.7, CS_UNDER), (73.2, CS_TOP)], "ACC_CS", 0.3, F)
 via(73.2, CS_TOP, "ACC_CS")
 p12, p38 = pad("J1", "12"), pad("J1", "38")
 JP = {"JP5": {n: pad("JP5", n) for n in "123"}, "JP6": {n: pad("JP6", n) for n in "123"},
       "JP7": {n: pad("JP7", n) for n in "12"}}
 for y, lead, viax, turn, jin, acc, f, pi, D, Cc, FBd, R, Cp in (
-        (CLK_Y, [j2c, (j2c[0] - (j2c[1] - CLK_Y), CLK_Y)], CLK_X, -9.5, JP["JP5"]["2"],
+        (CLK_Y, [j2c, (j2c[0], CLK_Y + 1.4), (j2c[0] - 1.4, CLK_Y)], CLK_X, -9.5, JP["JP5"]["2"],
          "ACC_CLK", "CLK_F", "CLK_PI", "D5", "C12", "FB2", "R2", "C14"),
         (CS_Y, [(73.2, CS_TOP), (73.2, CS_Y)], CS_X, -8.7, JP["JP7"]["1"],
          "ACC_CS", "CS_F", "CS_PI", "D11", "C19", "FB4", "R15", "C20"),
@@ -414,7 +415,7 @@ def add_texts():
                                        ("Loop ACC 11-12 in the plug", 0.9), ("Components on bottom side", 0.9)]):
         txt(line_, 18.2, -19.0 + i * 2.0 + (0 if i == 0 else 0.5), size if i == 0 else 0.8)
     txt("13.8V", 84.0, -32.0, 1.0, rot=90)
-    txt("ACC", 84.5, -14.5, 1.0, rot=90)
+    txt("ACC", 84.5, -12.5, 1.0, rot=90)
     txt("LEDs, from the board:", 16.0, -22.1, 0.8)
     txt("BT NET SCOPE PWR", 16.0, -20.9, 0.8)
     # jumper legend: name above, the pins beside the pads
@@ -428,7 +429,24 @@ def add_texts():
         txt(name.split()[1], x, -10.8, 0.8)
         txt(top, x, -9.1, 0.8)
         if bottom: txt(bottom, x, -3.5, 0.8)    # light guide heads, from far below the board to close to it
-add_texts()
+def keep_texts():
+    """The texts as they were placed by hand in KiCad: taken from the board this replaces.
+    Only a board without texts (or none at all) gets the ones of add_texts."""
+    import os
+    fn = OUT + PROJECT + ".kicad_pcb"
+    if not os.path.exists(fn):
+        return False
+    old = pcbnew.LoadBoard(fn)
+    texts = [d for d in old.GetDrawings() if d.GetClass() == "PCB_TEXT"]
+    for d in texts:
+        c = pcbnew.Cast_to_PCB_TEXT(d.Duplicate())
+        c.SetParent(board)
+        board.Add(c)
+    print("texts kept from the board:", len(texts))
+    return bool(texts)
+
+if not keep_texts():
+    add_texts()
 TEXT_BOX = (7.5, -20.5, 29.0, -2.0)
 
 def inside(pt, poly):
@@ -521,6 +539,9 @@ if __name__ == "__main__":
     place_refs()
     stitch()
     fn = OUT + PROJECT + ".kicad_pcb"
+    import json, os
+    pro_old = OUT + PROJECT + ".kicad_pro"
+    KEEP_PRO = json.load(open(pro_old, encoding="utf-8")) if os.path.exists(pro_old) else None
     board.SetFileName(fn)
     pcbnew.SaveBoard(fn, board)
     b2 = pcbnew.LoadBoard(fn)
@@ -540,6 +561,11 @@ if __name__ == "__main__":
     pro = OUT + PROJECT + ".kicad_pro"
     with open(pro, encoding="utf-8") as f:
         settings = json.load(f)
+    # What was set by hand in KiCad (rules, severities, ERC) stays
+    if KEEP_PRO:
+        settings["board"]["design_settings"] = KEEP_PRO["board"]["design_settings"]
+        for key in ("erc", "schematic"):
+            if key in KEEP_PRO: settings[key] = KEEP_PRO[key]
     settings["board"]["design_settings"]["rule_severities"]["npth_inside_courtyard"] = "ignore"
     with open(pro, "w", encoding="utf-8", newline="\n") as f:
         json.dump(settings, f, indent=2)

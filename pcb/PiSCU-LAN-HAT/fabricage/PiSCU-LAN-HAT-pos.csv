@@ -33,7 +33,7 @@ Ref,Val,Package,PosX,PosY,Rot,Side
 "FB3","ferriet 0805","L_0805_2012Metric",166.600000,-92.500000,180.000000,bottom
 "FB4","ferriet 0805","L_0805_2012Metric",166.600000,-87.500000,180.000000,bottom
 "J1","RPi GPIO 2x20 female","PinSocket_2x20_P2.54mm_Vertical",108.370000,-104.770000,-90.000000,bottom
-"J2","ACC scope (Mini-DIN-6)","MiniDIN-6_Kycon_KMDGX-6S-BS_Horizontal",180.550000,-85.500000,90.000000,bottom
+"J2","ACC scope (Mini-DIN-6)","MiniDIN-6_Kycon_KMDGX-6S-BS_Horizontal",180.550000,-87.500000,90.000000,bottom
 "J3","13.8V DC in (5.5/2.1)","BarrelJack_Horizontal",173.700000,-71.000000,180.000000,bottom
 "L1","4.7u","L_12.7x10mm",128.500000,-70.500000,180.000000,bottom
 "LP1","Mentor 1296.1004","Mentor_1296.1004",108.140000,-74.600000,180.000000,bottom
