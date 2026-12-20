@@ -105,7 +105,7 @@ def test_wizard_from_new_to_a_working_login(tmp_path):
     base = free_udp_base()
 
     async def test(app, browser, path):
-        assert await browser("/api/state") == (200, {"new": True, "login": False, "version": __version__, "setup": "code"})
+        assert await browser("/api/state") == (200, {"new": True, "login": False, "version": __version__, "update": False, "setup": "code"})
         assert app.server is None  # no server with a factory login meanwhile
         assert (await browser("/api/settings", WIZARD))[0] == 401
         assert (await browser("/api/login", {"code": "000000"}))[0] == 403
@@ -503,7 +503,7 @@ def test_reset_to_defaults_starts_the_wizard_again(tmp_path):
         assert {k: saved[k] for k in settings.DEFAULTS} == settings.DEFAULTS
         assert app.server is None  # the radio is free, nobody can connect
         # This browser goes on with the wizard; every other login has ended.
-        assert await browser("/api/state") == (200, {"new": True, "login": True, "version": __version__, "setup": "code"})
+        assert await browser("/api/state") == (200, {"new": True, "login": True, "version": __version__, "update": False, "setup": "code"})
         assert (await other("/api/status"))[0] == 401
         assert (await other("/api/login", {"username": "oper", "password": "long enough"}))[0] == 403
         assert (await Browser(browser.port)("/api/login", {"code": answer["code"]}))[0] == 200
@@ -588,6 +588,54 @@ def test_changes_come_newest_first_with_only_their_first_line(monkeypatch):
         "more": 2,
     }
     assert asked == [f"https://api.github.com/repos/PA5DJ/PiSCU-LAN/compare/{'a' * 40}...{'b' * 40}"]
+
+
+def test_the_menu_says_when_an_update_waits(tmp_path, monkeypatch):
+    commit_file = tmp_path / "COMMIT"
+    commit_file.write_text("a" * 40 + "\n")
+    monkeypatch.setattr(web_app, "COMMIT_FILE", commit_file)
+    newest, asked = ["b" * 40], []
+    monkeypatch.setattr(web_app, "newest_commit", lambda: asked.append(1) or newest[0])
+
+    async def test(app, browser, path):
+        for _ in range(100):  # the first check runs at the start
+            if app.newest:
+                break
+            await asyncio.sleep(0.01)
+        assert asked == [1]
+        assert (await browser("/api/state"))[1]["update"] is False  # not logged in: says nothing
+        await browser("/api/login", {"code": "123456"})
+        assert (await browser("/api/state"))[1]["update"] is True
+        newest[0] = "a" * 40  # installed meanwhile; the update page asks again
+        await browser("/api/update")
+        assert (await browser("/api/state"))[1]["update"] is False
+        commit_file.unlink()  # a copy from a checkout cannot update itself
+        newest[0] = "c" * 40
+        await browser("/api/update")
+        assert (await browser("/api/state"))[1]["update"] is False
+
+    with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n')
+
+
+def test_update_check_waits_less_after_a_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(web_app, "COMMIT_FILE", tmp_path / "COMMIT")
+    (tmp_path / "COMMIT").write_text("a" * 40)
+    waits = []
+
+    def offline():
+        raise OSError("no internet")
+
+    async def sleep(seconds):
+        waits.append(seconds)
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(web_app, "newest_commit", offline)
+    (tmp_path / "piscu-lan.toml").write_text("")
+    app = WebApp(tmp_path / "piscu-lan.toml", build)
+    monkeypatch.setattr(web_app.asyncio, "sleep", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(app._watch_updates())
+    assert waits == [web_app.UPDATE_CHECK_RETRY] and app.newest == ""
 
 
 def test_update_page_tells_what_the_update_brings(tmp_path, monkeypatch):

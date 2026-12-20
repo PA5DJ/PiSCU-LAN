@@ -191,6 +191,8 @@ Shows the installed version and the newest one on GitHub. When there is a newer 
 one line per change, newest first, with a link to all changes on GitHub. **Install the newest version** installs
 it. Your settings stay. The connection is gone for a moment.
 
+The Pi asks GitHub every 6 hours. When a newer version is ready, **Update** in the menu blinks orange.
+
 ## 7. If something does not work
 
 | Problem | Try |

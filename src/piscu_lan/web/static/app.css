@@ -18,6 +18,10 @@ header strong { font-size: 20px; margin-right: auto; }
 nav { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
 nav a, nav button { color: #fff; background: none; border: 0; padding: 10px 0; min-height: 44px; font: inherit; text-decoration: none; }
 nav a[aria-current] { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 3px; }
+nav a.waiting { color: #ffb347; font-weight: 700; animation: waiting 1.2s ease-in-out infinite alternate; }
+nav a.waiting::after { content: " ●"; }
+@keyframes waiting { to { color: #fff; } }
+@media (prefers-reduced-motion: reduce) { nav a.waiting { animation: none; } }
 main { max-width: 1000px; margin: auto; padding: 28px 16px 64px; }
 #credits { max-width: 1000px; margin: auto; padding: 16px 16px 32px; border-top: 1px solid var(--line); color: var(--soft); font-size: 14px; }
 #credits a { color: inherit; }

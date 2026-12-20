@@ -711,6 +711,7 @@ async function update() {
     `Installed: ${installed}. Newest on GitHub: ${newest}.` +
     (u.possible ? "" : " This copy was not installed with the installer, so it cannot update itself.");
   showChanges(same ? null : u);
+  if (u.installed) showUpdateWaits(!same);
   button.hidden = same || !u.possible;
 }
 
@@ -827,9 +828,17 @@ for (const section of [$("login"), $("code")]) {
   });
 }
 
+// The Update link blinks while GitHub has a version this Pi has not installed.
+function showUpdateWaits(waits) {
+  const link = document.querySelector('nav a[href="#update"]');
+  link.classList.toggle("waiting", waits);
+  link.title = waits ? "A new version is ready" : "";
+}
+
 async function start() {
   showError(null);
   const state = await api("state");
+  showUpdateWaits(Boolean(state.update));
   if (!state.login) {
     for (const element of document.querySelectorAll("#code .with-code")) element.hidden = state.setup !== "code";
     $("setup-code").required = state.setup === "code";
@@ -848,4 +857,5 @@ async function start() {
 for (const select of document.querySelectorAll("[data-models]")) select.append(...MODELS.map((m) => new Option(m)));
 for (const select of document.querySelectorAll("[data-bauds]")) select.append(...BAUDS.map((b) => new Option(b)));
 addEventListener("hashchange", () => start().catch(showError));
+setInterval(() => api("state").then((state) => showUpdateWaits(Boolean(state.update)), () => {}), 15 * 60 * 1000);
 start().catch((error) => { $("loading").hidden = true; showError(error); });

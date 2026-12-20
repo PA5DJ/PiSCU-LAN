@@ -45,6 +45,9 @@ UPDATE_REQUEST = Path("/run/piscu-lan/update")
 UPDATE_PROGRESS = Path("/run/piscu-lan-progress")
 #: An update that did not start this many seconds after the request, will not.
 UPDATE_START_TIME = 30
+#: How often an installed Pi asks GitHub for a newer version, in seconds; sooner again after a failure.
+UPDATE_CHECK_EVERY = 6 * 3600
+UPDATE_CHECK_RETRY = 1800
 #: Where a scope frame holds the VFO frequency, in Hz.
 VFO_OFFSETS = {"FTDX10": 3038, "FTDX101D": 3068, "FTDX101MP": 3068}
 STATIC = {
@@ -123,6 +126,8 @@ class WebApp:
         self.logins: dict[str, tuple[float, str]] = {}  # until when, and who
         self.code = self.config.web.setup_code or f"{secrets.randbelow(10**6):06d}"
         self._update_asked = 0.0  # time.time(); 0 = not since this program started
+        self.newest = ""  # the newest commit on GitHub, as last seen
+        self._watching: asyncio.Task | None = None
         self._changing = asyncio.Lock()
         self._checking = asyncio.Lock()
         self._networking = asyncio.Lock()
@@ -161,8 +166,12 @@ class WebApp:
                 log.info("not set up yet: open the web interface within %d minutes after the start", web.setup_minutes)
         else:
             await self._start_server()
+        self._watching = asyncio.create_task(self._watch_updates(), name="update-check")
 
     async def stop(self) -> None:
+        if self._watching is not None:
+            self._watching.cancel()
+            await asyncio.gather(self._watching, return_exceptions=True)
         if self._http is not None:
             self._http.close()
         await self._stop_server()
@@ -229,8 +238,29 @@ class WebApp:
         return Response.json({}, **{"Set-Cookie": cookie})
 
     async def state(self, request: Request) -> Response:
-        state = {"new": self.new, "login": self._logged_in(request), "version": __version__}
+        login = self._logged_in(request)
+        state = {"new": self.new, "login": login, "version": __version__, "update": login and self.update_waits()}
         return Response.json(state | ({"setup": self.setup} if self.new else {}))
+
+    def update_waits(self) -> bool:
+        """GitHub has a commit this Pi has not installed. Only for a copy put there by the installer."""
+        try:
+            installed = COMMIT_FILE.read_text().strip()
+        except OSError:
+            return False
+        return bool(self.newest) and self.newest != installed
+
+    async def _watch_updates(self) -> None:
+        """Asks GitHub now and then, so the menu can say an update is waiting."""
+        while True:
+            wait = UPDATE_CHECK_EVERY
+            if COMMIT_FILE.is_file():
+                try:
+                    self.newest = await asyncio.to_thread(newest_commit)
+                except (OSError, ValueError) as exc:
+                    log.debug("update check: %s", exc)
+                    wait = UPDATE_CHECK_RETRY
+            await asyncio.sleep(wait)
 
     async def login(self, request: Request) -> Response:
         form = request.json()
@@ -512,6 +542,7 @@ class WebApp:
             newest = await asyncio.to_thread(newest_commit)
         except (OSError, ValueError) as exc:
             raise HttpError(502, f"GitHub cannot be reached: {exc}") from None
+        self.newest = newest
         answer = {"installed": installed, "newest": newest, "possible": UPDATE_REQUEST.parent.is_dir(),
                   "version": __version__, "newest_version": "", "changes": None, "changes_url": ""}
         if newest != installed:
