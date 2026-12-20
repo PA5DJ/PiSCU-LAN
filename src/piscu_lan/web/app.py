@@ -8,11 +8,13 @@ printed by the installer, so nobody else on the network can claim the Pi.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import secrets
 import socket
 import time
+import tomllib
 import urllib.request
 from collections import deque
 from collections.abc import Callable
@@ -72,6 +74,31 @@ def newest_commit() -> str:
     )
     with urllib.request.urlopen(request, timeout=10) as r:
         return commit_of_main(r.read(1_000_000))
+
+
+def _fetch(url: str, limit: int = 2_000_000) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": "PiSCU-LAN"})
+    with urllib.request.urlopen(request, timeout=10) as r:
+        return r.read(limit)
+
+
+def version_at(commit: str) -> str:
+    """The version number in pyproject.toml at ``commit``. Not GitHub's API, so not counted."""
+    data = tomllib.loads(_fetch(f"https://raw.githubusercontent.com/{REPO}/{commit}/pyproject.toml").decode())
+    return str(data["project"]["version"])
+
+
+def changes_between(installed: str, newest: str) -> dict:
+    """What the newest version adds: the first line of each commit, newest first.
+    GitHub's API answers 60 times an hour per home network, so ask only for the update page."""
+    data = json.loads(_fetch(f"https://api.github.com/repos/{REPO}/compare/{installed}...{newest}"))
+    commits = [
+        {"title": c["commit"]["message"].splitlines()[0], "date": c["commit"]["author"]["date"][:10]}
+        for c in data["commits"]
+        if c["commit"]["message"].strip()
+    ]
+    commits.reverse()
+    return {"commits": commits, "more": max(0, int(data["total_commits"]) - len(data["commits"]))}
 
 
 def commit_of_main(refs: bytes) -> str:
@@ -479,9 +506,21 @@ class WebApp:
             newest = await asyncio.to_thread(newest_commit)
         except (OSError, ValueError) as exc:
             raise HttpError(502, f"GitHub cannot be reached: {exc}") from None
-        return Response.json(
-            {"installed": installed, "newest": newest, "possible": UPDATE_REQUEST.parent.is_dir()}
-        )
+        answer = {"installed": installed, "newest": newest, "possible": UPDATE_REQUEST.parent.is_dir(),
+                  "version": __version__, "newest_version": "", "changes": None, "changes_url": ""}
+        if newest != installed:
+            # Extras: without them the update still works.
+            try:
+                answer["newest_version"] = await asyncio.to_thread(version_at, newest)
+            except (OSError, ValueError, KeyError) as exc:
+                log.info("version of the newest commit unknown: %s", exc)
+            if re.fullmatch(r"[0-9a-f]{40}", installed):
+                answer["changes_url"] = f"https://github.com/{REPO}/compare/{installed[:12]}...{newest[:12]}"
+                try:
+                    answer["changes"] = await asyncio.to_thread(changes_between, installed, newest)
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    log.info("list of changes unknown: %s", exc)
+        return Response.json(answer)
 
     async def start_update(self, request: Request) -> Response:
         request.json()

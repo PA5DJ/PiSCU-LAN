@@ -668,10 +668,39 @@ async function update() {
     throw error;
   }
   const same = u.installed === u.newest;
-  text.textContent = same ? "You have the newest version." :
-    `Installed: ${u.installed.slice(0, 7) || "unknown"}. Newest on GitHub: ${u.newest.slice(0, 7)}.` +
+  const installed = `${u.version} (${u.installed.slice(0, 7) || "unknown"})`;
+  const newest = u.newest_version ? `${u.newest_version} (${u.newest.slice(0, 7)})` : u.newest.slice(0, 7);
+  text.textContent = same ? `You have the newest version, ${installed}.` :
+    `Installed: ${installed}. Newest on GitHub: ${newest}.` +
     (u.possible ? "" : " This copy was not installed with the installer, so it cannot update itself.");
+  showChanges(same ? null : u);
   button.hidden = same || !u.possible;
+}
+
+// What the newest version brings: the changes since the installed one, newest first.
+function showChanges(u) {
+  $("update-new").hidden = !u;
+  if (!u) return;
+  $("update-new-title").textContent = u.newest_version && u.newest_version !== u.version ?
+    `What version ${u.newest_version} brings` : "What the update brings";
+  $("update-list").replaceChildren(...(u.changes ? u.changes.commits : []).map(({ title, date }) => {
+    const li = document.createElement("li"), time = document.createElement("time");
+    time.dateTime = time.textContent = date;
+    li.append(time, title);
+    return li;
+  }));
+  const more = $("update-more");
+  more.replaceChildren(!u.changes ? (u.changes_url ? "GitHub gave no list of changes just now. " :
+    "This copy does not know which version it has, so there is no list of changes. ") :
+    u.changes.more ? `And ${u.changes.more} older changes. ` : "");
+  if (u.changes_url) {
+    const link = document.createElement("a");
+    link.href = u.changes_url;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = "All changes on GitHub";
+    more.append(link);
+  }
 }
 
 async function openPage() {

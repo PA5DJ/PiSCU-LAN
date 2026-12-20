@@ -185,7 +185,9 @@ Up to 10 users. Each can connect and change all settings.
 
 ![Update page](images/update.png)
 
-Installs the newest version from GitHub. Your settings stay. The connection is gone for a moment.
+Shows the installed version and the newest one on GitHub. When there is a newer one, it lists what it brings:
+one line per change, newest first, with a link to all changes on GitHub. **Install the newest version** installs
+it. Your settings stay. The connection is gone for a moment.
 
 ## 7. If something does not work
 

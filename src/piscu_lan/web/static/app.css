@@ -23,6 +23,7 @@ main { max-width: 1000px; margin: auto; padding: 28px 16px 64px; }
 #credits a { color: inherit; }
 h1 { font-size: 32px; line-height: 1.1; margin: 0 0 18px; text-wrap: balance; }
 h2 { font-size: 20px; margin: 32px 0 10px; }
+h3 { font-size: 17px; margin: 24px 0 8px; }
 label { display: block; margin: 16px 0; font-weight: 600; }
 input, select { display: block; width: 100%; max-width: 400px; min-height: 44px; margin-top: 4px; padding: 8px 10px; font: inherit; font-weight: 400; color: inherit; background: var(--panel); border: 1px solid var(--soft); border-radius: 6px; }
 small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); margin-top: 4px; }
@@ -83,3 +84,7 @@ canvas { display: block; width: 100%; background: #04141a; }
 #spectrum { height: 180px; }
 #waterfall { height: 280px; }
 code { overflow-wrap: anywhere; }
+#update-list { max-width: 720px; margin: 0; padding-left: 20px; }
+#update-list li + li { margin-top: 6px; }
+#update-list time { color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; margin-right: 6px; }
+#update-new + button { margin-top: 20px; }

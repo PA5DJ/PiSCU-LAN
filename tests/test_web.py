@@ -559,6 +559,63 @@ def test_newest_version_comes_from_gits_list_of_branches():
         commit_of_main(b"<html>no</html>")
 
 
+def test_changes_come_newest_first_with_only_their_first_line(monkeypatch):
+    asked = []
+
+    def fetch(url, limit=0):
+        asked.append(url)
+        commit = lambda text, day: {"commit": {"message": text, "author": {"date": f"2026-12-{day}T20:28:47Z"}}}
+        return json.dumps({
+            "total_commits": 5,
+            "commits": [commit("HAT: J2 further out\n\nWhy it moved.", 18), commit("", 18), commit("Version 0.2.3", 19)],
+        }).encode()
+
+    monkeypatch.setattr(web_app, "_fetch", fetch)
+    assert web_app.changes_between("a" * 40, "b" * 40) == {
+        "commits": [{"title": "Version 0.2.3", "date": "2026-12-19"}, {"title": "HAT: J2 further out", "date": "2026-12-18"}],
+        "more": 2,
+    }
+    assert asked == [f"https://api.github.com/repos/PA5DJ/PiSCU-LAN/compare/{'a' * 40}...{'b' * 40}"]
+
+
+def test_update_page_tells_what_the_update_brings(tmp_path, monkeypatch):
+    installed, newest = "a" * 40, "b" * 40
+    commit_file = tmp_path / "COMMIT"
+    monkeypatch.setattr(web_app, "COMMIT_FILE", commit_file)
+    monkeypatch.setattr(web_app, "UPDATE_REQUEST", tmp_path / "update")
+    monkeypatch.setattr(web_app, "newest_commit", lambda: newest)
+    monkeypatch.setattr(web_app, "version_at", lambda commit: "9.9.9")
+    changes = {"commits": [{"title": "Version 9.9.9", "date": "2026-12-20"}], "more": 0}
+    monkeypatch.setattr(web_app, "changes_between", lambda a, b: changes)
+
+    async def test(app, browser, path):
+        await browser("/api/login", {"code": "123456"})
+        commit_file.write_text(installed + "\n")
+        status, u = await browser("/api/update")
+        assert status == 200
+        assert (u["version"], u["newest_version"], u["changes"]) == (__version__, "9.9.9", changes)
+        assert u["changes_url"] == "https://github.com/PA5DJ/PiSCU-LAN/compare/aaaaaaaaaaaa...bbbbbbbbbbbb"
+
+        def no_github(*args):
+            raise OSError("rate limit exceeded")
+
+        # Without the list or the version the update itself can still go ahead.
+        monkeypatch.setattr(web_app, "changes_between", no_github)
+        monkeypatch.setattr(web_app, "version_at", no_github)
+        status, u = await browser("/api/update")
+        assert status == 200 and u["changes"] is None and u["newest_version"] == "" and u["changes_url"]
+        # A copy from a checkout does not know its commit: no list, no link.
+        commit_file.write_text("checkout\n")
+        status, u = await browser("/api/update")
+        assert u["changes"] is None and u["changes_url"] == ""
+        # Up to date: nothing to ask GitHub.
+        commit_file.write_text(newest + "\n")
+        status, u = await browser("/api/update")
+        assert u["installed"] == u["newest"] and u["changes"] is None
+
+    with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n')
+
+
 def test_ssh_is_switched_through_a_request_file(tmp_path, monkeypatch):
     from piscu_lan import ssh
 
