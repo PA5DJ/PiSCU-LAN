@@ -132,7 +132,9 @@ connection** ends a running connection and starts again.
 
 ![Scope page with spectrum and waterfall](images/scope.png)
 
-A live view of the main receiver, also without a client connected.
+A live view of the main receiver, also without a client connected. On an FTDX10 it shows the
+frequencies under the spectrum, the span and the scope mode (CENTER, CURSOR or FIX), and a red line
+where the radio is tuned. The FTDX101 and FT-710 show the picture without frequencies.
 
 ### Settings
 

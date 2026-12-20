@@ -7,6 +7,7 @@ import os
 import re
 import socket
 import tomllib
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -178,6 +179,17 @@ def test_scope_in_the_browser(tmp_path):
         assert await browser("/api/scope") == (200, bytes(frame[:850]))
         _, head, _ = await browser.raw(f"GET /api/scope HTTP/1.1\r\nCookie: {browser.cookie}\r\n\r\n".encode())
         assert "X-VFO: 14074000" in head and "X-Frame: 1" in head
+        assert "X-Low" not in head  # no range in the frame
+        frame[0x0BD6] = 0x04  # 20 kHz CENTER around 14.074 MHz
+        frame[0x0BE2:0x0BE6] = (14074000).to_bytes(4, "big")
+        app.server._on_scope_frame(bytes(frame))
+        status, head, body = await browser.raw(f"GET /api/scope HTTP/1.1\r\nCookie: {browser.cookie}\r\n\r\n".encode())
+        assert body == bytes(frame[29:821])
+        assert "X-Low: 14064000" in head and "X-High: 14084000" in head and "X-Mode: CENTER" in head
+        before = app.config
+        app.config = replace(before, radio=replace(before.radio, model="FTDX101MP"))
+        assert await browser("/api/scope") == (200, bytes(frame[:850]))  # its range sits elsewhere
+        app.config = before
         app.server._on_scope_frame(b"\xe9" * 4096)  # no believable frequency
         _, head, _ = await browser.raw(f"GET /api/scope HTTP/1.1\r\nCookie: {browser.cookie}\r\n\r\n".encode())
         assert "X-VFO: 0" in head.split("\r\n")

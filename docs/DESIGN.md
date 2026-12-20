@@ -420,7 +420,8 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
   so that is the default and the highest choice.
 - **Scope in the browser**: spectrum and waterfall of the main receiver, about 10 frames per second,
   also without a client connected. The VFO frequency is shown for the FTDX10 and FTDX101, whose
-  frames have it at a known place.
+  frames have it at a known place. On the FTDX10 also a frequency axis, the span and the scope mode,
+  from the frame itself (section 8, question 2).
 - **Automatic tests** (`.github/workflows/test.yml`): the unit tests on Linux, and the installer on
   a 64-bit ARM machine with systemd, followed by the wizard, a client login, network changes with
   a real NetworkManager, a second install, a hanging daemon and the update button. The radio is simulated there, and the hardware (PIO, USB) is not covered.
@@ -452,6 +453,16 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
    at 0x0BDE, drawn centre at 0x0BE2 and left edge at 0x0BE6 (big-endian Hz). The ACC capture in
    `tests/data` has the same fields at the same places (864.5 kHz, 863 kHz, 863 kHz, 860 kHz). On
    the FTDX101 these fields sit elsewhere. During TX the drawn centre moves to the carrier.
+   Decoded by ShackAssistant (`ScuRemote.RangeOf`) and checked against that capture:
+   - Byte 0x0BD6: low nibble the span index as in `SS05` (0–9: 1, 2, 5, 10, 20, 50, 100, 200,
+     500 kHz, 1 MHz), high nibble the mode (0 CENTER, 4 CURSOR, 8 FIX).
+   - CENTER: the picture runs from drawn centre (0x0BE2) − span/2 to + span/2. 0x0BDA is the
+     filter centre (VFO − 1500 Hz in LSB) and is not used.
+   - CURSOR and FIX: from the left edge (0x0BE6) to left edge + span, with no correction.
+   - Only bins 29–820 of the 850 (792 points) cover the span; 29 at each side lie outside it.
+   - In the capture: 0x0BD6 = `04` is 20 kHz CENTER, so 853–873 kHz, and the carrier at bin 464.5
+     comes out at 864.01 kHz (real: 864 kHz). The web scope uses this (`scope_range` in
+     `protocol/messages.py`) for a frequency axis; for the other radios it draws all 850 points.
 3. **Unexplained bytes in the handshake** (`01 25 01 3F 51` in the auth reply; the FTDX10 gave
    `…EA`, and `…0B` was seen too; `51 C3 96` in the follow-up step). PiSCU-LAN always sends the first
    value, and Yaesu's software accepts that.

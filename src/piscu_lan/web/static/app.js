@@ -277,12 +277,35 @@ const COLOURS = Array.from({ length: 256 }, (_, level) => {
   return stops[i].map((c, k) => c + (stops[i + 1][k] - c) * (at - i));
 });
 let lastFrame = "";
+let lastAxis = "";
 
-function drawScope(row) {
+// Labels under the spectrum, in MHz: the smallest step of 1, 2 or 5 that gives at most 8.
+function drawAxis(low, high) {
+  const axis = $("axis"), key = `${low}-${high}`;
+  axis.hidden = !high;
+  if (!high || key === lastAxis) return;
+  lastAxis = key;
+  const span = high - low;
+  let i = 0, step = 100;
+  while (span / step > 8) step = [1, 2, 5][++i % 3] * 10 ** (2 + Math.floor(i / 3));
+  const places = step < 1000 ? 4 : 3;
+  axis.replaceChildren();
+  for (let hz = Math.ceil(low / step) * step; hz <= high; hz += step) {
+    const at = (hz - low) / span * 100;
+    if (at < 4 || at > 96) continue; // half a label would stick out
+    const label = document.createElement("span");
+    label.style.left = `${at}%`;
+    label.textContent = (hz / 1e6).toFixed(places);
+    axis.append(label);
+  }
+}
+
+function drawScope(row, vfo, low, high) {
   // The radio's levels are upside down. Spread what is above the noise over the full range.
   const noise = 255 - [...row].sort((a, b) => a - b)[row.length >> 1];
   const levels = [...row].map((v) => Math.max(0, Math.min(255, (255 - v - noise + 12) * 1.6)));
-  const top = $("spectrum"), g = top.getContext("2d");
+  const top = $("spectrum"), g = top.getContext("2d"), fall = $("waterfall");
+  if (top.width !== row.length) top.width = fall.width = row.length; // 792 with a known range, else 850
   g.clearRect(0, 0, top.width, top.height);
   g.beginPath();
   g.moveTo(0, top.height);
@@ -292,12 +315,22 @@ function drawScope(row) {
   g.fill();
   g.strokeStyle = "#a5ecf5";
   g.stroke();
-  const fall = $("waterfall"), w = fall.getContext("2d");
+  if (high && vfo >= low && vfo <= high) { // where the radio is tuned
+    const x = Math.round((vfo - low) / (high - low) * (top.width - 1)) + 0.5;
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x, top.height);
+    g.strokeStyle = "#f2594b";
+    g.stroke();
+  }
+  const w = fall.getContext("2d");
   w.drawImage(fall, 0, 2);
   const line = w.createImageData(fall.width, 2);
   for (let i = 0; i < line.width * 2; i++) line.data.set([...COLOURS[Math.round(levels[i % line.width])], 255], i * 4);
   w.putImageData(line, 0, 0);
 }
+
+const spanName = (hz) => (hz >= 1e6 ? `${hz / 1e6} MHz` : `${hz / 1e3} kHz`);
 
 async function scope() {
   clearTimeout(timer);
@@ -309,10 +342,14 @@ async function scope() {
       const response = await fetch("/api/scope");
       if (response.status === 401) return show("login");
       const row = new Uint8Array(await response.arrayBuffer());
-      const frame = response.headers.get("X-Frame"), vfo = Number(response.headers.get("X-VFO"));
+      const header = (name) => Number(response.headers.get(name)) || 0;
+      const frame = response.headers.get("X-Frame"), vfo = header("X-VFO");
+      const low = header("X-Low"), high = header("X-High"), mode = response.headers.get("X-Mode");
       $("no-scope").hidden = row.length > 0;
       $("vfo").textContent = vfo ? `${(vfo / 1e6).toFixed(6)} MHz` : "Scope";
-      if (row.length && frame !== lastFrame) drawScope(row);
+      $("scope-span").textContent = high ? `${spanName(high - low)} · ${mode}` : "";
+      drawAxis(low, high);
+      if (row.length && frame !== lastFrame) drawScope(row, vfo, low, high);
       lastFrame = frame;
       if (!row.length) wait = 1000;
       showError(null);

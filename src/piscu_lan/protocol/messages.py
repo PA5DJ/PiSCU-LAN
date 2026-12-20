@@ -446,6 +446,45 @@ def scope_main_row(body: bytes) -> bytes:
     return bytes(body[:SCOPE_ROW_LEN])
 
 
+#: The FTDX10's spans in Hz, by SS05 index.
+SCOPE_SPANS = (1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000, 200_000, 500_000, 1_000_000)
+#: Points at each end of a row that lie outside the span (measured by ShackAssistant).
+SCOPE_HIDDEN = 29
+#: Scope modes by the high nibble of the span byte.
+SCOPE_MODES = {0: "CENTER", 4: "CURSOR", 8: "FIX"}
+
+
+@dataclass(frozen=True)
+class ScopeRange:
+    """What an FTDX10 frame shows: the span covers points SCOPE_HIDDEN .. 850 - SCOPE_HIDDEN."""
+
+    low: int  # Hz at the first visible point
+    high: int  # Hz at the last
+    mode: str
+
+
+def scope_range(body: bytes) -> ScopeRange | None:
+    """The FTDX10 frame's own range; None if the block is missing or makes no sense.
+
+    Byte 0x0BD6: span index (low nibble) and mode (high nibble). In CENTER the picture is
+    centred on the drawn centre at 0x0BE2 (the filter centre on receive, the carrier on
+    transmit); in CURSOR and FIX it starts at the left edge at 0x0BE6. Big-endian Hz.
+    """
+    if len(body) < 0x0BEA:
+        return None
+    span, mode = body[0x0BD6] & 0x0F, body[0x0BD6] >> 4
+    if span >= len(SCOPE_SPANS) or mode not in SCOPE_MODES:
+        return None
+    width = SCOPE_SPANS[span]
+    if mode == 0:
+        low = int.from_bytes(body[0x0BE2:0x0BE6], "big") - width // 2
+    else:
+        low = int.from_bytes(body[0x0BE6:0x0BEA], "big")
+    if low < 0 or not 30_000 <= low + width // 2 <= 75_000_000:  # the radio's tuning range
+        return None
+    return ScopeRange(low, low + width, SCOPE_MODES[mode])
+
+
 def scope_sub_row(body: bytes) -> bytes:
     """Sub receiver's row: bytes 850-1699 (all zero on an FTDX10)."""
     return bytes(body[SCOPE_ROW_LEN : 2 * SCOPE_ROW_LEN])

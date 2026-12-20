@@ -26,7 +26,7 @@ from .. import __version__, detect, settings, ssh
 from ..bluetooth import BluetoothError
 from ..config import Config, ConfigError, parse
 from ..network import Network, NetworkError
-from ..protocol.messages import scope_main_row
+from ..protocol.messages import SCOPE_HIDDEN, scope_main_row, scope_range
 from ..probe import probe_radio
 from ..quietlog import NoRepeats
 from ..server.udp import ScuLanServer
@@ -285,7 +285,7 @@ class WebApp:
         return {"ip": s.client_ip, "user": s.username} if s else None
 
     async def scope(self, request: Request) -> Response:
-        """The main receiver's row: 850 levels, 0 = strongest. Empty without a scope."""
+        """The main receiver's row: 850 levels (792 with a known range), 0 = strongest. Empty without a scope."""
         server = self.server
         frame = server.last_scope if server else b""
         if not frame:
@@ -294,8 +294,14 @@ class WebApp:
         vfo = int.from_bytes(frame[at : at + 4], "big") if at else 0
         if not 30_000 <= vfo <= 75_000_000:  # the radios' tuning range
             vfo = 0
+        row = scope_main_row(frame)
         headers = {"X-Frame": str(server.scope_frames), "X-VFO": str(vfo)}
-        return Response(bytes(scope_main_row(frame)), type="application/octet-stream", headers=headers)
+        # Only the FTDX10's frame is known to carry its range; then only the points on the span.
+        shown = scope_range(frame) if self.config.radio.model == "FTDX10" else None
+        if shown:
+            row = row[SCOPE_HIDDEN:-SCOPE_HIDDEN]
+            headers |= {"X-Low": str(shown.low), "X-High": str(shown.high), "X-Mode": shown.mode}
+        return Response(row, type="application/octet-stream", headers=headers)
 
     async def devices(self, request: Request) -> Response:
         def look(find) -> dict:

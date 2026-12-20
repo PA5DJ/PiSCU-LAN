@@ -83,6 +83,10 @@ progress { display: block; width: 100%; max-width: 560px; height: 14px; margin: 
 canvas { display: block; width: 100%; background: #04141a; }
 #spectrum { height: 180px; }
 #waterfall { height: 280px; }
+#axis { position: relative; height: 22px; background: #04141a; border-top: 1px solid #1d3a42; color: #9fc3cb; font: 12px/22px ui-monospace, Consolas, monospace; overflow: hidden; }
+#axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+#axis span::before { content: ""; position: absolute; left: 50%; top: -1px; height: 5px; border-left: 1px solid #9fc3cb; }
+#scope-span { color: var(--soft); font-weight: 400; margin-left: 10px; }
 code { overflow-wrap: anywhere; }
 #update-list { max-width: 720px; margin: 0; padding-left: 20px; }
 #update-list li + li { margin-top: 6px; }

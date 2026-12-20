@@ -1,6 +1,7 @@
 """Message bodies, and a full handshake played client-side through the codec."""
 
 import struct
+from pathlib import Path
 
 import pytest
 
@@ -249,6 +250,43 @@ def test_scope_rows():
     body = bytes([10] * 850) + bytes([20] * 850) + b"\x01" + bytes(4096 - 1701)
     assert m.scope_main_row(body) == bytes([10] * 850)
     assert m.scope_sub_row(body) == bytes([20] * 850)
+
+
+def ftdx10_frame():
+    """The first frame of the real FTDX10 capture: 20 kHz CENTER, VFO 863 kHz, a carrier on 864 kHz."""
+    data = (Path(__file__).parent / "data" / "ftdx10-ton-1k-excerpt.bin").read_bytes()
+    while data[2:3] != b"F":
+        data = data[8 + int.from_bytes(data[4:6], "little") :]
+    return data[8 : 8 + int.from_bytes(data[4:6], "little")]
+
+
+def test_scope_range_of_a_real_frame_puts_the_carrier_where_it_is():
+    frame = ftdx10_frame()
+    shown = m.scope_range(frame)
+    assert shown == m.ScopeRange(853_000, 873_000, "CENTER")
+    row = m.scope_main_row(frame)[m.SCOPE_HIDDEN : -m.SCOPE_HIDDEN]
+    assert len(row) == 792
+    peak = row.index(min(row))  # inverted: 0 = strongest
+    hz = shown.low + peak / (len(row) - 1) * (shown.high - shown.low)
+    assert abs(hz - 864_000) < 50  # one point is 25 Hz
+
+
+def test_scope_range_in_cursor_and_fix_starts_at_the_left_edge():
+    frame = bytearray(ftdx10_frame())
+    frame[0x0BD6] = 0x47  # CURSOR, 200 kHz
+    frame[0x0BE6:0x0BEA] = (7_000_000).to_bytes(4, "big")
+    assert m.scope_range(bytes(frame)) == m.ScopeRange(7_000_000, 7_200_000, "CURSOR")
+    frame[0x0BD6] = 0x89  # FIX, 1 MHz
+    assert m.scope_range(bytes(frame)) == m.ScopeRange(7_000_000, 8_000_000, "FIX")
+
+
+@pytest.mark.parametrize("byte, at, hz", [(0x0A, 0x0BE2, 863_000), (0x24, 0x0BE2, 863_000), (0x04, 0x0BE2, 0), (0x44, 0x0BE6, 0)])
+def test_scope_range_is_none_when_the_block_makes_no_sense(byte, at, hz):
+    frame = bytearray(ftdx10_frame())
+    frame[0x0BD6] = byte
+    frame[at : at + 4] = hz.to_bytes(4, "big")
+    assert m.scope_range(bytes(frame)) is None
+    assert m.scope_range(bytes(frame[:3000])) is None
 
 
 def test_tx_audio_is_prefix_plus_rx_shape():
