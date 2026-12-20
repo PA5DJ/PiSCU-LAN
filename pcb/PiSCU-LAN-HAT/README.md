@@ -102,14 +102,14 @@ Het signaal van de radio is ongeveer 2 MHz. Het filter maakt de flanken iets tra
 
 ## Voeding
 
-13,8 V → zekering F1 (3 A traag) → ompoolbeveiliging Q1 → TVS D2 (18 V) → ferriet FB1 → C1 47 µF → TPS54340 → 5,09 V op GPIO-pin 2 en 4. Groene LED D4 = 5 V aanwezig.
+13,8 V → zekering F1 (3 A traag) → ompoolbeveiliging Q1 → TVS D2 (18 V) → ferriet FB1 → C1 47 µF → TPS54340 → 5,16 V op GPIO-pin 2 en 4. Groene LED D4 = 5 V aanwezig.
 
 | Onderdeel | Waarde | Waarom |
 |---|---|---|
 | U1 | TPS54340DDA (HSOP-8, PowerPAD) | 42 V, 3,5 A; PowerPAD met thermische vias naar het GND-vlak boven (het enige kopervlak) |
 | R10 (RT) | 162k | schakelfrequentie ongeveer 620 kHz |
-| R5 / R6 (EN) | 226k / 33k2 | start boven ongeveer 9 V, stopt onder ongeveer 8 V |
-| R7 / R8 (FB) | 53k6 / 10k | 0,8 V × (1 + 53,6/10) = 5,09 V |
+| R5 / R6 (EN) | 220k / 33k (E12, 1 %) | start boven ongeveer 9 V (8,9 V), stopt onder ongeveer 8 V (8,0 V); de EN-drempel van 1,1–1,3 V spreidt dat tot 8,0–9,9 V en 7,1–8,9 V |
+| R7 / R8 (FB) | 120k / 22k (E12, 1 %) | 0,8 V × (1 + 120/22) = 5,16 V; met de spreiding van de referentie (0,792–0,808 V) 5,03–5,30 V |
 | R11 / C16 / C17 | 12k1 / 6n8 / 47p | compensatie, kantelfrequentie ongeveer 25 kHz |
 | C5 | 100 nF | bootstrap |
 | L1 | 4,7 µH, PISM afgeschermd, 12,7 × 10 mm | rimpelstroom ongeveer 1,1 A bij 13,8 V; kies een spoel met minstens 4,5 A verzadigingsstroom |
