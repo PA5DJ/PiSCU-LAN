@@ -1,6 +1,7 @@
 # Onderzoek: volledige rig control en audio in de webinterface
 
-Status: onderzoek, december 2026. Er is nog niets van gebouwd. Dit verslag beschrijft hoe PiSCU-LAN naast het
+Status: onderzoek, december 2026 (bijgewerkt 20 december met nieuwe metingen uit ShackAssistant). Er is nog niets van
+gebouwd. Dit verslag beschrijft hoe PiSCU-LAN naast het
 scope-venster volledige bediening van de radio in de browser kan krijgen, zoals ShackAssistant die heeft, en hoe RX- en
 TX-audio via de browser kunnen lopen.
 
@@ -61,7 +62,7 @@ via Hamlib (een eigen rigctld-brug over de CAT-tunnel); de rest stuurt `ScuRemot
 
 | Groep | Wat ShackAssistant bedient |
 |---|---|
-| VFO | Frequentie, VFO A/B kiezen (`VS`), A→B (`AB`), wisselen (`SV`), frequentie van de andere VFO tonen, MAIN/SUB en dual watch (`FR`) op de FTDX101 |
+| VFO | Frequentie, VFO A/B kiezen (`VS`), A→B (`AB`), wisselen (`SV`; op de FTDX10 met de hand, zie hieronder), frequentie van de andere VFO tonen, MAIN/SUB en dual watch (`FR`) op de FTDX101 |
 | Mode | LSB/USB/CW/CW-R/FM/AM/RTTY/RTTY-R/PSK en DATA aan/uit (`MD`), per model alleen wat bestaat |
 | Filters | Breedte (`SH`, met de tabel uit de CAT-handleiding per model), IF-shift (`IS`), roofing (`RF`), NAR (`NA`), contour, handmatige notch aan/uit en plaats (`BP`), DNF (`BC`) |
 | Ontvanger | AF-gain (`AG`), RF-gain (`RG`), squelch (`SQ`), ATT (`RA`), IPO/AMP1/AMP2 (`PA`), AGC (`GT`), NB (`NB`), DNR (`NR`), antenne (`AN`, alleen waar het bestaat) |
@@ -85,6 +86,30 @@ Lessen uit die code die hier direct gelden:
 - **FTDX10-eigenaardigheden**, gemeten op PA5DJ's radio: `MG;` geeft `?;` in CW; `PR0`/`PR1` nemen 0/1, niet het 1/2
   uit de handleiding; `FR;` en `AN0;` geven altijd `?;`.
 - **ALC**: de rand van de ALC-zone ligt op een ruwe `RM4`-waarde van ongeveer 28 (gemeten op de FTDX10).
+
+Na dit onderzoek gemeten in ShackAssistant (v1.0.985–v1.0.1003, 17–19 december 2026, FTDX10 van PA5DJ op COM12):
+
+- **`SV;` wisselt op de FTDX10 niet.** Het kiest alleen de andere VFO (`VS0` ↔ `VS1`); de frequenties blijven staan.
+  Echt wisselen gaat met de hand: `IF;` is altijd VFO A en `OI;` altijd VFO B (frequentie en mode), `MD0` zet de mode
+  van de gekozen VFO en `MD1` die van de andere. Eerst de modes zetten (een modewissel verschuift de dial, USB → CW
+  +700 Hz), dan `FA`/`FB` kruiselings, zonder een VFO te kiezen. Andere modellen: niet gemeten.
+- **Met `AI1` stuurt de FTDX10 na een VS-wissel uit zichzelf `MD`/`OI`/`VS`/`RF`/`SH`, honderden ms later.** Zo'n laat
+  `MD0x` werd voor het antwoord op een `MD0;`-vraag aangezien. Een makelaar of cache moet ongevraagde frames dus
+  verwachten, en een mode niet vlak na een VS-wissel lezen (raakt open vraag 1 in hoofdstuk 10).
+- **Grijs per mode.** De FTDX10 weigert per mode bepaalde instellingen (teruglezen geeft de oude waarde of `?;`):
+  CW: MIC, EQ, PROC (+niveau), MONI (+niveau), AMC. FM: DNF, DNR, notch (+plaats), IF-shift, MONI (+niveau), PROC,
+  roofing, breedte. AM: IF-shift, PROC, roofing, breedte. RTTY: MIC, EQ, PROC. DATA-U/L: EQ, PROC. Het webpaneel moet
+  die bedieningen in die mode uitgrijzen. DATA-FM, DATA-L en PSK zijn niet gemeten.
+- **MONI houdt zijn niveau niet.** Uit leest `ML` 000, na weer aanzetten zet de radio zelf 050, en een niveau zetten
+  met MONI uit zet MONI aan. Het paneel moet het gekozen niveau onthouden, het niet sturen zolang MONI uit is, en het
+  meteen na aanzetten opnieuw sturen.
+- **Schuiven die de gebruiker vasthoudt niet overschrijven.** Het teruglezen (na elke set en in de leesronde) zette een
+  schuif terug op een waarde die een stap achterliep terwijl hij nog versleept werd. Regel: een schuif is "van de
+  gebruiker" zolang hij vastgehouden wordt en tot ~1,2 s na de laatste beweging; daarna toont hij weer de waarde van de
+  radio. In de browser geldt hetzelfde voor `input type=range`.
+- **Alleen hertekenen wat veranderd is.** Elke melding van de radio tekende alle knoppen opnieuw en kostte 27–30 % van
+  de UI-draad (de waterval schokte). In de browser: per bediening de laatste stand bewaren en de DOM alleen bij een
+  nieuwe stand aanraken.
 
 ## 4. CAT-commando's per radio
 
@@ -342,7 +367,7 @@ Totaal voor stap 1–8: grofweg 25–30 werkdagen.
 ## 10. Open vragen, te meten op de radio
 
 1. Wat doet `AI1;` precies op de FTDX10 (welke wijzigingen meldt hij), en hoe reageert de Yaesu-software op
-   ongevraagde frames anders dan `RM0`?
+   ongevraagde frames anders dan `RM0`? Deels bekend: na een VS-wissel meldt hij `MD`/`OI`/`VS`/`RF`/`SH` (hoofdstuk 3).
 2. Zet de Yaesu-software zelf `AI` aan of uit?
 3. Waar staan de VFO-velden in het scope-frame van de FTDX101, en heeft het FT4222-frame van de FT-710 ze?
 4. Draagt het RX-audiokanaal op de FTDX101 de SUB-ontvanger op kanaal 1?
