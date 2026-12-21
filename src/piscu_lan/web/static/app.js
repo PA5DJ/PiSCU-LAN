@@ -354,6 +354,15 @@ function drawAudio(af, centre) {
   const points = [...af].slice(1), noise = 255 - [...points].sort((a, b) => a - b)[points.length >> 1];
   const level = (v) => Math.max(0, Math.min(255, (255 - v - noise + 12) * 1.6));
   g.clearRect(0, 0, w, h);
+  // The roofing filter in grey, behind the rest: around the filter centre without the shift, which
+  // moves only the DSP filter. A 12 kHz roofing filter fills the whole window.
+  const roofing = rcRoofingHz();
+  if (roofing && centre) {
+    const middle = centre - ((mode === "LSB" || mode === "USB") ? rv("shift", rcRx()) || 0 : 0);
+    const a = Math.max(0, x(middle - roofing / 2)), b = Math.min(w, x(middle + roofing / 2));
+    g.fillStyle = "#ffffff38";
+    if (b > a) g.fillRect(a, 0, b - a, h);
+  }
   g.beginPath();
   g.moveTo(x(20), h);
   points.forEach((v, i) => g.lineTo(x((i + 1) * 20), h - 2 - level(v) / 255 * (h - 14)));
@@ -374,7 +383,15 @@ function drawAudio(af, centre) {
     g.stroke();
     g.lineWidth = 1;
   }
-  box.querySelector("span").textContent = width ? `WIDTH ${width} Hz` : "";
+  const roofName = roofing ? (roofing >= 1000 ? `${roofing / 1000} kHz` : `${roofing} Hz`) : "";
+  box.querySelector("span").textContent = [width ? `WIDTH ${width} Hz` : "", roofName ? `ROOFING ${roofName}` : ""].filter(Boolean).join("   ");
+}
+
+// The width of the roofing filter in use, in Hz, from its name ("3 kHz", "500 Hz"); 0 if not known.
+function rcRoofingHz() {
+  const code = rv("roofing", rcRx()), found = (rig.model.roofings || []).find(([, c]) => c === code);
+  const m = found && /([\d.]+)\s*(k?)Hz/.exec(found[0]);
+  return m ? Number(m[1]) * (m[2] ? 1000 : 1) : 0;
 }
 
 // The width of the receive filter in Hz; 0 where the mode has no width table.
