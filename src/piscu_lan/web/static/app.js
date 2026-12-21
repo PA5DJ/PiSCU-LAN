@@ -99,6 +99,7 @@ $("menu").addEventListener("click", () => openMenu(!document.querySelector("head
 
 function show(id) {
   openMenu(false);
+  scopeOn = false; // closeSocket below ends its stream
   clearTimeout(timer);
   closeSocket();
   closeRig();
@@ -367,8 +368,32 @@ const spanName = (hz) => (hz >= 1e6 ? `${hz / 1e6} MHz` : `${hz / 1e3} kHz`);
 const SCOPE_MODES = ["", "CENTER", "CURSOR", "FIX"];
 const SCOPE_HEAD = 20; // frame, VFO, low, high (4 bytes each, big-endian), mode, 3 spare
 
-const scopeShown = () => !$("radio").hidden;
+// The scope streams only while the panel has control: Start control starts it, Stop control ends it.
+let scopeOn = false;
+const scopeShown = () => scopeOn && !$("radio").hidden;
 let scopeRange = { low: 0, high: 0 }; // for tuning by a click on the spectrum
+
+function scopeRun(on) {
+  if (on === scopeOn) return;
+  scopeOn = on;
+  if (on) {
+    $("no-scope").textContent = "Waiting for scope data…";
+    scopeSocket();
+  } else {
+    closeSocket();
+    clearTimeout(timer);
+    scopeBlank();
+  }
+}
+
+function scopeBlank() {
+  lastFrame = "";
+  scopeRange = { low: 0, high: 0 };
+  drawAxis(0, 0);
+  for (const canvas of [$("spectrum"), $("waterfall")]) canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+  $("no-scope").textContent = "Start control to show the scope.";
+  $("no-scope").hidden = false;
+}
 
 function showScope(row, frame, vfo, low, high, mode) {
   scopeRange = { low, high };
@@ -1004,6 +1029,7 @@ function rcShow() {
   if (!rig) return;
   const control = rig.control, off = rig.user === "off";
   $("rc").classList.toggle("busy", !control);
+  scopeRun(Boolean(control));
   for (const canvas of [$("spectrum"), $("waterfall")]) canvas.title = control ? "Click to tune, scroll to step" : "";
   const start = $("rc-start"), power = $("rc-power"), status = $("rc-status");
   start.textContent = control ? "Stop control" : "Start control";
@@ -1732,7 +1758,7 @@ async function openPage() {
     connection();
     await refresh();
   } else if (page === "radio") {
-    scopeSocket();
+    scopeBlank(); // until rcShow sees control
     rigConnect();
   } else if (page === "settings") {
     $("saved").textContent = "";
