@@ -347,11 +347,12 @@ function drawAudio(af, centre) {
   const [mode] = rcMode(), width = rcFilterWidth(), sideband = mode === "LSB" || mode === "USB";
   if (!centre && mode === "CW") centre = 700; // the CW pitch, when the radio does not give it
   if (!centre && sideband) centre = 1500 + (rv("shift", rcRx()) || 0);
-  const filter = !centre || !width ? null : sideband ? rcFilterAudio(centre, width) : [centre - width / 2, centre + width / 2];
+  const filter = !centre || !width ? null : sideband ? rcFilterAudio(centre, width) : rcAudioEdges(centre, width);
   // A fixed scale, as on the radio: 0 is the middle of the filter without the shift (1500 Hz of audio,
   // more for a filter wider than 3000 Hz; the pitch in CW), 3.5 kHz on both sides. The filter moves over
   // it with the shift; the scale only moves when the width or the mode changes it.
-  const mid = !sideband ? centre || 700 : width ? rcAudioEdges(1500, width).reduce((a, b) => a + b) / 2 : 1500;
+  const mid = !sideband ? (filter ? (filter[0] + filter[1]) / 2 : centre || 700)
+    : width ? rcAudioEdges(1500, width).reduce((a, b) => a + b) / 2 : 1500;
   const from = mid - 3500, to = mid + 3500;
   const x = (hz) => (hz - from) / (to - from) * w;
   const points = [...af].slice(1), noise = 255 - [...points].sort((a, b) => a - b)[points.length >> 1];
@@ -385,6 +386,14 @@ function drawAudio(af, centre) {
     g.lineWidth = 2;
     g.stroke();
     g.lineWidth = 1;
+  }
+  // In CW the pitch, as the radio marks it with P.
+  if (mode === "CW" && centre) {
+    g.fillStyle = "#f0a030";
+    g.fillRect(Math.round(x(centre)), 0, 1, h - 15);
+    g.font = "bold 9px ui-monospace, monospace";
+    g.textAlign = "center";
+    g.fillText("P", x(centre), 9);
   }
   // The scale: a tick every 500 Hz, numbers every 1000 Hz from the middle, as the radio shows them.
   g.fillStyle = "#ffffff99";
@@ -849,13 +858,17 @@ function rcBands(rx, title) {
   return title ? [rcEl("div", { className: "rc-sub", textContent: title }), grid] : [grid];
 }
 
+// The keys of the radio's own MODE menu, in its order, with their MD codes.
+const RC_MODE_KEYS = [
+  ["LSB", "1"], ["USB", "2"], ["CW-L", "7"], ["CW-U", "3"], ["AM", "5"], ["AM-N", "D"], ["FM", "4"], ["FM-N", "B"],
+  ["DATA-L", "8"], ["DATA-U", "C"], ["DATA-FM", "A"], ["D-FM-N", "F"], ["RTTY-L", "6"], ["RTTY-U", "9"], ["PSK", "E"],
+];
+
 function rcModes() {
-  const grid = rcEl("div", { className: "rc-grid" });
-  grid.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";
-  for (const name of ["LSB", "USB", "AM", "CW", "RTTY", "FM", "PSK"])
-    grid.append(rcKey(name, () => rcSend({ set: "mode", value: name, rx: rcRx() }), () => rcMode()[0] === name));
-  grid.append(rcKey("DATA", () => rcSend({ set: "data", value: rcMode()[1] ? 0 : 1, rx: rcRx() }),
-    () => rcMode()[1], () => !["LSB", "USB", "FM"].includes(rcMode()[0])));
+  const grid = rcEl("div", { className: "rc-grid rc-modes" });
+  grid.style.gridTemplateColumns = "repeat(4, minmax(0, 1fr))";
+  for (const [name, code] of RC_MODE_KEYS)
+    grid.append(rcKey(name, () => rcSend({ set: "mode", value: name, rx: rcRx() }), () => String(rv("mode", rcRx())) === code));
   return rcFrame("Mode", grid);
 }
 
@@ -1198,7 +1211,7 @@ function rcBuild() {
   const band = m.two_rx ? rcFrame("Band", ...rcBands(0, "MAIN"), ...rcBands(1, "SUB")) : rcFrame("Band", ...rcBands(0));
   band.style.flex = "1 1 190px";
   const modes = rcModes();
-  modes.style.flex = "1 1 150px";
+  modes.style.flex = "1 1 230px";
   const meters = rcMeters();
   meters.style.flex = "2 1 260px";
   meters.classList.add("rc-meters");

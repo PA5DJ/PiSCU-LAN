@@ -8,7 +8,7 @@ goes through the dead man's switch (docs/RIG-CONTROL-ONDERZOEK.md, chapter 7).
 
 from __future__ import annotations
 
-from .models import BANDS, DATA_CODES, MODE_KEYS, MODE_OF, TONES, TX_MENUS, Model
+from .models import BANDS, DATA_CODES, MODE_CODES, MODE_KEYS, MODE_OF, TONES, TX_MENUS, Model
 
 
 class Refused(ValueError):
@@ -94,9 +94,9 @@ def command(model: Model, values: dict, request: dict) -> tuple[list[str], list[
             vfo = _vfo(model, values, request, r)
             return [f"{vfo}{band[1]:09d};"], [f"{vfo};", f"MD{r};"]
         case "mode":
-            if value not in MODE_KEYS:
+            if value not in MODE_CODES:
                 raise Refused("no such mode")
-            return [f"MD{r}{MODE_KEYS[value]};"], [f"MD{r};"]
+            return [f"MD{r}{MODE_CODES[value]};"], [f"MD{r};"]
         case "data":
             code = str(values.get("mode" + r, "2"))
             key, _ = MODE_OF.get(code, ("USB", False))

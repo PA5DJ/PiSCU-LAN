@@ -15,6 +15,11 @@ MODES = {
 }
 #: The mode keys of the panel and the MD code each sends. DATA is a key of its own: it turns the mode's data variant on.
 MODE_KEYS = {"LSB": "1", "USB": "2", "AM": "5", "CW": "3", "RTTY": "6", "FM": "4", "PSK": "E"}
+#: Every mode as the radio's MODE menu names it, with its MD code.
+MODE_CODES = MODE_KEYS | {
+    "CW-U": "3", "CW-L": "7", "AM-N": "D", "FM-N": "B", "DATA-L": "8", "DATA-U": "C", "DATA-FM": "A",
+    "D-FM-N": "F", "RTTY-L": "6", "RTTY-U": "9",
+}
 #: Each MD code as (mode key, DATA on).
 MODE_OF = {
     "1": ("LSB", False), "2": ("USB", False), "3": ("CW", False), "4": ("FM", False), "5": ("AM", False),

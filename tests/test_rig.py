@@ -72,6 +72,9 @@ def test_commands_are_built_from_checked_values():
     assert c({"set": "freq", "value": 7074000, "vfo": "a"}, values={"vfo": 1})[0] == ["FA007074000;"]
     assert c({"set": "band", "value": "40m"})[0] == ["FA007074000;"]
     assert c({"set": "mode", "value": "CW"})[0] == ["MD03;"]
+    # Every key of the radio's MODE menu.
+    assert [c({"set": "mode", "value": m})[0][0] for m in ("CW-L", "RTTY-U", "AM-N", "FM-N", "DATA-U", "D-FM-N")] == \
+        ["MD07;", "MD09;", "MD0D;", "MD0B;", "MD0C;", "MD0F;"]
     assert c({"set": "data", "value": 1}, values={"mode0": "2"})[0] == ["MD0C;"]
     assert c({"set": "data", "value": 0}, values={"mode0": "8"})[0] == ["MD01;"]
     assert c({"set": "af", "value": 200, "rx": 1}, FTDX101)[0] == ["AG1200;"]
