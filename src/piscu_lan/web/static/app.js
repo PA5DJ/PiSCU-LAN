@@ -707,9 +707,10 @@ function rcReceive() {
       rcSlider("SQL" + tag, "sql", rx, 0, 100, { vertical: true, shown: rcPct }));
   }
   const keys = rcEl("div", { className: "rc-grid" });
-  keys.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";
-  keys.append(rcCycle("AGC", "agc", RC_AGC, (v) => (v >= 4 ? 1 : v + 1)), rcToggle("NB", "nb", "cur"),
-    rcToggle("NR", "nr", "cur"));
+  keys.style.gridTemplateColumns = "repeat(2, minmax(0, 1fr))";
+  const agc = rcCycle("AGC", "agc", RC_AGC, (v) => (v >= 4 ? 1 : v + 1));
+  agc.style.gridColumn = "1 / -1"; // a row of its own: "AGC AUTO-M" does not fit in a third
+  keys.append(agc, rcToggle("NB", "nb", "cur"), rcToggle("NR", "nr", "cur"));
   const frame = rcFrame("Receive", sliders, keys);
   frame.style.flex = m.two_rx ? "2 1 300px" : "1 1 170px";
   return frame;
