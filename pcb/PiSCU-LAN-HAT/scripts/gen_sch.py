@@ -376,8 +376,8 @@ notes = [
  (300, 40, "D4 PWR (+5V), D8 SCOPE (GPIO22), D9 LAN/WIFI (GPIO27), D10 BT (GPIO17)."),
  (270, 134, "Fan 40 mm (4-draads, 5 V) op het afbreekdeel: PWM pin 33 (GPIO13) via Q2 open-drain,"),
  (270, 138, "dus omgekeerd: GPIO laag = vol toeren. Tacho pin 31 (GPIO6), interne pull-up."),
- (20, 172, "Voeding: 13.8V in -> zekering F1 -> ompoolbeveiliging Q1 -> TVS D2 -> ferriet FB1 -> TPS54340 buck ~620 kHz (RT 162k), 3.5 A -> 5.09 V naar J1 pin 2/4."),
- (20, 178, "EN-deler R5/R6: aan boven ~9 V, uit onder ~8 V. Compensatie R11/C16/C17: kantelfrequentie ~25 kHz. Terugkoppeling R7/R8: 0.8 V x (1 + 53k6/10k). Alle onderdelen op de onderkant."),
+ (20, 172, "Voeding: 13.8V in -> zekering F1 -> ompoolbeveiliging Q1 -> TVS D2 -> ferriet FB1 -> TPS54340 buck ~620 kHz (RT 162k), 3.5 A -> 5.16 V naar J1 pin 2/4."),
+ (20, 178, "EN-deler R5/R6 220k/33k: aan boven ~8,9 V, uit onder ~8,0 V. Compensatie R11/C16/C17: kantelfrequentie ~25 kHz. Terugkoppeling R7/R8: 0.8 V x (1 + 120k/22k) = 5,16 V. Alle onderdelen op de onderkant."),
 ]
 for x, y, t in notes:
     items.append(f'(text "{t}" (at {x} {y} 0) (effects (font (size 1.6 1.6)) (justify left bottom)) (uuid {U()}))')

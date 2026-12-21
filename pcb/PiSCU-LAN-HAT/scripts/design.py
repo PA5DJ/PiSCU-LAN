@@ -90,9 +90,9 @@ PARTS = {
         "Package_SO:Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias",
         {"1": "BOOT", "2": "VIN", "3": "EN", "4": "RT", "5": "FB", "6": "COMP",
          "7": "GND", "8": "SW", "9": "GND"}, {"MPN": "TI TPS54340DDAR"}),
- # EN divider: starts at about 9 V, stops below about 8 V
- "R5": ("Device:R", "226k", "Resistor_SMD:R_0805_2012Metric", {"1": "VIN", "2": "EN"}, {}),
- "R6": ("Device:R", "33k2", "Resistor_SMD:R_0805_2012Metric", {"1": "EN", "2": "GND"}, {}),
+ # EN divider (E12): starts at about 8.9 V, stops below about 8.0 V
+ "R5": ("Device:R", "220k", "Resistor_SMD:R_0805_2012Metric", {"1": "VIN", "2": "EN"}, {}),
+ "R6": ("Device:R", "33k", "Resistor_SMD:R_0805_2012Metric", {"1": "EN", "2": "GND"}, {}),
  "R10": ("Device:R", "162k", "Resistor_SMD:R_0805_2012Metric", {"1": "RT", "2": "GND"}, {}),
  "C5": ("Device:C", "100n", "Capacitor_SMD:C_0805_2012Metric", {"1": "BOOT", "2": "SW"}, {}),
  "D7": ("Device:D_Schottky", "MBRS340 (B34)", "Diode_SMD:D_SMC", {"1": "SW", "2": "GND"},
@@ -104,9 +104,9 @@ PARTS = {
  "C9": ("Device:C", "22u/10V X5R", "Capacitor_SMD:C_0805_2012Metric", {"1": "+5V", "2": "GND"}, {"MPN": "Murata GRM21BR61A226ME44"}),
  "C10": ("Device:C", "22u/10V X5R", "Capacitor_SMD:C_0805_2012Metric", {"1": "+5V", "2": "GND"}, {"MPN": "Murata GRM21BR61A226ME44"}),
  "C18": ("Device:C", "22u/10V X5R", "Capacitor_SMD:C_0805_2012Metric", {"1": "+5V", "2": "GND"}, {"MPN": "Murata GRM21BR61A226ME44"}),
- # Feedback: 0.8 V * (1 + 53k6/10k) = 5.09 V
- "R7": ("Device:R", "53k6", "Resistor_SMD:R_0805_2012Metric", {"1": "+5V", "2": "FB"}, {}),
- "R8": ("Device:R", "10k", "Resistor_SMD:R_0805_2012Metric", {"1": "FB", "2": "GND"}, {}),
+ # Feedback (E12): 0.8 V * (1 + 120k/22k) = 5.16 V
+ "R7": ("Device:R", "120k", "Resistor_SMD:R_0805_2012Metric", {"1": "+5V", "2": "FB"}, {}),
+ "R8": ("Device:R", "22k", "Resistor_SMD:R_0805_2012Metric", {"1": "FB", "2": "GND"}, {}),
  "C11": ("Device:C", "DNP (Cff)", "Capacitor_SMD:C_0805_2012Metric", {"1": "+5V", "2": "FB"}, {}),
  # Compensation, crossover about 25 kHz
  "R11": ("Device:R", "12k1", "Resistor_SMD:R_0805_2012Metric", {"1": "COMP", "2": "COMP_RC"}, {}),
