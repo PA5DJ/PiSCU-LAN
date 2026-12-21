@@ -166,10 +166,25 @@ main:has(> #radio:not([hidden])) { max-width: 1600px; }
 .rc-scopebar label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; font-size: 14px; }
 .rc-scopebar select { display: inline-block; width: auto; min-height: 32px; margin: 0; padding: 2px 6px; font-size: 14px; }
 .rc-scopebar #rc-full { margin-left: auto; }
-/* Full screen: the radio panel alone, on the page's own background, taller scope. */
-#radio:fullscreen { overflow-y: auto; padding: 12px max(12px, calc(50vw - 640px)); background: var(--bg); color: var(--ink); }
-#radio:fullscreen #spectrum { height: 200px; }
-#radio:fullscreen #waterfall { height: 260px; }
+/* The warning before the tuner transmits. */
+#rc-warn { max-width: min(480px, 92vw); padding: 20px 22px; color: var(--ink); background: var(--panel);
+  border: 3px solid var(--warn); border-radius: 10px; box-shadow: 0 10px 40px #000a; }
+#rc-warn::backdrop { background: #000a; }
+#rc-warn h2 { margin: 0 0 10px; color: var(--warn); font-size: 20px; }
+#rc-warn p { margin: 0 0 10px; line-height: 1.45; }
+#rc-warn .rc-warn-check { padding: 8px 10px; border-left: 4px solid var(--warn); background: var(--title); }
+#rc-warn .rc-warn-keys { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+#rc-warn .rc-warn-go { background: var(--warn); border-color: var(--warn); color: #fff; font-weight: 700; }
+/* Full screen: the radio panel alone, on the page's own background, over the whole screen. The keys
+   keep their height; the scope and waterfall take the rest of it (2 : 3), with a minimum, below which
+   the page scrolls. */
+#radio:fullscreen { display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; overflow-y: auto;
+  padding: 10px 14px; background: var(--bg); color: var(--ink); }
+#radio:fullscreen > * { flex: 0 0 auto; }
+#radio:fullscreen > #scope-frame { flex: 1 1 0; min-height: 260px; display: flex; flex-direction: column; }
+#radio:fullscreen #spectrum { flex: 2 1 0; min-height: 90px; height: auto; }
+#radio:fullscreen #waterfall { flex: 3 1 0; min-height: 120px; height: auto; }
+#radio:fullscreen #axis { flex: 0 0 auto; }
 #radio { --on: light-dark(#96dc96, #3f8f4f); --key: light-dark(#f0f0f0, #2a3a3f); --keyline: light-dark(#a0a0a0, #56686d); }
 .rc { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; font: 13px/1.3 Arial, system-ui, sans-serif; }
 .rc-row { display: flex; gap: 6px; align-items: stretch; }

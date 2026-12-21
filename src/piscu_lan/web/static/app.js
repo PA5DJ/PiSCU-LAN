@@ -866,9 +866,19 @@ function rcRf() {
     rcCycle("", "preamp", ["P.AMP", "AMP1", "AMP2"], (v) => (v + 1) % 3),
     rcCycle("ATT", "att", ["OFF", "6dB", "12dB", "18dB"], (v) => (v + 1) % 4),
     rcKey("IP+", () => rcSend({ set: "preamp", value: 0, rx: rcRx() }), () => rv("preamp", rcRx()) === 0),
-    rcToggle("TUNER", "tuner"),
+    // Switching the tuner on, and a tune, ask first: an external tuner or amplifier may not be set for it.
+    rcKey("TUNER", async () => {
+      const on = !rv("tuner");
+      if (on && !await rcWarn("This switches the radio's internal tuner on. Its next tune transmits a carrier.",
+        "Switch the tuner on")) return;
+      rcSend({ set: "tuner", value: on ? 1 : 0, rx: 0 });
+    }, () => rv("tuner"), () => rcDead("tuner")),
     // A tune transmits a few seconds; the radio stops it by itself, a second press stops it sooner.
-    rcKey("TUNE", () => rcSend({ set: "tune" }), () => rv("tuner") === 2),
+    rcKey("TUNE", async () => {
+      if (rv("tuner") !== 2 && !await rcWarn("TUNE makes the radio transmit a carrier for a few seconds while the internal tuner tunes.",
+        "Transmit and tune")) return;
+      rcSend({ set: "tune" });
+    }, () => rv("tuner") === 2),
   ];
   if (m.antennas) keys.push(rcCycle("ANT", "ant", ["", "1", "2", "3"], (v) => (v % m.antennas) + 1, "radio"));
   const frame = rcFrame("RF", ...keys);
@@ -1496,6 +1506,17 @@ function pttUp() {
   clearInterval(sound.repeat);
   pttSend(false);
   soundShow();
+}
+
+// The warning before the tuner transmits: true only when the operator chose to go on.
+function rcWarn(text, go) {
+  const box = $("rc-warn");
+  if (box.open) return Promise.resolve(false); // one question at a time
+  $("rc-warn-text").textContent = text;
+  $("rc-warn-go").textContent = go;
+  box.returnValue = "cancel";
+  box.showModal();
+  return new Promise((done) => box.addEventListener("close", () => done(box.returnValue === "go"), { once: true }));
 }
 
 // Full screen: the radio panel alone. Browsers without it for a page (the iPhone) get no key.

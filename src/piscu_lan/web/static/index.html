@@ -238,6 +238,18 @@
       <canvas id="waterfall" width="850" height="300" role="img" aria-label="Waterfall, newest at the top"></canvas>
     </div>
     <div id="rc" class="rc"></div>
+    <dialog id="rc-warn" aria-labelledby="rc-warn-title">
+      <form method="dialog">
+        <h2 id="rc-warn-title">⚠ The radio will transmit</h2>
+        <p id="rc-warn-text"></p>
+        <p class="rc-warn-check">Using an <strong>external tuner</strong> or an <strong>amplifier</strong>? Make sure they are
+          set for this first: bypass or switch off the amplifier, and check that the antenna and the power are right.</p>
+        <div class="rc-warn-keys">
+          <button type="submit" value="cancel" autofocus>Cancel</button>
+          <button type="submit" value="go" id="rc-warn-go" class="rc-warn-go"></button>
+        </div>
+      </form>
+    </dialog>
   </section>
 
   <section id="settings" hidden>
