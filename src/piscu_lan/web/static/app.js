@@ -346,8 +346,8 @@ function drawAudio(af, centre) {
   const [mode] = rcMode(), width = rcFilterWidth();
   if (!centre && (mode === "CW")) centre = 700; // the CW pitch, when the radio does not give it
   if (!centre && (mode === "LSB" || mode === "USB")) centre = 1500 + (rv("shift", rcRx()) || 0);
-  const filter = centre && width ? [centre - width / 2, centre + width / 2] : null;
-  // 0..4000 Hz, widened so that the whole filter fits (4000 Hz around 1500 Hz starts below 0 Hz).
+  const filter = centre && width ? rcAudioEdges(centre, width) : null;
+  // 0..4000 Hz, widened so that the whole filter fits.
   const margin = 150, from = Math.min(0, filter ? filter[0] - margin : 0);
   const to = Math.max(AUDIO_TOP, filter ? filter[1] + margin : 0);
   const x = (hz) => (hz - from) / (to - from) * w;
@@ -404,10 +404,23 @@ function rcFilterWidth() {
 // The receive filter: the radio's own filter centre, and the width set on the panel ("default":
 // the FTDX10's own default, which depends on the roofing filter: taken as 2400 Hz in SSB, 3000 Hz in
 // DATA and 500 Hz in CW). [from, to] in Hz, or null.
-function rcPassband(centre) {
+function rcPassband(centre, vfo) {
   if (!centre || !rig) return null;
   const width = rcFilterWidth();
-  return width ? [centre - width / 2, centre + width / 2] : null;
+  if (!width) return null;
+  const [mode] = rcMode(), sideband = mode === "LSB" || mode === "USB";
+  if (!sideband || !vfo || Math.abs(centre - vfo) > 5000) return [centre - width / 2, centre + width / 2];
+  // In audio, as the passband window draws it; then back to the band, on the side of the sideband.
+  const [lo, hi] = rcAudioEdges(Math.abs(centre - vfo), width), up = centre >= vfo;
+  return up ? [vfo + lo, vfo + hi] : [vfo - hi, vfo - lo];
+}
+
+// The filter's edges in audio Hz. The radio gives 1500 Hz (plus the shift) as the centre at every
+// width, but a filter cannot pass below 0 Hz: the audio spectrum shows that a 4000 Hz filter passes
+// up to 4000 Hz, so a filter that would start below 0 Hz starts at 0 Hz and keeps its width.
+function rcAudioEdges(centre, width) {
+  const lo = centre - width / 2;
+  return lo < 0 ? [0, width] : [lo, lo + width];
 }
 
 function drawScope(row, vfo, low, high, passband) {
@@ -485,7 +498,7 @@ function showScope(row, frame, vfo, low, high, mode, filter, af) {
   $("no-scope").hidden = row.length > 0;
   drawAxis(low, high);
   if (row.length && frame !== lastFrame) {
-    drawScope(row, vfo, low, high, rcPassband(filter));
+    drawScope(row, vfo, low, high, rcPassband(filter, vfo));
     drawAudio(af, filter && vfo ? Math.abs(filter - vfo) : 0);
   }
   lastFrame = frame;
