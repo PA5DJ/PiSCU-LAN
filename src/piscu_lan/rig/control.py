@@ -152,6 +152,9 @@ def command(model: Model, values: dict, request: dict) -> tuple[list[str], list[
             return [f"RF{r}{value};"], [f"RF{r};", f"SH{r};"]
         case "notch":
             return [f"BP{r}0{_int(value, 0, 1):03d};"], [f"BP{r}0;"]
+        case "pitch":
+            # The CW key pitch in Hz: KP00 = 300 Hz .. KP75 = 1050 Hz, in 10 Hz steps.
+            return [f"KP{(_int(value, 300, 1050) - 300) // 10:02d};"], ["KP;"]
         case "notch_hz":
             return [f"BP{r}1{_int(value, 1, 320):03d};"], [f"BP{r}1;"]
         case "power":

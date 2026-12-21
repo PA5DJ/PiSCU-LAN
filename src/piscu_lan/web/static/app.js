@@ -347,11 +347,13 @@ function drawAudio(af, centre) {
   const [mode] = rcMode(), width = rcFilterWidth(), sideband = mode === "LSB" || mode === "USB";
   if (mode === "CW") centre = rcPitch(centre); // in CW the filter lies around the pitch, as KP gives it
   if (!centre && sideband) centre = 1500 + (rv("shift", rcRx()) || 0);
-  const filter = !centre || !width ? null : sideband ? rcFilterAudio(centre, width) : rcAudioEdges(centre, width);
+  const rtty = mode === "RTTY" && width ? rcRtty(width) : null;
+  if (rtty) centre = rtty.middle;
+  const filter = !centre || !width ? null : rtty ? rtty.filter : sideband ? rcFilterAudio(centre, width) : rcAudioEdges(centre, width);
   // A fixed scale, as on the radio: 0 is the middle of the filter without the shift (1500 Hz of audio,
   // more for a filter wider than 3000 Hz; the pitch in CW), 3.5 kHz on both sides. The filter moves over
   // it with the shift; the scale only moves when the width or the mode changes it.
-  const mid = !sideband ? (filter ? (filter[0] + filter[1]) / 2 : centre || 700)
+  const mid = rtty ? (rtty.mark + rtty.space) / 2 : !sideband ? (filter ? (filter[0] + filter[1]) / 2 : centre || 700)
     : width ? rcAudioEdges(1500, width).reduce((a, b) => a + b) / 2 : 1500;
   const from = mid - 3500, to = mid + 3500;
   const x = (hz) => (hz - from) / (to - from) * w;
@@ -395,6 +397,16 @@ function drawAudio(af, centre) {
     g.textAlign = "center";
     g.fillText("P", x(centre), 9);
   }
+  // In RTTY the mark and the space, as the radio marks them with M and S.
+  if (rtty) {
+    g.fillStyle = "#f0a030";
+    g.font = "bold 9px ui-monospace, monospace";
+    g.textAlign = "center";
+    for (const [hz, name] of [[rtty.mark, "M"], [rtty.space, "S"]]) {
+      g.fillRect(Math.round(x(hz)), 11, 1, h - 26);
+      g.fillText(name, x(hz), 9);
+    }
+  }
   // The scale: a tick every 500 Hz, numbers every 1000 Hz from the middle, as the radio shows them.
   g.fillStyle = "#ffffff99";
   g.fillRect(0, h - 15, w, 1);
@@ -406,7 +418,7 @@ function drawAudio(af, centre) {
     if (big) g.fillText(hz === mid ? "0" : (Math.abs(hz - mid) / 1000).toFixed(1), x(hz), h - 2);
   }
   const roofName = roofing ? (roofing >= 1000 ? `${roofing / 1000} kHz` : `${roofing} Hz`) : "";
-  const shift = sideband && centre ? centre - 1500 : 0;
+  const shift = rtty ? rv("shift", rcRx()) || 0 : sideband && centre ? centre - 1500 : 0;
   box.querySelector("span").textContent = [width ? `WIDTH ${width} Hz` : "", shift ? `SHIFT ${shift > 0 ? "+" : ""}${shift} Hz` : "",
     roofName ? `ROOFING ${roofName}` : ""].filter(Boolean).join("   ");
 }
@@ -422,7 +434,16 @@ function rcRoofingHz() {
 function rcFilterWidth() {
   const [mode, data] = rcMode(), widths = rcWidths();
   if (!widths.length) return 0;
-  return widths[rv("width", rcRx())] || (data ? 3000 : { LSB: 2400, USB: 2400, CW: 500 }[mode] || 0);
+  return widths[rv("width", rcRx())] || (data ? 3000 : { LSB: 2400, USB: 2400, CW: 500, RTTY: 500 }[mode] || 0);
+}
+
+// RTTY as the passband window draws it, in Hz of the window where the VFO (the mark) lies at 2125 Hz:
+// the mark (M), the space (S) 170 Hz above it in RTTY-U and below it in RTTY-L, and the filter
+// between them, moved by the shift. The radio's default mark tone and shift are taken.
+function rcRtty(width) {
+  const mark = 2125, space = String(rv("mode", rcRx())) === "6" ? mark - 170 : mark + 170;
+  const middle = (mark + space) / 2 + (rv("shift", rcRx()) || 0);
+  return { mark, space, middle, filter: [middle - width / 2, middle + width / 2] };
 }
 
 // The receive filter: the radio's own filter centre, and the width set on the panel ("default":
@@ -438,6 +459,10 @@ function rcPassband(centre, vfo) {
   const width = rcFilterWidth();
   if (!width) return null;
   const [mode] = rcMode(), sideband = mode === "LSB" || mode === "USB";
+  if (mode === "RTTY" && vfo) {
+    const [lo, hi] = rcRtty(width).filter;
+    return [vfo + lo - 2125, vfo + hi - 2125];
+  }
   if (mode === "CW" && vfo && Math.abs(centre - vfo) <= 5000) {
     // The filter around the pitch, as the passband window draws it. A signal on the VFO gives the pitch:
     // audio a is the VFO + (a - pitch) in CW-U, the VFO - (a - pitch) in CW-L.
@@ -1115,7 +1140,7 @@ function rcTransmit() {
 
 function rcWidths() {
   const [mode, data] = rcMode();
-  if (mode === "CW") return rig.model.widths.cw;
+  if (mode === "CW" || mode === "RTTY") return rig.model.widths.cw; // RTTY has the CW column of SH
   if (mode !== "LSB" && mode !== "USB") return [];
   return data ? rig.model.widths.data || [] : rig.model.widths.ssb;
 }
@@ -1128,6 +1153,7 @@ function rcFilter() {
     }),
     rcSlider("Shift", "shift", "cur", -1200, 1200, { step: 20, shown: (v) => `${v > 0 ? "+" : ""}${v} Hz`, reset: 0 }),
     rcSlider("Notch", "notch_hz", "cur", 1, 320, { shown: (v) => `${v * 10} Hz`, reset: 150 }),
+    rcSlider("Pitch", "pitch", undefined, 300, 1050, { step: 10, shown: (v) => `${v} Hz`, reset: 700 }),
   ];
   const keys = rcEl("div", { className: "rc-grid" });
   keys.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";

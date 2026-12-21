@@ -121,8 +121,8 @@ class Model:
         return _DEAD_FTDX10.get("DATA" if data and mode in ("LSB", "USB") else mode, ())
 
     def widths(self, mode: str, data: bool) -> tuple[int, ...]:
-        """The SH table of this mode; empty where the manual gives none (AM, FM, RTTY) or it is not known."""
-        if mode == "CW":
+        """The SH table of this mode; empty where the manual gives none (AM, FM) or it is not known."""
+        if mode in ("CW", "RTTY"):  # RTTY has the CW column of the SH table
             return self.cw_widths
         if mode in ("LSB", "USB"):
             return self.data_widths if data else self.ssb_widths

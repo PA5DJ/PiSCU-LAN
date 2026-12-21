@@ -72,6 +72,8 @@ def test_commands_are_built_from_checked_values():
     assert c({"set": "freq", "value": 7074000, "vfo": "a"}, values={"vfo": 1})[0] == ["FA007074000;"]
     assert c({"set": "band", "value": "40m"})[0] == ["FA007074000;"]
     assert c({"set": "mode", "value": "CW"})[0] == ["MD03;"]
+    assert c({"set": "pitch", "value": 700}) == (["KP40;"], ["KP;"])
+    assert c({"set": "pitch", "value": 300})[0] == ["KP00;"] and c({"set": "pitch", "value": 1050})[0] == ["KP75;"]
     # Every key of the radio's MODE menu.
     assert [c({"set": "mode", "value": m})[0][0] for m in ("CW-L", "RTTY-U", "AM-N", "FM-N", "DATA-U", "D-FM-N")] == \
         ["MD07;", "MD09;", "MD0D;", "MD0B;", "MD0C;", "MD0F;"]
@@ -270,4 +272,5 @@ def test_data_uses_the_psk_widths_on_the_ftdx10_only():
     assert data[1] == 50 and data[16] == 2000 and data[-1] == 3000 and len(data) == 19
     assert MODELS["FTDX10"].widths("USB", False)[16] == 2600
     assert MODELS["FTDX101D"].widths("USB", True) == ()  # not checked: no table
+    assert MODELS["FTDX10"].widths("RTTY", False) == MODELS["FTDX10"].widths("CW", False)  # the same SH column
     assert MODELS["FTDX10"].info()["widths"]["data"] == list(data)
