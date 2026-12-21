@@ -774,9 +774,35 @@ function rcPop(label, ...children) {
   const box = rcEl("details", { className: "rc-pop" });
   const key = rcEl("summary", { className: "rc-key", textContent: `${label} ▾` });
   box.append(key, rcEl("div", {}, ...children));
+  box.addEventListener("toggle", () => { if (box.open) rcPlace(box); });
   rigViews.push(() => { key.classList.toggle("busy", rcBusy()); });
   return box;
 }
+
+// An open window goes where the page has room: under its key, or above it when there is more room
+// there, and moved sideways to stay inside the window; when neither side has room, it scrolls.
+function rcPlace(box) {
+  const pop = box.lastElementChild;
+  pop.style.top = pop.style.bottom = pop.style.left = pop.style.maxHeight = pop.style.overflowY = "";
+  if (getComputedStyle(pop).position !== "absolute") return; // a phone: in line with the page
+  pop.style.left = "0";
+  const margin = 8, key = box.getBoundingClientRect(), height = pop.offsetHeight, width = pop.offsetWidth;
+  const below = innerHeight - key.bottom - margin, above = key.top - margin;
+  if (height > below && above > below) {
+    pop.style.top = "auto";
+    pop.style.bottom = "100%";
+  }
+  const room = Math.max(above, below);
+  if (height > room) {
+    pop.style.maxHeight = `${Math.max(room, 120)}px`;
+    pop.style.overflowY = "auto";
+  }
+  const right = key.left + width - (document.documentElement.clientWidth - margin);
+  const shift = right > 0 ? Math.min(right, key.left - margin) : 0;
+  pop.style.left = `${-shift}px`;
+}
+
+addEventListener("resize", () => { for (const box of document.querySelectorAll("#rc details.rc-pop[open]")) rcPlace(box); });
 
 // One of the FTDX10's TX audio menus as a slider.
 function rcMenuSlider(label, key, shown, off) {
@@ -1051,6 +1077,7 @@ $("rc-start").onclick = () => {
   if (rig.control) { pttUp(); return rcSend({ set: "control", value: 0 }); }
   if (rig.user && !confirm(`This closes the connection of ${rig.user}. Start control?`)) return;
   rcSend({ set: "control", value: 1 });
+  if (!sound) soundStart().ctx.resume(); // you hear the radio at once; the click lets the page play sound
 };
 $("rc-power").onclick = () => {
   if (!rig || !rig.control) return;

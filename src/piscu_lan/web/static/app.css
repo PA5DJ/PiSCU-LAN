@@ -224,7 +224,6 @@ main:has(> #radio:not([hidden])) { max-width: 1600px; }
 .rc-pop > summary.rc-key { display: flex; align-items: center; justify-content: center; font-size: 12px; }
 .rc-pop[open] > summary.rc-key { background: var(--on); }
 .rc-pop[open] > div { min-width: 360px !important; max-width: min(460px, 92vw); gap: 8px !important; }
-.rc-sets > .rc-pop:last-child[open] > div { left: auto !important; right: 0; }
 .rc-choices { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px; align-items: center; font-size: 12px; }
 .rc-choices .rc-key { padding: 2px 4px; font-size: 12px; }
 .rc-pop .rc-hslider { grid-template-columns: 76px minmax(0, 1fr) 64px; }
