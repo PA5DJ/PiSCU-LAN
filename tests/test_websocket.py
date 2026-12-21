@@ -222,3 +222,21 @@ def test_open_sockets_are_limited(tmp_path, monkeypatch):
             c.close()
 
     with_app(tmp_path, test, "")
+
+
+def test_a_cancelled_receive_leaves_no_task_waiting():
+    # A handler that is cancelled while it waits for a message (the page goes away) must not leave
+    # the queue's get() behind: asyncio would log "Task was destroyed but it is pending!".
+    async def main():
+        reader = asyncio.StreamReader()
+        ws = http.WebSocket(reader, None)
+        waiting = asyncio.ensure_future(ws.receive())
+        await asyncio.sleep(0)
+        before = asyncio.all_tasks() - {asyncio.current_task(), waiting}
+        assert before  # the get() and the wait for closing
+        waiting.cancel()
+        await asyncio.gather(waiting, return_exceptions=True)
+        await asyncio.sleep(0)
+        assert all(task.done() for task in before)
+
+    asyncio.run(main())

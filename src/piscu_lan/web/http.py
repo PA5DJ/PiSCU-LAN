@@ -135,9 +135,10 @@ class WebSocket:
             await asyncio.wait({get, closed}, return_when=asyncio.FIRST_COMPLETED)
         finally:
             closed.cancel()
-        if get.done():
+            if not get.done():  # also when this receive is cancelled: no task is left waiting on the queue
+                get.cancel()
+        if get.done() and not get.cancelled():
             return get.result()
-        get.cancel()
         raise Closed("closed")
 
     async def close(self, code: int = 1000, reason: str = "") -> None:

@@ -613,6 +613,19 @@ function rcTune(hz, vfo, rx) {
   rcSend({ set: "freq", value: Math.round(hz), ...(vfo ? { vfo } : {}), rx: rx ?? rcRx() });
 }
 
+// The wheel steps from where the last turn went, not from the frequency the radio last reported:
+// that comes a moment later, and every notch in between would step from the same place again.
+// Notches that come quickly are sent together.
+let rcWheel = { key: "", hz: 0, at: 0, timer: 0 };
+function rcWheelTune(event, key, from, vfo, rx) {
+  event.preventDefault();
+  if (!from || rcBusy() || !event.deltaY) return;
+  const now = performance.now(), step = rcStep();
+  const base = rcWheel.key === key && now - rcWheel.at < 800 ? rcWheel.hz : Math.round(from / step) * step;
+  Object.assign(rcWheel, { key, hz: base + Math.sign(-event.deltaY) * step, at: now });
+  if (!rcWheel.timer) rcWheel.timer = setTimeout(() => { rcWheel.timer = 0; rcTune(rcWheel.hz, vfo, rx); }, 40);
+}
+
 // One VFO: its name, its frequency (type it, or turn the wheel over it), and the S meter.
 function rcVfo(label, key, vfo, rx, selected) {
   const field = rcEl("input", { className: "rc-freq", inputMode: "decimal", autocomplete: "off" });
@@ -622,11 +635,7 @@ function rcVfo(label, key, vfo, rx, selected) {
     if (event.key === "Enter") { rcTune(rcParse(field.value), vfo, rx); field.blur(); }
     if (event.key === "Escape") field.blur();
   };
-  field.onwheel = (event) => {
-    event.preventDefault();
-    const now = rv(key);
-    if (now) rcTune(Math.round(now / rcStep()) * rcStep() + Math.sign(-event.deltaY) * rcStep(), vfo, rx);
-  };
+  field.onwheel = (event) => rcWheelTune(event, key, rv(key), vfo, rx);
   rigViews.push(() => {
     if (document.activeElement !== field) field.value = rcHz(rv(key));
     field.classList.toggle("other", !selected());
@@ -787,7 +796,7 @@ function rcPlace(box) {
   if (getComputedStyle(pop).position !== "absolute") return; // a phone: in line with the page
   pop.style.left = "0";
   const margin = 8, key = box.getBoundingClientRect(), height = pop.offsetHeight, width = pop.offsetWidth;
-  const below = innerHeight - key.bottom - margin, above = key.top - margin;
+  const below = rcViewBottom() - key.bottom - margin, above = key.top - margin;
   if (height > below && above > below) {
     pop.style.top = "auto";
     pop.style.bottom = "100%";
@@ -800,6 +809,14 @@ function rcPlace(box) {
   const right = key.left + width - (document.documentElement.clientWidth - margin);
   const shift = right > 0 ? Math.min(right, key.left - margin) : 0;
   pop.style.left = `${-shift}px`;
+}
+
+// The bottom of the page that can be seen: a browser window taller than the screen hides its lower
+// part behind the taskbar, though the page still counts it as in view.
+function rcViewBottom() {
+  if (!outerHeight || !screen.availHeight || document.fullscreenElement || matchMedia("(display-mode: fullscreen)").matches) return innerHeight;
+  const hidden = screenY + outerHeight - ((screen.availTop ?? 0) + screen.availHeight);
+  return innerHeight - Math.min(Math.max(hidden, 0), innerHeight / 2);
 }
 
 addEventListener("resize", () => { for (const box of document.querySelectorAll("#rc details.rc-pop[open]")) rcPlace(box); });
@@ -1100,9 +1117,8 @@ for (const id of ["spectrum", "waterfall"]) {
     rcTune(Math.round(hz / rcStep()) * rcStep());
   });
   $(id).addEventListener("wheel", (event) => {
-    if ($("radio").hidden || !rig || !rcFreq()) return;
-    event.preventDefault();
-    rcTune(Math.round(rcFreq() / rcStep()) * rcStep() + Math.sign(-event.deltaY) * rcStep());
+    if ($("radio").hidden || !rig) return;
+    rcWheelTune(event, `scope${rcRx()}`, rcFreq());
   }, { passive: false });
 }
 
