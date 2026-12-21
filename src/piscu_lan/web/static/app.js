@@ -334,7 +334,7 @@ function drawAxis(low, high) {
 }
 
 // The passband window in the Filter frame, as on the radio: the audio spectrum the frame carries
-// (FTDX10: 200 points over 0..4000 Hz, point 0 is DC) and the filter over it in red. ``centre``: the
+// (FTDX10: 200 points over 0..4000 Hz, point 0 is DC) and the filter over it in red, always whole. ``centre``: the
 // filter's audio frequency, from the radio's filter centre and VFO (it holds the shift); 0 if not known.
 const AUDIO_TOP = 4000;
 function drawAudio(af, centre) {
@@ -343,9 +343,16 @@ function drawAudio(af, centre) {
   box.hidden = !(af && af.length > 1);
   if (box.hidden) return;
   const c = box.querySelector("canvas"), g = c.getContext("2d"), w = c.width, h = c.height;
+  const [mode] = rcMode(), width = rcFilterWidth();
+  if (!centre && (mode === "CW")) centre = 700; // the CW pitch, when the radio does not give it
+  if (!centre && (mode === "LSB" || mode === "USB")) centre = 1500 + (rv("shift", rcRx()) || 0);
+  const filter = centre && width ? [centre - width / 2, centre + width / 2] : null;
+  // 0..4000 Hz, widened so that the whole filter fits (4000 Hz around 1500 Hz starts below 0 Hz).
+  const margin = 150, from = Math.min(0, filter ? filter[0] - margin : 0);
+  const to = Math.max(AUDIO_TOP, filter ? filter[1] + margin : 0);
+  const x = (hz) => (hz - from) / (to - from) * w;
   const points = [...af].slice(1), noise = 255 - [...points].sort((a, b) => a - b)[points.length >> 1];
   const level = (v) => Math.max(0, Math.min(255, (255 - v - noise + 12) * 1.6));
-  const x = (hz) => hz / AUDIO_TOP * w;
   g.clearRect(0, 0, w, h);
   g.beginPath();
   g.moveTo(x(20), h);
@@ -353,11 +360,8 @@ function drawAudio(af, centre) {
   g.lineTo(x(AUDIO_TOP), h);
   g.fillStyle = "#8a9a9e";
   g.fill();
-  const [mode] = rcMode(), width = rcFilterWidth();
-  if (!centre && (mode === "CW")) centre = 700; // the CW pitch, when the radio does not give it
-  if (!centre && (mode === "LSB" || mode === "USB")) centre = 1500 + (rv("shift", rcRx()) || 0);
-  if (centre && width) {
-    const a = x(centre - width / 2), b = x(centre + width / 2), slope = Math.min(8, (b - a) / 6);
+  if (filter) {
+    const a = x(filter[0]), b = x(filter[1]), slope = Math.min(8, (b - a) / 6);
     g.beginPath();
     g.moveTo(0, h - 3);
     g.lineTo(a, h - 3);
