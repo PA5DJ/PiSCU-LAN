@@ -1065,16 +1065,20 @@ function rcInput(data) {
 function rcMicSet() {
   const parts = [rcSlider("MIC gain", "mic", undefined, 0, 100, { shown: rcPct })];
   if (rig.model.tx_audio) {
+    // The SSB settings act in LSB/USB, the DATA ones in DATA-L/U and PSK.
+    const notSsb = () => rcBpfKey() !== "bpf_ssb", notData = () => rcBpfKey() !== "bpf_data";
     parts.unshift(
-      rcChoices("MOD", ["MIC", "REAR", "USB"], () => rcInput(false), (v) => rcSend({ set: "mod_input", value: v })),
-      rcChoices("DATA MOD", ["MIC", "REAR", "USB"], () => rcInput(true), (v) => rcSend({ set: "mod_input", value: v, data: true })));
+      rcChoices("MOD", ["MIC", "REAR", "USB"], () => rcInput(false), (v) => rcSend({ set: "mod_input", value: v }), notSsb),
+      rcChoices("DATA MOD", ["MIC", "REAR", "USB"], () => rcInput(true), (v) => rcSend({ set: "mod_input", value: v, data: true }),
+        notData));
     parts.push(
-      rcMenuSlider("SSB rear", "mod_gain", rcPct),
-      rcMenuSlider("DATA rear", "data_gain", rcPct),
+      rcMenuSlider("SSB rear", "mod_gain", rcPct, notSsb),
+      rcMenuSlider("DATA rear", "data_gain", rcPct, notData),
       rcChoices("TX BPF", RC_BPF, () => (rcBpfKey() ? rv(rcBpfKey()) : -1),
         (v) => rcSend({ set: "menu", key: rcBpfKey(), value: v }), () => !rcBpfKey()),
       rcSlider("AMC level", "amc", undefined, 1, 100, { shown: rcPct }),
-      rcChoices("AMC release", ["FAST", "MID", "SLOW"], () => rv("amc_release"), (v) => rcSend({ set: "menu", key: "amc_release", value: v })),
+      rcChoices("AMC release", ["FAST", "MID", "SLOW"], () => rv("amc_release"), (v) => rcSend({ set: "menu", key: "amc_release", value: v }),
+        () => rcDead("amc")),
       rcEl("p", { className: "rc-note", textContent: "TX BPF is the passband of the mode the radio is in (SSB, AM or DATA); none in CW, FM and RTTY." }));
   }
   return rcPop("MIC SET", ...parts);
@@ -1111,9 +1115,9 @@ document.addEventListener("click", (event) => {
 });
 
 function rcVoxSet() {
-  return rcPop("VOX SET",
-    rcSlider("VOX gain", "vox_gain", undefined, 0, 100, { shown: rcPct }),
-    rcSlider("Anti-VOX", "anti_vox", undefined, 1, 100, { shown: rcPct }));
+  return rcPop("VOX SET", // nothing to set where the radio has no VOX (CW, RTTY)
+    rcSlider("VOX gain", "vox_gain", undefined, 0, 100, { shown: rcPct, off: () => rcDead("vox") }),
+    rcSlider("Anti-VOX", "anti_vox", undefined, 1, 100, { shown: rcPct, off: () => rcDead("vox") }));
 }
 
 function rcTransmit() {
@@ -1127,7 +1131,7 @@ function rcTransmit() {
   if (m.tx_audio) {
     keys.append(rcToggle("PROC", "proc"), rcToggle("MONI", "moni"), rcToggle("EQ", "eq"));
     parts.push(
-      rcSlider("PROC lvl", "proc_level", undefined, 0, 100, { shown: rcPct }),
+      rcSlider("PROC lvl", "proc_level", undefined, 0, 100, { shown: rcPct, off: () => !rv("proc") || rcDead("proc") }),
       rcSlider("MONI lvl", "moni_level", undefined, 0, 100, { shown: rcPct, off: () => !rv("moni") }));
   }
   const sets = rcEl("div", { className: "rc-grid rc-sets" });
@@ -1152,8 +1156,10 @@ function rcFilter() {
       shown: (i) => (rcWidths()[i] ? `${rcWidths()[i]} Hz` : "default"), off: () => !rcWidths().length, reset: 0,
     }),
     rcSlider("Shift", "shift", "cur", -1200, 1200, { step: 20, shown: (v) => `${v > 0 ? "+" : ""}${v} Hz`, reset: 0 }),
-    rcSlider("Notch", "notch_hz", "cur", 1, 320, { shown: (v) => `${v * 10} Hz`, reset: 150 }),
-    rcSlider("Pitch", "pitch", undefined, 300, 1050, { step: 10, shown: (v) => `${v} Hz`, reset: 700 }),
+    rcSlider("Notch", "notch_hz", "cur", 1, 320, { shown: (v) => `${v * 10} Hz`, reset: 150, off: () => !rv("notch", rcRx()) }),
+    rcSlider("Pitch", "pitch", undefined, 300, 1050, {
+      step: 10, shown: (v) => `${v} Hz`, reset: 700, off: () => rcMode()[0] !== "CW", // the key pitch is for CW only
+    }),
   ];
   const keys = rcEl("div", { className: "rc-grid" });
   keys.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";

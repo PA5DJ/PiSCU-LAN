@@ -273,4 +273,12 @@ def test_data_uses_the_psk_widths_on_the_ftdx10_only():
     assert MODELS["FTDX10"].widths("USB", False)[16] == 2600
     assert MODELS["FTDX101D"].widths("USB", True) == ()  # not checked: no table
     assert MODELS["FTDX10"].widths("RTTY", False) == MODELS["FTDX10"].widths("CW", False)  # the same SH column
+
     assert MODELS["FTDX10"].info()["widths"]["data"] == list(data)
+
+
+def test_what_the_ftdx10_refuses_per_mode():
+    m = MODELS["FTDX10"]
+    assert "vox" in m.dead("CW", False) and "vox" in m.dead("RTTY", False) and "vox" not in m.dead("USB", False)
+    assert set(m.dead("PSK", False)) == {"eq", "proc"} and m.dead("USB", False) == ()
+    assert MODELS["FT-710"].dead("CW", False) == ()

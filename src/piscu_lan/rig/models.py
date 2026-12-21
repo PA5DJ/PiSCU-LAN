@@ -81,12 +81,14 @@ for _first, _eq in ((2, "eq"), (11, "peq")):
 TX_MENU_KEYS = {menu: key for key, (menu, *_rest) in TX_MENUS.items()}
 
 #: What the FTDX10 refuses per mode (measured): the panel greys these. Other models: nothing greyed.
+#: VOX is refused in CW and RTTY (2026-12-21), which greys its gain and anti-VOX with it.
 _DEAD_FTDX10 = {
-    "CW": ("mic", "eq", "proc", "proc_level", "moni", "moni_level", "amc"),
+    "CW": ("mic", "eq", "proc", "proc_level", "moni", "moni_level", "amc", "vox"),
     "FM": ("dnf", "nr", "notch", "notch_hz", "shift", "moni", "moni_level", "proc", "roofing", "width"),
     "AM": ("shift", "proc", "roofing", "width"),
-    "RTTY": ("mic", "eq", "proc"),
+    "RTTY": ("mic", "eq", "proc", "vox"),
     "DATA": ("eq", "proc"),
+    "PSK": ("eq", "proc"),
 }
 
 
