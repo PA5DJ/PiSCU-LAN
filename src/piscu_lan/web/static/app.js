@@ -99,6 +99,7 @@ $("menu").addEventListener("click", () => openMenu(!document.querySelector("head
 
 function show(id) {
   openMenu(false);
+  if (document.fullscreenElement && id !== "radio") document.exitFullscreen().catch(() => {});
   scopeOn = false; // closeSocket below ends its stream
   clearTimeout(timer);
   closeSocket();
@@ -1493,6 +1494,18 @@ function pttUp() {
   clearInterval(sound.repeat);
   pttSend(false);
   soundShow();
+}
+
+// Full screen: the radio panel alone. Browsers without it for a page (the iPhone) get no key.
+if (document.fullscreenEnabled) {
+  const full = $("rc-full");
+  full.hidden = false;
+  full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $("radio").requestFullscreen()).catch(() => {});
+  document.addEventListener("fullscreenchange", () => {
+    const on = document.fullscreenElement === $("radio");
+    full.textContent = on ? "⛶ Exit full screen" : "⛶ Full screen";
+    full.classList.toggle("on", on);
+  });
 }
 
 $("rc-sound").onclick = () => {
