@@ -317,6 +317,9 @@ Choices made where the spec is silent:
   unsolicited `RM0` frames (which it sends only when the value changes).
 - When a session ends (timeout, new login, shutdown) the radio gets `TX0;` as a safety measure.
 - After a failed login, further logins from that IP are ignored for 1 s.
+- A web login lasts 30 days and survives a restart: `/etc/piscu-lan/logins.json` (mode 600) keeps a
+  SHA-256 hash of each cookie with its end time and user, never the cookie itself. With the browser
+  showing a certificate warning it never offers to save the password, so logging in should be rare.
 
 Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, two sessions;
 `tests/test_yaesu_software.py`):

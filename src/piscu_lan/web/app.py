@@ -8,7 +8,9 @@ printed by the installer, so nobody else on the network can claim the Pi.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import os
 from urllib.parse import urlsplit
 import logging
 import re
@@ -42,7 +44,10 @@ from .rig import RigLink
 log = logging.getLogger(__name__)
 
 COOKIE = "piscu"
-LOGIN_HOURS = 12
+#: A login lasts this long, also over restarts and updates.
+LOGIN_DAYS = 30
+#: Where the logins are kept, next to the settings: a hash of each cookie, until when, and who.
+LOGINS_FILE = "logins.json"
 REPO = "PA5DJ/PiSCU-LAN"
 #: The installer writes the commit it installed here.
 COMMIT_FILE = Path("/opt/piscu-lan/COMMIT")
@@ -97,6 +102,11 @@ def newest_commit() -> str:
         return commit_of_main(r.read(1_000_000))
 
 
+def login_key(token: str) -> str:
+    """What the logins file keeps of a cookie: its hash, so the file alone logs nobody in."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
 def _fetch(url: str, limit: int = 2_000_000) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "PiSCU-LAN"})
     with urllib.request.urlopen(request, timeout=10) as r:
@@ -141,7 +151,7 @@ class WebApp:
         self.panel = None  # the HAT's LEDs and fan, set by the daemon
         self.problem = ""
         self.log = RecentLog()
-        self.logins: dict[str, tuple[float, str]] = {}  # until when, and who
+        self.logins: dict[str, tuple[float, str]] = self._load_logins()  # cookie hash: until when (time.time), who
         self.code = self.config.web.setup_code or f"{secrets.randbelow(10**6):06d}"
         self._update_asked = 0.0  # time.time(); 0 = not since this program started
         self.newest = ""  # the newest commit on GitHub, as last seen
@@ -280,17 +290,38 @@ class WebApp:
         return await getattr(self, name)(request)
 
     def _logged_in(self, request: Request) -> bool:
-        return self.logins.get(request.cookie(COOKIE), (0.0, ""))[0] > time.monotonic()
+        return self.logins.get(login_key(request.cookie(COOKIE)), (0.0, ""))[0] > time.time()
 
     def _user(self, request: Request) -> str:
-        return self.logins.get(request.cookie(COOKIE), (0.0, ""))[1]
+        return self.logins.get(login_key(request.cookie(COOKIE)), (0.0, ""))[1]
+
+    def _load_logins(self) -> dict[str, tuple[float, str]]:
+        try:
+            data = json.loads((self.path.parent / LOGINS_FILE).read_text())
+            now = time.time()
+            return {str(k): (float(v[0]), str(v[1])) for k, v in data.items() if float(v[0]) > now}
+        except (OSError, ValueError, TypeError, AttributeError, IndexError, KeyError):
+            return {}  # none yet, or not readable: everybody logs in again
+
+    def _save_logins(self) -> None:
+        """Writes the logins that have not ended; only this program may read the file."""
+        now = time.time()
+        self.logins = {k: v for k, v in self.logins.items() if v[0] > now}
+        path = self.path.parent / LOGINS_FILE
+        temporary = path.with_name(path.name + ".tmp")
+        try:
+            fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                json.dump({k: list(v) for k, v in self.logins.items()}, f)
+            os.replace(temporary, path)
+        except OSError as exc:
+            log.warning("cannot keep the logins over a restart: %s", exc)
 
     def _log_in(self, user: str = "", secure: bool = False) -> Response:
-        now = time.monotonic()
-        self.logins = {k: v for k, v in self.logins.items() if v[0] > now}
         token = secrets.token_urlsafe(32)
-        self.logins[token] = (now + LOGIN_HOURS * 3600, user)
-        cookie = f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={LOGIN_HOURS * 3600}"
+        self.logins[login_key(token)] = (time.time() + LOGIN_DAYS * 86400, user)
+        self._save_logins()
+        cookie = f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={LOGIN_DAYS * 86400}"
         if secure:
             cookie += "; Secure"  # over HTTPS: never sent over plain HTTP
         return Response.json({}, **{"Set-Cookie": cookie})
@@ -340,7 +371,8 @@ class WebApp:
 
     async def logout(self, request: Request) -> Response:
         request.json()
-        self.logins.pop(request.cookie(COOKIE), None)
+        self.logins.pop(login_key(request.cookie(COOKIE)), None)
+        self._save_logins()
         return Response.json({})
 
     async def status(self, request: Request) -> Response:
@@ -640,6 +672,7 @@ class WebApp:
         # Logins with the old password end; who made the change stays logged in.
         you = self._user(request)
         self.logins = {k: v for k, v in self.logins.items() if v[1] != name}
+        self._save_logins()
         return self._log_in(you, request.secure) if you == name and change is settings.change_password else Response.json({})
 
     # --------------------------------------------------------------- network
@@ -791,7 +824,7 @@ class WebApp:
         return Response.json({})
 
     async def update_progress(self, request: Request) -> Response:
-        """Also without login: the update restarts this program, which forgets the logins."""
+        """Also without login: the page asks while this program restarts."""
         percent, step = 100, ""
         try:
             # Right after the request the file can still be about an earlier update.
@@ -813,13 +846,14 @@ class WebApp:
         """Back to the defaults, and through the wizard again. Only this browser stays logged in."""
         if request.json().get("confirm") is not True:
             raise HttpError(400, "confirm the reset")
-        token, user = request.cookie(COOKIE), self._user(request)
+        key, user = login_key(request.cookie(COOKIE)), self._user(request)
         async with self._changing:
             code = f"{secrets.randbelow(10**6):06d}"
             await self._save(settings.reset(self.data, code))
             self.code = code
             await self._stop_server()
-            self.logins = {token: (self.logins[token][0], "")}
+            self.logins = {key: (self.logins[key][0], "")}
+            self._save_logins()
         log.warning("settings reset to the defaults by %s: the wizard is open, setup code %s", user or "the wizard", code)
         return Response.json({"code": code})
 

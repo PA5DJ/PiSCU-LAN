@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import socket
+import time
 import tomllib
 from dataclasses import replace
 from pathlib import Path
@@ -153,6 +154,39 @@ def test_wizard_from_new_to_a_working_login(tmp_path):
     with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n[cat]\npoll_interval = 0.5\n')
 
 
+def test_a_login_lasts_over_a_restart(tmp_path):
+    seen = {}
+
+    async def first(app, browser, path):
+        await browser("/api/login", {"code": app.code})
+        assert (await browser("/api/status"))[0] == 200
+        seen["cookie"] = browser.cookie
+        logins = path.parent / web_app.LOGINS_FILE
+        # Only this program reads the file, and it holds no cookie, only its hash.
+        if os.name == "posix":
+            assert logins.stat().st_mode & 0o777 == 0o600
+        assert browser.cookie.split("=", 1)[1] not in logins.read_text()
+
+    async def again(app, browser, path):
+        browser.cookie = seen["cookie"]
+        assert (await browser("/api/status"))[0] == 200  # the same login, after the restart
+        await browser("/api/logout", {})
+        browser.cookie = seen["cookie"]
+        assert (await browser("/api/status"))[0] == 401
+
+    with_app(tmp_path, first, '[web]\nsetup_code = "123456"\n')
+    with_app(tmp_path, again, '[web]\nsetup_code = "123456"\n')
+
+
+def test_logins_that_ended_or_cannot_be_read_are_left_out(tmp_path):
+    (tmp_path / "piscu-lan.toml").write_text("")
+    (tmp_path / web_app.LOGINS_FILE).write_text(json.dumps({"a": [time.time() - 1, "old"], "b": [time.time() + 60, "new"]}))
+    app = WebApp(tmp_path / "piscu-lan.toml", build)
+    assert list(app.logins) == ["b"]
+    (tmp_path / web_app.LOGINS_FILE).write_text("not json")
+    assert WebApp(tmp_path / "piscu-lan.toml", build).logins == {}
+
+
 def test_bad_requests(tmp_path):
     async def test(app, browser, path):
         for page in ("/", "/app.js", "/app.css"):
@@ -204,11 +238,11 @@ def test_setup_without_a_code(tmp_path, monkeypatch):
     async def test(app, browser, path):
         app.config = parse(app.data)
         # Seconds since the Pi started; only for this module, asyncio needs the real clock.
-        monkeypatch.setattr(web_app, "time", SimpleNamespace(monotonic=lambda: 1801.0))
+        monkeypatch.setattr(web_app, "time", SimpleNamespace(monotonic=lambda: 1801.0, time=time.time))
         assert (await browser("/api/state"))[1]["setup"] == "closed"
         assert (await browser("/api/login", {}))[0] == 403
         assert (await browser("/api/login", {"code": app.code}))[0] == 403
-        monkeypatch.setattr(web_app, "time", SimpleNamespace(monotonic=lambda: 60.0))
+        monkeypatch.setattr(web_app, "time", SimpleNamespace(monotonic=lambda: 60.0, time=time.time))
         assert (await browser("/api/state"))[1]["setup"] == "open"
         assert (await browser("/api/login", {}))[0] == 200
         assert (await browser("/api/settings", WIZARD | {"base_port": base}))[0] == 200

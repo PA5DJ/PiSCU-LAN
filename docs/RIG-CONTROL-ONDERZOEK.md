@@ -42,7 +42,7 @@ Alles draait in één asyncio-proces, `piscu-lan` (`src/piscu_lan/daemon.py`). D
 | PTT-beveiliging | `server/ptt.py` `PttGuard` | Volgt `TX1;`/`MX1;` van de client. Ontsleutelt na `max_tx_seconds` (180 s), na `link_timeout` (2,5 s) stilte, en aan het eind van de sessie. Herhaalt de stop met `TX;` tot de radio `TX0`/`TX2` zegt |
 | Scope | `scope/*`, `udp.py` `_on_scope_frame` | 4096-byte frames, ~25/s, het laatste in `server.last_scope` |
 | Webserver | `web/http.py` | Eigen HTTP/1.1 op asyncio, alleen de standaardbibliotheek. **Eén verzoek per verbinding** (`Connection: close`), geen WebSocket, geen TLS |
-| Webapp | `web/app.py`, `web/static/*` | Login met cookie (`HttpOnly; SameSite=Strict`, 12 uur), dezelfde accounts als voor de SCU-LAN-login. Het scope-venster **pollt** `GET /api/scope` ongeveer 10 keer per seconde en krijgt de 850 punten van de hoofdontvanger plus de VFO uit het frame |
+| Webapp | `web/app.py`, `web/static/*` | Login met cookie (`HttpOnly; SameSite=Strict`, 30 dagen, ook na een herstart), dezelfde accounts als voor de SCU-LAN-login. Het scope-venster **pollt** `GET /api/scope` ongeveer 10 keer per seconde en krijgt de 850 punten van de hoofdontvanger plus de VFO uit het frame |
 
 Gevolgen voor dit plan:
 

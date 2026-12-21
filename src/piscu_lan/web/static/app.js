@@ -1683,7 +1683,7 @@ async function followUpdate() {
   $("update-bar").hidden = false;
   if (p) {
     $("update-bar").value = p.percent;
-    $("update-text").textContent = p.percent === 100 ? "The update is finished. Log in again." :
+    $("update-text").textContent = p.percent === 100 ? "The update is finished." :
       `${UPDATE_STEPS[p.step] || p.step || "Starting"}… (${p.percent}%)`;
     if (p.percent === 100) { // load the new version of this page
       setTimeout(() => location.reload(), 2500);
