@@ -105,9 +105,27 @@ def shoot_all(page) -> None:
     page.wait_for_timeout(4000)  # a steady frame rate
     shot(page, "status.png")
 
-    page.goto(URL + "#scope")
+    page.goto(URL + "#home")
+    page.locator("#home-radio", has_text="FTDX10").wait_for()
+    shot(page, "home.png")
+
+    # Rig control, wider: the panel as on a computer screen.
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(URL + "#radio")
+    page.locator("#rc-start").click()
+    page.get_by_role("button", name="Stop control").wait_for()
+    page.locator("#rc-passband canvas").wait_for()
     page.wait_for_timeout(22000)  # the waterfall fills to the bottom
-    shot(page, "scope.png")
+    shot(page, "radio.png")
+
+    # The question before the tuner transmits.
+    page.locator("#rc .rc-key", has_text="TUNE").filter(has_not_text="TUNER").click()
+    page.locator("#rc-warn").wait_for()
+    page.evaluate("document.activeElement.blur()")
+    shot(page, "radio-tune.png", full=False)
+    page.get_by_role("button", name="Cancel").click()
+    page.locator("#rc-start").click()  # stop control
+    page.set_viewport_size({"width": 1080, "height": 600})
 
     page.goto(URL + "#settings")
     page.locator("#s-header svg").wait_for()

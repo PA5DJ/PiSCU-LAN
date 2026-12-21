@@ -13,7 +13,7 @@ therefore works unchanged, with CAT, RX/TX audio and the spectrum scope.
 
 **[Guide with pictures](docs/GUIDE.md):** wiring, installation, the wizard and every page.
 
-![Status page of the web interface](docs/images/status.png)
+![Rig control in the web interface: scope, waterfall and the radio's controls](docs/images/radio.png)
 
 ## Status
 
@@ -27,12 +27,14 @@ All planned parts are built. Tried in December 2026 on a Raspberry Pi 5 with an 
 | Spectrum scope | Works on the ACC cable: 25 frames per second |
 | CAT over Bluetooth | Works: pairing and CAT |
 | SD card image, wizard, updates | Work |
+| Rig control in the browser | Works: scope, tuning, bands, modes, filters, meters, the radio's sound and TUNE |
 
 And on a Raspberry Pi 3 B+ with an FTDX10: CAT, and the scope through its audio port. Bluetooth switches on.
 
 Still to be tried:
 
 - transmitting over Bluetooth
+- transmitting from the browser (microphone and PTT)
 - the PTT safety on the real radio: the longest transmission and unkeying when the link is lost
 - switching the radio off through CAT (`PS0;`)
 - how long a lost Bluetooth link takes to stop a transmission
@@ -118,8 +120,18 @@ At the end it shows a web address and a setup code. Open the address in a browse
 ### The web interface
 
 The wizard finds the radio, shows how to wire the scope, sets your login and, if you want, the network.
-After that the same address shows the status, a live scope, settings, network, Bluetooth, users, log and
-updates.
+After that the same address has:
+
+- **Rig control:** the radio in the browser, on a computer, tablet or phone. Scope and waterfall (click to
+  tune), bands, modes, VFO, filters with the audio passband, meters, the radio's sound, and PTT with the
+  browser's microphone. **Start control** takes the radio; other connections wait until you stop.
+  **⛶ Full screen** fills the screen with it. Switching the internal tuner on and TUNE ask first, for an
+  external tuner or amplifier.
+- **Status:** the connections, the sound and scope streams, and the log.
+- **Configuration:** radio and ports, network, Bluetooth, users and updates.
+
+The web interface uses HTTPS with a certificate the Pi makes itself, so the browser warns once. A browser
+stays logged in for 30 days.
 
 - **Network:** the router gives the Pi its address (DHCP) unless you choose a fixed one, for the cable
   and for each Wi-Fi network. Several Wi-Fi networks can be saved, in order of preference. A changed
@@ -320,8 +332,9 @@ The PTT safety works here too, but Bluetooth has no keepalives: when the link dr
 ## Security
 
 The SCU-LAN10 protocol has no real encryption. Do not expose it directly to the internet; use a
-VPN (for example WireGuard on the Pi). The same goes for the web interface: it uses plain HTTP. The
-login is shared by both, so choose a password you use nowhere else. Leave SSH off when you do not need it,
+VPN (for example WireGuard on the Pi). The same goes for the web interface: its HTTPS certificate is made by
+the Pi itself, which keeps the link private but does not prove to a browser which Pi it is (the status page
+shows the fingerprint to compare). The login is shared by both, so choose a password you use nowhere else. Leave SSH off when you do not need it,
 and change its first password `pisculan` at once (the Pi asks for that).
 
 ## Disclaimer

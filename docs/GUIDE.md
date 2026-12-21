@@ -124,29 +124,83 @@ Enter the values of the last step in Yaesu's SCU-LAN10 software, ShackAssistant 
 | Format | PCM (16 kHz) |
 | Send / receive buffer | 200 ms / 100 ms |
 
-One client can be connected at a time. [What has been tried](../README.md#status) is in the README.
+One client can be connected at a time, and none while someone has the radio under **Rig control** in the browser.
+[What has been tried](../README.md#status) is in the README.
 
 **Do the first transmission into a dummy load,** and check that the log on the Status page says
 "transmitting". Also set the radio's own TX TIME OUT TIMER.
 
 ## 6. The web interface
 
+The menu has **Home**, **Rig control**, **Status** and **Configuration**. On a phone it is behind the ☰ key.
+**Theme** chooses the colours: as the system, light, light grey, dark, slate, night (red) or high contrast. A
+browser stays logged in for 30 days.
+
+### Home
+
+![Home page: radio, connection, transmitter and version, and a tile for each part](images/home.png)
+
+The radio, who has it, whether it transmits, and the installed version. Each tile opens a part.
+
+### Rig control
+
+![Rig control: scope and waterfall, and below them the radio's controls](images/radio.png)
+
+The radio in the browser: the scope, the VFO, bands, modes, filters, meters, sound and PTT. The page shows the radio
+as soon as it opens, but you only operate it, and only see the scope, after **Start control**.
+
+**Start control** takes the radio: a running connection of the remote software or over Bluetooth ends, and new ones
+are refused until you choose **Stop control** or close the page. The sound comes on with it. **POWER** switches the
+radio on or off (off asks first).
+
+**Scope.** Click in the spectrum or the waterfall to tune there; the mouse wheel tunes in steps of **Step**. The red
+line is where the radio is tuned, the grey band is the receive filter. **Span** and **CENTER** (CENTER, CURSOR or FIX)
+set the radio's own scope. **⛶ Full screen** shows the panel alone on the whole screen, with the scope and waterfall
+as high as the screen allows; Esc leaves it. The iPhone has no full screen for a web page, so it has no such key.
+
+**Sound.** **SOUND** plays the radio's sound in the browser, **Volume** sets how loud. **MIC** opens the microphone
+settings: which microphone, its gain and a level meter. **TEST** opens the microphone without transmitting: aim for
+peaks around −6 dBFS. Browsers give the microphone only to a secure page, so open the page with HTTPS (see
+[the wizard](#4-the-wizard)).
+
+**Controls.** Under the scope, as on the radio:
+
+- **Band**, **Mode** and **VFO**: A/B, A=B, A⇄B and SPLIT. **Meters**: power, ALC, SWR, compression, drain current
+  and supply voltage.
+- **RF**: preamp (off, AMP1, AMP2), attenuator, IP+, and the internal tuner (below). The FTDX101 also has **ANT**.
+- **Receive**: AF and RF gain, squelch, AGC, noise blanker and noise reduction.
+- **Transmit**: power, mic gain, processor, monitor, VOX and EQ. **MIC SET**, **EQ SET** and **VOX SET** open the
+  radio's menus for them.
+- **Filter**: width, shift, notch, auto notch (AN, the radio's DNF), manual notch (MN) and the roofing filter. The little window shows
+  the sound as the radio hears it: the red line is the receive filter, the grey band the roofing filter.
+- **RIT/XIT**, and for FM **Duplex/Tone**.
+- **PTT**: hold it, or the space bar, to transmit with the browser's microphone. Release it and the radio receives
+  again; so does it when the page loses the focus or the link is lost, and after the longest transmission set under
+  **Configuration**. PTT works only with **Allow transmit audio** on.
+
+**Tuner.** **TUNER** switches the radio's internal tuner on and off, **TUNE** starts a tune: the radio transmits a
+carrier for a few seconds and stops by itself; a second press stops it sooner. Switching the tuner on and **TUNE**
+first ask:
+
+![The question before the tuner transmits: Cancel, or Transmit and tune](images/radio-tune.png)
+
+Using an external tuner or an amplifier, set them for this first: bypass or switch off the amplifier, and check the
+antenna and the power. Switching off and stopping a tune never ask.
+
+On a phone the VFO stays at the top and the other groups are tabs.
+
 ### Status
 
 ![Status page](images/status.png)
 
-Shows whether the radio, the sound and the scope work, who is connected, and the log. **Restart the
-connection** ends a running connection and starts again.
+Shows whether the radio, the sound and the scope work, who is connected, the fingerprint of the HTTPS certificate,
+and the log. **Restart the connection** ends a running connection and starts again.
 
-### Scope
+### Configuration
 
-![Scope page with spectrum and waterfall](images/scope.png)
+All settings, each on its own tab: **Radio and ports**, **Network**, **Bluetooth**, **Users** and **Update**.
 
-A live view of the main receiver, also without a client connected. On an FTDX10 it shows the
-frequencies under the spectrum, the span and the scope mode (CENTER, CURSOR or FIX), and a red line
-where the radio is tuned. The FTDX101 and FT-710 show the picture without frequencies.
-
-### Settings
+#### Radio and ports
 
 ![Settings page: radio, transmitting, scope and UDP ports](images/settings.png)
 
@@ -161,7 +215,7 @@ where the radio is tuned. The FTDX101 and FT-710 show the picture without freque
   Bluetooth pairings and the address of the web interface stay. Note the setup code it shows: you need it if
   you are logged out before the wizard is finished.
 
-### Network
+#### Network
 
 ![Network page](images/network.png)
 
@@ -179,7 +233,7 @@ settings come back by themselves.
 `pi` has no password yet (as in Raspberry Pi OS), it gets the password `pisculan`, which must be changed at the
 first login.
 
-### Bluetooth
+#### Bluetooth
 
 ![Bluetooth page while a device is pairing](images/bluetooth.png)
 
@@ -187,13 +241,13 @@ Only in the menu when the Pi has Bluetooth. Raspberry Pi OS keeps Bluetooth bloc
 is set; PiSCU-LAN unblocks it by itself. Gives a program the radio's CAT port as a serial port, without sound or scope. Switch it on, choose **Pair a
 new device** and compare the codes.
 
-### Users
+#### Users
 
 ![Users page](images/users.png)
 
 Up to 10 users. Each can connect and change all settings.
 
-### Update
+#### Update
 
 ![Update page](images/update.png)
 
@@ -214,7 +268,10 @@ The Pi asks GitHub every 6 hours. When a newer version is ready, **Update** in t
 | The sound stutters | Use a network cable instead of Wi-Fi. The log on the Status page says on which side it stuttered |
 | Bluetooth cannot be switched on | Update PiSCU-LAN. Or, on the Pi: `sudo rfkill unblock bluetooth` |
 | No login on the Pi itself | Switch on SSH under Network and log in as `pi` with `pisculan` |
-| The software does not log in | Check the username, password and ports on the Status page, and that nobody else is connected |
+| The software does not log in | Check the username, password and ports on the Status page, and that nobody else is connected or has **Rig control** |
+| The browser warns about the page | Normal once: the Pi's certificate is its own. Choose to continue (see [the wizard](#4-the-wizard)) |
+| The microphone does not open | Open the page with `https://`, and allow the microphone when the browser asks |
+| A page looks wrong after an update | Reload it with Ctrl+F5: a page left open keeps the old version |
 
 For the scope there is a test on the Pi itself. It should show about 25 frames per second:
 

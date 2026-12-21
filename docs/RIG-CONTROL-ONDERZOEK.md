@@ -392,8 +392,9 @@ Pi, alles op poort 80 naar HTTPS).
 - Stap 6: de pagina "Radio" in de indeling van het Radio Control-venster van ShackAssistant: scope met span, mode en
   afstemstap (klikken om af te stemmen, scrollwiel voor stappen); daaronder Band, Mode, VFO en Meters, en daaronder
   RF, Receive, Transmit, Filter, RIT/XIT, Duplex/Tone en RX/TX.
-- Zenden kan nog niet vanuit het paneel: geen TX/MX en de PTT-knop staat uit. Alleen de knop TUNE (`AC002`) laat de radio een tune doen. Dat komt
-  pas in stap 8, met de dodemansknop.
+- Tuner: TUNER zet de interne tuner aan en uit, TUNE (`AC002`, op de FT-710 `AC003`) laat de radio een tune doen.
+  Aanzetten en TUNE vragen eerst een bevestiging, met een waarschuwing voor een externe tuner of eindversterker.
+  Geen `MX` vanuit het paneel.
 
 Nog niet op een echte radio getest. De meterschalen buiten de S-meter en ALC zijn schattingen: SWR, COMP, ID en VD
 moeten op de FTDX10 nagemeten worden.

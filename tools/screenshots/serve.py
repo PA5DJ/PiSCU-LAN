@@ -78,16 +78,42 @@ UPDATE = {"installed": "8b7578eea83abe5f5e32d989c1d862dbc99106e4",
 FOUND = {"port": "/dev/ttyUSB0", "baudrate": 38400, "id": "0761", "model": "FTDX10"}
 
 
+class ExampleScope(SimulatedScope):
+    """The simulated picture with what an FTDX10 frame tells besides: the range (20 kHz CENTER around
+    the simulated radio's 14.074 MHz, USB) and an audio spectrum with a 1000 Hz tone."""
+
+    VFO = 14_074_000
+    FILTER = VFO + 1_500  # USB, no IF shift
+
+    def next_frame(self) -> bytes:
+        frame = bytearray(super().next_frame())
+        frame[0x0BD6] = 0x04  # span 20 kHz, CENTER
+        frame[0x0BDA:0x0BDE] = self.FILTER.to_bytes(4, "big")
+        frame[0x0BDE:0x0BE2] = self.VFO.to_bytes(4, "big")
+        frame[0x0BE2:0x0BE6] = self.FILTER.to_bytes(4, "big")  # CENTER draws around the filter
+        frame[0x0BE6:0x0BEA] = (self.FILTER - 10_000).to_bytes(4, "big")
+        rng = self._rng  # inverted like the row: 0 is the strongest
+        af = [255] + [max(0, min(255, 140 + rng.randint(-12, 12) - (60 if 15 <= i <= 120 else 0))) for i in range(1, 200)]
+        af[47:52] = [30, 12, 5, 12, 30]
+        frame[1700:1900] = bytes(af)
+        return bytes(frame)
+
+
 def build(cfg):
     # What a Pi logs; the radio, audio and scope are simulated all the same.
     log.info("RX audio: %s, TX audio: %s, scope: %s", cfg.audio.source, cfg.audio.tx, cfg.scope.source)
     return ScuLanServer(cfg.server, SimulatedRadio(cfg.radio.model), audio=SimulatedAudio(),
-                        scope=SimulatedScope(fps=cfg.scope.max_fps))
+                        scope=ExampleScope(fps=cfg.scope.max_fps))
 
 
 class ExampleApp(WebApp):
     ROUTES = WebApp.ROUTES | {("POST", "/api/example/confirm"): ("example_confirm", True)}
     confirm = 0
+
+    async def _start_https(self, web):
+        # The pictures are made over HTTP; the status page shows a certificate as on a Pi.
+        self.fingerprint = ":".join(f"{(i * 37 + 11) % 256:02X}" for i in range(32))
+        return None
 
     async def devices(self, request):
         return Response.json({
