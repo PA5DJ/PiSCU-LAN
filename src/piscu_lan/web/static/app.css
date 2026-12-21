@@ -222,6 +222,10 @@ main:has(> #radio:not([hidden])) { max-width: 1600px; }
 .rc-hslider { display: grid; grid-template-columns: 56px minmax(0, 1fr) 64px; gap: 6px; align-items: center; font-size: 12px; }
 .rc-hslider input { max-width: none; min-height: 22px; margin: 0; padding: 0; border: 0; background: none; accent-color: #1e78d2; }
 .rc-hslider output { text-align: right; }
+.rc-hslider.rc-resettable { grid-template-columns: 56px minmax(0, 1fr) 64px 24px; }
+.rc-reset { width: 24px; height: 22px; min-height: 0; padding: 0; border: 1px solid var(--keyline); border-radius: 4px;
+  background: var(--key, transparent); color: var(--ink); font-size: 14px; line-height: 1; cursor: pointer; }
+.rc-reset:disabled { opacity: .35; cursor: default; }
 .rc details { position: relative; }
 .rc details > summary { list-style: none; text-align: center; }
 .rc details > summary::-webkit-details-marker { display: none; }

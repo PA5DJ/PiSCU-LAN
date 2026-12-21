@@ -337,7 +337,7 @@ function drawAxis(low, high) {
 // The passband window in the Filter frame, as on the radio: the audio spectrum the frame carries
 // (FTDX10: 200 points over 0..4000 Hz, point 0 is DC) and the filter over it in red, always whole. ``centre``: the
 // filter's audio frequency, from the radio's filter centre and VFO (it holds the shift); 0 if not known.
-const AUDIO_TOP = 4000, AUDIO_MID = 2000;
+const AUDIO_TOP = 4000;
 function drawAudio(af, centre) {
   const box = $("rc-passband");
   if (!box) return;
@@ -348,9 +348,11 @@ function drawAudio(af, centre) {
   if (!centre && mode === "CW") centre = 700; // the CW pitch, when the radio does not give it
   if (!centre && sideband) centre = 1500 + (rv("shift", rcRx()) || 0);
   const filter = !centre || !width ? null : sideband ? rcFilterAudio(centre, width) : [centre - width / 2, centre + width / 2];
-  // A fixed scale, as on the radio: 3.5 kHz on both sides of the middle of the audio (2000 Hz), so the
-  // filter moves over it with the shift and the picture itself stays where it is.
-  const from = AUDIO_MID - 3500, to = AUDIO_MID + 3500;
+  // A fixed scale, as on the radio: 0 is the middle of the filter without the shift (1500 Hz of audio,
+  // more for a filter wider than 3000 Hz; the pitch in CW), 3.5 kHz on both sides. The filter moves over
+  // it with the shift; the scale only moves when the width or the mode changes it.
+  const mid = !sideband ? centre || 700 : width ? rcAudioEdges(1500, width).reduce((a, b) => a + b) / 2 : 1500;
+  const from = mid - 3500, to = mid + 3500;
   const x = (hz) => (hz - from) / (to - from) * w;
   const points = [...af].slice(1), noise = 255 - [...points].sort((a, b) => a - b)[points.length >> 1];
   const level = (v) => Math.max(0, Math.min(255, (255 - v - noise + 12) * 1.6));
@@ -359,17 +361,11 @@ function drawAudio(af, centre) {
   // moves only the DSP filter). A 12 kHz roofing filter is wider than the window.
   const roofing = rcRoofingHz();
   if (roofing && centre) {
-    const middle = sideband ? 1500 : centre;
+    const middle = mid;
     const a = Math.max(0, x(middle - roofing / 2)), b = Math.min(w, x(middle + roofing / 2));
     g.fillStyle = "#ffffff26";
     if (b > a) g.fillRect(a, 0, b - a, h);
   }
-  // The radio's audio runs from 0 to 4000 Hz: lighter there, darker where it has none.
-  g.fillStyle = "#ffffff1f";
-  g.fillRect(x(0), 0, x(AUDIO_TOP) - x(0), h);
-  g.fillStyle = "#0000004d";
-  g.fillRect(0, 0, x(0), h);
-  g.fillRect(x(AUDIO_TOP), 0, w - x(AUDIO_TOP), h);
   g.beginPath();
   g.moveTo(x(20), h - 16);
   points.forEach((v, i) => g.lineTo(x((i + 1) * 20), h - 16 - level(v) / 255 * (h - 30)));
@@ -396,9 +392,9 @@ function drawAudio(af, centre) {
   g.font = "9px ui-monospace, monospace";
   g.textAlign = "center";
   for (let hz = from + 500; hz < to; hz += 500) {
-    const big = (hz - AUDIO_MID) % 1000 === 0;
+    const big = (hz - mid) % 1000 === 0;
     g.fillRect(Math.round(x(hz)), h - 15, 1, big ? 5 : 3);
-    if (big) g.fillText(hz === AUDIO_MID ? "0" : (Math.abs(hz - AUDIO_MID) / 1000).toFixed(1), x(hz), h - 2);
+    if (big) g.fillText(hz === mid ? "0" : (Math.abs(hz - mid) / 1000).toFixed(1), x(hz), h - 2);
   }
   const roofName = roofing ? (roofing >= 1000 ? `${roofing / 1000} kHz` : `${roofing} Hz`) : "";
   const shift = sideband && centre ? centre - 1500 : 0;
@@ -708,7 +704,8 @@ function rcCycle(prefix, name, labels, next, rx = "cur") {
   return b;
 }
 
-// A slider; sends while it moves, at most every 120 ms. ``shown`` turns the value into its label.
+// A slider; sends while it moves, at most every 120 ms. ``shown`` turns the value into its label;
+// with ``reset`` a small key after it puts back that value.
 function rcSlider(label, name, rx, min, max, opts = {}) {
   const at = () => (rx === "cur" ? rcRx() : rx);
   const input = rcEl("input", { type: "range", min, max, step: opts.step || 1 });
@@ -732,6 +729,14 @@ function rcSlider(label, name, rx, min, max, opts = {}) {
   const wrap = rcEl("div", { className: opts.vertical ? "rc-slider" : "rc-hslider" });
   if (opts.vertical) wrap.append(out, input, rcEl("span", { textContent: label }));
   else wrap.append(rcEl("span", { textContent: label }), input, out);
+  if (opts.reset !== undefined && !opts.vertical) {
+    const back = rcEl("button", { type: "button", className: "rc-reset", textContent: "↺", title: `${label}: back to ${(opts.shown || String)(opts.reset)}` });
+    back.setAttribute("aria-label", back.title);
+    back.onclick = () => rcSend({ set: name, value: opts.reset, rx: at() ?? 0, ...(opts.extra || {}) });
+    rigViews.push(() => { back.disabled = input.disabled || Number(input.value) === opts.reset; });
+    wrap.classList.add("rc-resettable");
+    wrap.append(back);
+  }
   return wrap;
 }
 
@@ -1095,10 +1100,10 @@ function rcFilter() {
   const m = rig.model, parts = [
     rcSlider("Width", "width", "cur", 0, 23, {
       range: () => [0, Math.max(0, rcWidths().length - 1)],
-      shown: (i) => (rcWidths()[i] ? `${rcWidths()[i]} Hz` : "default"), off: () => !rcWidths().length,
+      shown: (i) => (rcWidths()[i] ? `${rcWidths()[i]} Hz` : "default"), off: () => !rcWidths().length, reset: 0,
     }),
-    rcSlider("Shift", "shift", "cur", -1200, 1200, { step: 20, shown: (v) => `${v > 0 ? "+" : ""}${v} Hz` }),
-    rcSlider("Notch", "notch_hz", "cur", 1, 320, { shown: (v) => `${v * 10} Hz` }),
+    rcSlider("Shift", "shift", "cur", -1200, 1200, { step: 20, shown: (v) => `${v > 0 ? "+" : ""}${v} Hz`, reset: 0 }),
+    rcSlider("Notch", "notch_hz", "cur", 1, 320, { shown: (v) => `${v * 10} Hz`, reset: 150 }),
   ];
   const keys = rcEl("div", { className: "rc-grid" });
   keys.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";
