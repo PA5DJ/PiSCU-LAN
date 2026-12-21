@@ -182,7 +182,7 @@ def test_scope_is_pushed_to_a_logged_in_page_of_this_site(tmp_path, monkeypatch)
             c.close()
 
         c, _ = await Client.open(app.port, "/api/ws/scope", browser.cookie)
-        assert await c.receive() == (0x2, SCOPE_HEAD.pack(0, 0, 0, 0, 0, 0))  # no scope yet
+        assert await c.receive() == (0x2, SCOPE_HEAD.pack(0, 0, 0, 0, 0, 0, 0))  # no scope yet
         app.server = build(parse(ACCOUNT))
         frame = bytearray(4096)
         frame[:850] = bytes(i % 256 for i in range(850))
@@ -193,8 +193,9 @@ def test_scope_is_pushed_to_a_logged_in_page_of_this_site(tmp_path, monkeypatch)
         app.server._on_scope_frame(bytes(frame))
         kind, message = await c.receive()
         assert kind == 0x2
-        assert message[: SCOPE_HEAD.size] == SCOPE_HEAD.pack(1, 14074000, 14064000, 14084000, 1, 14075500)
-        assert message[SCOPE_HEAD.size :] == bytes(frame[29:821])
+        assert message[: SCOPE_HEAD.size] == SCOPE_HEAD.pack(1, 14074000, 14064000, 14084000, 1, 200, 14075500)
+        # The row on the span, then the audio spectrum.
+        assert message[SCOPE_HEAD.size :] == bytes(frame[29:821]) + bytes(frame[1700:1900])
         app.server._on_scope_frame(bytes(frame))
         assert (await c.receive())[1][:4] == (2).to_bytes(4, "big")  # each new frame once
 

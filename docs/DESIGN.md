@@ -84,7 +84,7 @@ the FTDX10:
 |---|---|
 | 0–849 | Main receiver scope row, 850 points, low frequency first, inverted (0 = strongest) |
 | 850–1699 | Sub receiver row (all zero on an FTDX10) |
-| 1700–1899 | Main AF-FFT; byte 1700 is its DC point: `01` in the FTdx101MP capture, `ff` in all FTDX10 captures |
+| 1700–1899 | Main AF-FFT; byte 1700 is its DC point: `01` in the FTdx101MP capture, `ff` in all FTDX10 captures. On the FTDX10 0–4000 Hz, 20 Hz a point (the 1 kHz tone of the capture peaks at point 49); the web panel shows it as the passband window |
 | 1900–2299 | Main audio oscilloscope (max/min pairs around 128) |
 | 2300–2899 | Sub audio scope (zero on an FTDX10) |
 | 2900–3101 | Settings: VFO, span, scope mode, left edge, audio-scope settings (positions differ per model) |

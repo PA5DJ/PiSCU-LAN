@@ -255,3 +255,13 @@ def test_panel_over_the_web_socket(tmp_path, monkeypatch):
             app.server = None
 
     with_app(tmp_path, test, "")
+
+
+def test_data_uses_the_psk_widths_on_the_ftdx10_only():
+    # CAT manual, table 3: the PSK column (50 Hz .. 3000 Hz), which DATA-L/DATA-U use.
+    from piscu_lan.rig.models import MODELS
+    data = MODELS["FTDX10"].widths("USB", True)
+    assert data[1] == 50 and data[16] == 2000 and data[-1] == 3000 and len(data) == 19
+    assert MODELS["FTDX10"].widths("USB", False)[16] == 2600
+    assert MODELS["FTDX101D"].widths("USB", True) == ()  # not checked: no table
+    assert MODELS["FTDX10"].info()["widths"]["data"] == list(data)

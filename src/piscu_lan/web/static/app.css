@@ -158,6 +158,10 @@ main:has(> #radio:not([hidden])) { max-width: 1600px; }
 #radio #scope-frame { padding: 0; border-radius: 0; }
 #radio #spectrum { height: 140px; cursor: crosshair; }
 #radio #waterfall { height: 180px; cursor: crosshair; }
+/* The passband window in the Filter frame: the audio spectrum, the filter in red, its width under it. */
+#rc-passband { margin-bottom: 6px; }
+#rc-passband canvas { height: 80px; border: 1px solid var(--keyline); }
+#rc-passband span { display: block; min-height: 1.3em; padding-top: 2px; text-align: center; font: 600 11px ui-monospace, monospace; color: var(--soft); }
 .rc-scopebar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 4px 0; }
 .rc-scopebar label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; font-size: 14px; }
 .rc-scopebar select { display: inline-block; width: auto; min-height: 32px; margin: 0; padding: 2px 6px; font-size: 14px; }

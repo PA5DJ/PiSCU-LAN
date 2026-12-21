@@ -50,6 +50,8 @@ _CW10 = (0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 800, 1200, 140
 _SSB101 = (0, 300, 400, 600, 850, 1100, 1200, 1500, 1650, 1800, 1950, 2100, 2200, 2300, 2400, 2500, 2600, 2700, 2800,
            2900, 3000, 3200)
 _CW101 = (0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 800, 1200, 1400, 1700, 2000, 2400, 3000)
+#: The FTDX10's PSK column of the SH table (CAT manual, table 3), which DATA-L/DATA-U use too.
+_DATA10 = _CW101
 
 #: The FTDX10's TX audio menus (CAT manual 2308-F, table 2, as ShackAssistant uses them): key -> (EX menu, low, high,
 #: digits). Digits 0 = a sign and two digits (+05, -20). Only on the FTDX10: on another model these numbers are other menus.
@@ -93,6 +95,8 @@ class Model:
     roofings: tuple[tuple[str, int], ...] = ()
     ssb_widths: tuple[int, ...] = _SSB10
     cw_widths: tuple[int, ...] = _CW10
+    #: DATA-L/DATA-U; empty where not known (the FTDX101 and FT-710 manuals were not checked).
+    data_widths: tuple[int, ...] = ()
     #: RT/RC/RU/RD (the FT-710 has only CF, which the panel does not use).
     rit: bool = True
     antennas: int = 0
@@ -110,11 +114,11 @@ class Model:
         return _DEAD_FTDX10.get("DATA" if data and mode in ("LSB", "USB") else mode, ())
 
     def widths(self, mode: str, data: bool) -> tuple[int, ...]:
-        """The SH table of this mode; empty where the manual gives none (AM, FM, RTTY, DATA)."""
+        """The SH table of this mode; empty where the manual gives none (AM, FM, RTTY) or it is not known."""
         if mode == "CW":
             return self.cw_widths
-        if mode in ("LSB", "USB") and not data:
-            return self.ssb_widths
+        if mode in ("LSB", "USB"):
+            return self.data_widths if data else self.ssb_widths
         return ()
 
     def info(self) -> dict:
@@ -124,14 +128,15 @@ class Model:
             "roofings": [list(r) for r in self.roofings], "rit": self.rit, "antennas": self.antennas,
             "tx_audio": self.tx_audio, "bands": [list(b) for b in BANDS if self.four_m or b[0] != "4m"],
             "modes": list(MODE_KEYS), "tones": list(TONES),
-            "widths": {"ssb": list(self.ssb_widths), "cw": list(self.cw_widths)},
+            "widths": {"ssb": list(self.ssb_widths), "cw": list(self.cw_widths), "data": list(self.data_widths)},
             "dead": {k: list(v) for k, v in _DEAD_FTDX10.items()} if self.name == "FTDX10" else {},
             "tx_menus": {k: [low, high] for k, (_m, low, high, _d) in TX_MENUS.items()} if self.tx_audio else {},
         }
 
 
 MODELS = {
-    "FTDX10": Model("FTDX10", roofings=(("12 kHz", 1), ("3 kHz", 2), ("500 Hz", 4), ("300 Hz", 5)), tx_audio=True),
+    "FTDX10": Model("FTDX10", roofings=(("12 kHz", 1), ("3 kHz", 2), ("500 Hz", 4), ("300 Hz", 5)), tx_audio=True,
+                    data_widths=_DATA10),
     "FTDX101D": Model(
         "FTDX101D", two_rx=True, roofings=(("12 kHz", 1), ("3 kHz", 2), ("1.2 kHz", 3), ("600 Hz", 4), ("300 Hz", 5)),
         ssb_widths=_SSB101, cw_widths=_CW101, antennas=3, swap_by_hand=False,

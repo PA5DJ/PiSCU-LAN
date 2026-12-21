@@ -333,13 +333,60 @@ function drawAxis(low, high) {
   }
 }
 
+// The passband window in the Filter frame, as on the radio: the audio spectrum the frame carries
+// (FTDX10: 200 points over 0..4000 Hz, point 0 is DC) and the filter over it in red. ``centre``: the
+// filter's audio frequency, from the radio's filter centre and VFO (it holds the shift); 0 if not known.
+const AUDIO_TOP = 4000;
+function drawAudio(af, centre) {
+  const box = $("rc-passband");
+  if (!box) return;
+  box.hidden = !(af && af.length > 1);
+  if (box.hidden) return;
+  const c = box.querySelector("canvas"), g = c.getContext("2d"), w = c.width, h = c.height;
+  const points = [...af].slice(1), noise = 255 - [...points].sort((a, b) => a - b)[points.length >> 1];
+  const level = (v) => Math.max(0, Math.min(255, (255 - v - noise + 12) * 1.6));
+  const x = (hz) => hz / AUDIO_TOP * w;
+  g.clearRect(0, 0, w, h);
+  g.beginPath();
+  g.moveTo(x(20), h);
+  points.forEach((v, i) => g.lineTo(x((i + 1) * 20), h - 2 - level(v) / 255 * (h - 14)));
+  g.lineTo(x(AUDIO_TOP), h);
+  g.fillStyle = "#8a9a9e";
+  g.fill();
+  const [mode] = rcMode(), width = rcFilterWidth();
+  if (!centre && (mode === "CW")) centre = 700; // the CW pitch, when the radio does not give it
+  if (!centre && (mode === "LSB" || mode === "USB")) centre = 1500 + (rv("shift", rcRx()) || 0);
+  if (centre && width) {
+    const a = x(centre - width / 2), b = x(centre + width / 2), slope = Math.min(8, (b - a) / 6);
+    g.beginPath();
+    g.moveTo(0, h - 3);
+    g.lineTo(a, h - 3);
+    g.lineTo(a + slope, 8);
+    g.lineTo(b - slope, 8);
+    g.lineTo(b, h - 3);
+    g.lineTo(w, h - 3);
+    g.strokeStyle = "#e5392b";
+    g.lineWidth = 2;
+    g.stroke();
+    g.lineWidth = 1;
+  }
+  box.querySelector("span").textContent = width ? `WIDTH ${width} Hz` : "";
+}
+
+// The width of the receive filter in Hz; 0 where the mode has no width table.
+function rcFilterWidth() {
+  const [mode, data] = rcMode(), widths = rcWidths();
+  if (!widths.length) return 0;
+  return widths[rv("width", rcRx())] || (data ? 3000 : { LSB: 2400, USB: 2400, CW: 500 }[mode] || 0);
+}
+
 // The receive filter: the radio's own filter centre, and the width set on the panel ("default":
-// the FTDX10's own default, 2400 Hz in SSB and 500 Hz in CW). [from, to] in Hz, or null.
+// the FTDX10's own default, which depends on the roofing filter: taken as 2400 Hz in SSB, 3000 Hz in
+// DATA and 500 Hz in CW). [from, to] in Hz, or null.
 function rcPassband(centre) {
   if (!centre || !rig) return null;
-  const [mode] = rcMode(), widths = rcWidths();
-  const width = widths[rv("width", rcRx())] || { LSB: 2400, USB: 2400, CW: 500 }[mode];
-  return widths.length && width ? [centre - width / 2, centre + width / 2] : null;
+  const width = rcFilterWidth();
+  return width ? [centre - width / 2, centre + width / 2] : null;
 }
 
 function drawScope(row, vfo, low, high, passband) {
@@ -380,9 +427,10 @@ function drawScope(row, vfo, low, high, passband) {
 const spanName = (hz) => (hz >= 1e6 ? `${hz / 1e6} MHz` : `${hz / 1e3} kHz`);
 
 const SCOPE_MODES = ["", "CENTER", "CURSOR", "FIX"];
-const SCOPE_HEAD = 24; // frame, VFO, low, high (4 bytes each, big-endian), mode, 3 spare, filter centre
+const SCOPE_HEAD = 24; // frame, VFO, low, high (4 bytes each, big-endian), mode, audio points, 2 spare, filter centre
 
-// The scope streams only while the panel has control: Start control starts it, Stop control ends it.
+// The scope streams only while the panel has control: Start control starts it (and the sound),
+// Stop control ends both.
 let scopeOn = false;
 const scopeShown = () => scopeOn && !$("radio").hidden;
 let scopeRange = { low: 0, high: 0 }; // for tuning by a click on the spectrum
@@ -397,11 +445,13 @@ function scopeRun(on) {
     closeSocket();
     clearTimeout(timer);
     scopeBlank();
+    if (sound) soundStop(); // the sound too: only while you have control
   }
 }
 
 function scopeBlank() {
   lastFrame = "";
+  if ($("rc-passband")) $("rc-passband").hidden = true;
   scopeRange = { low: 0, high: 0 };
   drawAxis(0, 0);
   for (const canvas of [$("spectrum"), $("waterfall")]) canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
@@ -409,11 +459,14 @@ function scopeBlank() {
   $("no-scope").hidden = false;
 }
 
-function showScope(row, frame, vfo, low, high, mode, filter) {
+function showScope(row, frame, vfo, low, high, mode, filter, af) {
   scopeRange = { low, high };
   $("no-scope").hidden = row.length > 0;
   drawAxis(low, high);
-  if (row.length && frame !== lastFrame) drawScope(row, vfo, low, high, rcPassband(filter));
+  if (row.length && frame !== lastFrame) {
+    drawScope(row, vfo, low, high, rcPassband(filter));
+    drawAudio(af, filter && vfo ? Math.abs(filter - vfo) : 0);
+  }
   lastFrame = frame;
 }
 
@@ -423,9 +476,10 @@ function scopeSocket() {
   let opened = false;
   ws.onopen = () => { opened = true; showError(null); };
   ws.onmessage = (event) => {
-    const v = new DataView(event.data);
-    const row = new Uint8Array(event.data, SCOPE_HEAD);
-    showScope(row, String(v.getUint32(0)), v.getUint32(4), v.getUint32(8), v.getUint32(12), SCOPE_MODES[v.getUint8(16)] || "", v.byteLength >= SCOPE_HEAD ? v.getUint32(20) : 0);
+    const v = new DataView(event.data), audio = v.byteLength >= SCOPE_HEAD ? v.getUint8(17) : 0;
+    const row = new Uint8Array(event.data, SCOPE_HEAD, Math.max(0, v.byteLength - SCOPE_HEAD - audio));
+    const af = new Uint8Array(event.data, v.byteLength - audio, audio);
+    showScope(row, String(v.getUint32(0)), v.getUint32(4), v.getUint32(8), v.getUint32(12), SCOPE_MODES[v.getUint8(16)] || "", v.byteLength >= SCOPE_HEAD ? v.getUint32(20) : 0, af);
   };
   ws.onclose = (event) => {
     socket = null;
@@ -944,7 +998,8 @@ function rcTransmit() {
 function rcWidths() {
   const [mode, data] = rcMode();
   if (mode === "CW") return rig.model.widths.cw;
-  return (mode === "LSB" || mode === "USB") && !data ? rig.model.widths.ssb : [];
+  if (mode !== "LSB" && mode !== "USB") return [];
+  return data ? rig.model.widths.data || [] : rig.model.widths.ssb;
 }
 
 function rcFilter() {
@@ -970,7 +1025,11 @@ function rcFilter() {
     });
     keys.append(select);
   }
-  const frame = rcFrame("Filter", ...parts, keys);
+  // The passband window: filled by drawAudio from the scope frames, hidden without them.
+  const passband = rcEl("div", { id: "rc-passband", hidden: true },
+    rcEl("canvas", { width: 400, height: 80 }), rcEl("span", {}));
+  passband.querySelector("canvas").setAttribute("aria-label", "Audio spectrum and receive filter");
+  const frame = rcFrame("Filter", passband, ...parts, keys);
   frame.style.flex = "2 1 260px";
   return frame;
 }

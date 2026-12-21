@@ -271,6 +271,15 @@ def test_scope_range_of_a_real_frame_puts_the_carrier_where_it_is():
     assert abs(hz - 864_000) < 50  # one point is 25 Hz
 
 
+def test_the_audio_spectrum_of_a_real_frame_puts_the_1000_hz_tone_where_it_is():
+    # An AM carrier 1 kHz above the VFO in USB: a 1000 Hz tone, 20 Hz a point from 0 Hz.
+    af = m.scope_af(ftdx10_frame())
+    assert len(af) == 200
+    peak = min(range(1, 200), key=lambda i: af[i])  # inverted: 0 = strongest; point 0 is DC
+    assert abs(peak * 20 - 1000) <= 40
+    assert m.scope_af(bytes(1800)) == b""
+
+
 def test_scope_range_in_cursor_and_fix_starts_at_the_left_edge():
     frame = bytearray(ftdx10_frame())
     frame[0x0BD6] = 0x47  # CURSOR, 200 kHz

@@ -490,6 +490,16 @@ def scope_range(body: bytes) -> ScopeRange | None:
     return ScopeRange(low, low + width, SCOPE_MODES[mode], middle)
 
 
+#: The main receiver's audio spectrum (AF-FFT) in the frame: 200 points, inverted like the row. On the
+#: FTDX10 they run from 0 to 4000 Hz, 20 Hz a point (a 1000 Hz tone peaks at point 49 in the capture);
+#: point 0 is the DC point.
+SCOPE_AF = slice(1700, 1900)
+
+
+def scope_af(body: bytes) -> bytes:
+    return bytes(body[SCOPE_AF]) if len(body) >= SCOPE_AF.stop else b""
+
+
 def scope_sub_row(body: bytes) -> bytes:
     """Sub receiver's row: bytes 850-1699 (all zero on an FTDX10)."""
     return bytes(body[SCOPE_ROW_LEN : 2 * SCOPE_ROW_LEN])

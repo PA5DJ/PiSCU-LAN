@@ -30,7 +30,7 @@ from .. import __version__, detect, settings, ssh
 from ..bluetooth import BluetoothError
 from ..config import Config, ConfigError, parse
 from ..network import Network, NetworkError
-from ..protocol.messages import SCOPE_HIDDEN, ScopeRange, scope_main_row, scope_range
+from ..protocol.messages import SCOPE_HIDDEN, ScopeRange, scope_af, scope_main_row, scope_range
 from ..probe import probe_radio
 from ..quietlog import NoRepeats
 from ..server.udp import ScuLanServer
@@ -63,7 +63,7 @@ UPDATE_CHECK_RETRY = 1800
 #: Where a scope frame holds the VFO frequency, in Hz.
 VFO_OFFSETS = {"FTDX10": 3038, "FTDX101D": 3068, "FTDX101MP": 3068}
 #: Before each scope row on the web socket: frame number, VFO, low and high (Hz), mode.
-SCOPE_HEAD = struct.Struct(">IIIIB3xI")
+SCOPE_HEAD = struct.Struct(">IIIIBB2xI")
 SCOPE_MODE_CODES = {"CENTER": 1, "CURSOR": 2, "FIX": 3}
 #: How often the socket looks for a new scope frame (s).
 SCOPE_PUSH_WAIT = 0.02
@@ -407,13 +407,14 @@ class WebApp:
         s = sessions.session
         return {"ip": s.client_ip, "user": s.username} if s else None
 
-    def _scope_view(self) -> tuple[int, bytes, int, ScopeRange | None]:
+    def _scope_view(self) -> tuple[int, bytes, int, ScopeRange | None, bytes]:
         """Frame number, the main receiver's row (850 levels, 792 with a known range; 0 = strongest),
-        the VFO (0 = not known) and the range. An empty row without a scope."""
+        the VFO (0 = not known), the range, and the audio spectrum (FTDX10 only, else empty).
+        An empty row without a scope."""
         server = self.server
         frame = server.last_scope if server else b""
         if not frame:
-            return 0, b"", 0, None
+            return 0, b"", 0, None, b""
         at = VFO_OFFSETS.get(self.config.radio.model)
         vfo = int.from_bytes(frame[at : at + 4], "big") if at else 0
         if not 30_000 <= vfo <= 75_000_000:  # the radios' tuning range
@@ -423,11 +424,11 @@ class WebApp:
         shown = scope_range(frame) if self.config.radio.model == "FTDX10" else None
         if shown:
             row = row[SCOPE_HIDDEN:-SCOPE_HIDDEN]
-        return server.scope_frames, row, vfo, shown
+        return server.scope_frames, row, vfo, shown, scope_af(frame) if shown else b""
 
     async def scope(self, request: Request) -> Response:
         """The scope row, the rest in X- headers. Polled by older pages; the page uses scope_socket."""
-        number, row, vfo, shown = self._scope_view()
+        number, row, vfo, shown, _af = self._scope_view()
         if not row:
             return Response(b"", type="application/octet-stream")
         headers = {"X-Frame": str(number), "X-VFO": str(vfo)}
@@ -437,7 +438,8 @@ class WebApp:
 
     async def scope_socket(self, request: Request) -> Upgrade:
         """Each new scope frame as one binary message: SCOPE_HEAD (frame, VFO, low, high in Hz,
-        mode: 0 none, 1 CENTER, 2 CURSOR, 3 FIX, 3 spare bytes, filter centre in Hz), then the row. A header without a row: no scope."""
+        mode: 0 none, 1 CENTER, 2 CURSOR, 3 FIX, the number of audio spectrum points, 2 spare bytes,
+        filter centre in Hz), then the row, then the audio spectrum. A header without a row: no scope."""
         if not request.same_origin():
             raise HttpError(403, "another site")
         if len(self.sockets) >= MAX_SOCKETS:
@@ -448,11 +450,11 @@ class WebApp:
             try:
                 sent = None
                 while self._logged_in(request):
-                    number, row, vfo, shown = self._scope_view()
+                    number, row, vfo, shown, af = self._scope_view()
                     if number != sent:
                         mode = SCOPE_MODE_CODES.get(shown.mode, 0) if shown else 0
                         low, high, middle = (shown.low, shown.high, shown.filter) if shown else (0, 0, 0)
-                        await ws.send(SCOPE_HEAD.pack(number, vfo, low, high, mode, middle) + row)
+                        await ws.send(SCOPE_HEAD.pack(number, vfo, low, high, mode, len(af), middle) + row + af)
                         sent = number
                     try:  # the radio sends about 25 frames a second
                         await asyncio.wait_for(ws.closed.wait(), SCOPE_PUSH_WAIT)
