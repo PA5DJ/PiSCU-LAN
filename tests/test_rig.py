@@ -40,6 +40,11 @@ def test_answers_become_named_values():
     assert (v["dual"], v["ant"]) == (1, 2)
 
 
+def test_the_radios_id_does_not_move_the_id_meter():
+    v = fed("RM7040000;", "ID0761;")
+    assert (v["id"], v["radio_id"]) == (40, "0761")
+
+
 def test_if_and_oi_carry_both_vfos_and_the_clarifier():
     v = fed("IF001014074000-012010C00000;", "OI001007074000+000000300000;")
     assert (v["freq_a"], v["mode_a"], v["clar"], v["rit"], v["xit"]) == (14074000, "C", -120, 1, 0)

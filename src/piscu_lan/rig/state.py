@@ -127,4 +127,4 @@ class RigState:
             if len(arg) - 6 == (digits or 3) and (digits or arg[6] in "+-") and low <= v <= high:
                 self._set(key, v)
         elif p == "ID" and len(arg) == 4:
-            self._set("id", arg)
+            self._set("radio_id", arg)  # not "id": that is the ID meter (RM7)
