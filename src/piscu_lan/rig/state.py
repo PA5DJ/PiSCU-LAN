@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from .models import MODES
+from .models import MODES, TX_MENU_KEYS, TX_MENUS
 
 #: Per receiver, three digits: AG0128 -> af0 = 128.
 _RX_LEVELS = {"AG": "af", "RG": "rf", "SQ": "sql", "SM": "s"}
@@ -26,6 +26,7 @@ _NUMBERS = {
 #: RM meters: RM n vvv 000.
 _METERS = {"1": "s_meter", "3": "comp", "4": "alc", "5": "po", "6": "swr", "7": "id", "8": "vd"}
 _INT = re.compile(r"\d+")
+_SIGNED = re.compile(r"[+-]?\d+")
 
 
 class RigState:
@@ -119,5 +120,11 @@ class RigState:
             self._set("span" if arg[:2] == "05" else "scope_raw", v)
             if arg[:2] == "06":
                 self._set("scope_mode", v if v < 3 else (v - 3) // 3)
+        elif p == "EX" and arg[:6] in TX_MENU_KEYS and _SIGNED.fullmatch(arg[6:]):
+            key = TX_MENU_KEYS[arg[:6]]
+            _menu, low, high, digits = TX_MENUS[key]
+            v = int(arg[6:])
+            if len(arg) - 6 == (digits or 3) and (digits or arg[6] in "+-") and low <= v <= high:
+                self._set(key, v)
         elif p == "ID" and len(arg) == 4:
             self._set("id", arg)

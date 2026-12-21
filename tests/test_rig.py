@@ -114,6 +114,47 @@ def test_refused_requests(m, req):
         control.command(m, values, req)
 
 
+def test_the_ftdx10s_tx_audio_menus():
+    def cmd(**req):
+        return control.command(FTDX10, {}, req)
+
+    assert cmd(set="menu", key="eq1_l", value=-5) == (["EX030303-05;"], ["EX030303;"])
+    assert cmd(set="menu", key="eq2_l", value=3) == (["EX030306+03;"], ["EX030306;"])
+    assert cmd(set="menu", key="peq3_f", value=18) == (["EX03031718;"], ["EX030317;"])
+    assert cmd(set="menu", key="bpf_ssb", value=4) == (["EX0101124;"], ["EX010112;"])
+    assert cmd(set="menu", key="mod_gain", value=75) == (["EX010115075;"], ["EX010115;"])
+    assert cmd(set="mod_input", value=0)[0] == ["EX0101130;"]
+    assert cmd(set="mod_input", value=2, data=True)[0] == ["EX0104151;", "EX0104161;"]
+    assert cmd(set="vox_gain", value=70)[0] == ["VG070;"]
+    assert control.command(FT710, {}, {"set": "anti_vox", "value": 20})[0] == ["AV020;"]
+
+
+@pytest.mark.parametrize("m, req", [
+    (FTDX10, {"set": "menu", "key": "nope", "value": 1}),
+    (FTDX10, {"set": "menu", "key": "010113", "value": 1}),  # a menu number is never taken from the page
+    (FTDX10, {"set": "menu", "key": "eq1_f", "value": 8}),  # band 1 stops at 800 Hz
+    (FTDX10, {"set": "menu", "key": "eq1_l", "value": 11}),
+    (FTDX10, {"set": "mod_input", "value": 3}),
+    (FTDX10, {"set": "anti_vox", "value": 0}),
+    (FT710, {"set": "menu", "key": "eq1_l", "value": 0}),
+    (FTDX101, {"set": "mod_input", "value": 1}),
+])
+def test_refused_tx_audio(m, req):
+    with pytest.raises(control.Refused):
+        control.command(m, {}, req)
+
+
+@pytest.mark.parametrize("frame, values", [
+    ("EX030303-05;", {"eq1_l": -5}), ("EX030303+10;", {"eq1_l": 10}), ("EX0101131;", {"mod_src": 1}),
+    ("EX010115075;", {"mod_gain": 75}), ("EX03031718;", {"peq3_f": 18}),
+    ("EX01011302;", {}), ("EX03030305;", {}), ("EX030303+11;", {}), ("EX0303037;", {}), ("EX999999;", {}),
+])
+def test_menu_answers(frame, values):
+    state = RigState()
+    state.feed(frame)
+    assert state.values == values
+
+
 def test_reads_ask_only_what_the_model_has():
     assert "RF0;" not in control.reads(FT710) and "PR0;" not in control.reads(FT710)
     assert "AG1;" in control.reads(FTDX101) and "FR;" in control.reads(FTDX101) and "AN0;" in control.reads(FTDX101)

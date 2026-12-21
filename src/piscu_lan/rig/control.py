@@ -7,7 +7,7 @@ with a dead man's switch (docs/RIG-CONTROL-ONDERZOEK.md, chapter 7).
 
 from __future__ import annotations
 
-from .models import BANDS, DATA_CODES, MODE_KEYS, MODE_OF, TONES, Model
+from .models import BANDS, DATA_CODES, MODE_KEYS, MODE_OF, TONES, TX_MENUS, Model
 
 
 class Refused(ValueError):
@@ -42,8 +42,8 @@ def _vfo(model: Model, values: dict, request: dict, r: str) -> str:
 def reads(model: Model) -> list[str]:
     """Everything the panel shows, asked once (at the start, and now and then)."""
     rxs = "01" if model.two_rx else "0"
-    out = ["PS;", "ID;", "FA;", "FB;", "VS;", "IF;", "OI;", "ST;", "PC;", "MG;", "VX;", "AC;", "OS0;", "CT0;", "CN00;", "TX;",
-           "SS05;", "SS06;"]
+    out = ["PS;", "ID;", "FA;", "FB;", "VS;", "IF;", "OI;", "ST;", "PC;", "MG;", "VX;", "VG;", "AV;", "AC;", "OS0;", "CT0;",
+           "CN00;", "TX;", "SS05;", "SS06;"]
     for r in rxs:
         out += [f"MD{r};", f"AG{r};", f"RG{r};", f"SQ{r};", f"GT{r};", f"NB{r};", f"NR{r};", f"BC{r};",
                 f"RA{r};", f"PA{r};", f"SH{r};", f"IS{r};", f"BP{r}0;", f"BP{r}1;"]
@@ -56,8 +56,14 @@ def reads(model: Model) -> list[str]:
     if model.antennas:
         out.append("AN0;")
     if model.tx_audio:
-        out += ["PR0;", "PR1;", "PL;", "ML0;", "ML1;", "AO;"]
+        out += ["PR0;", "PR1;", "PL;", "ML0;", "ML1;", "AO;"] + [f"EX{menu};" for menu, *_rest in TX_MENUS.values()]
     return out
+
+
+def _menu(key: str, value: object) -> str:
+    menu, low, high, digits = TX_MENUS[key]
+    v = _int(value, low, high)
+    return f"EX{menu}{('-' if v < 0 else '+') + f'{abs(v):02d}' if digits == 0 else f'{v:0{digits}d}'};"
 
 
 def meters(model: Model, slow: bool) -> list[str]:
@@ -153,6 +159,10 @@ def command(model: Model, values: dict, request: dict) -> tuple[list[str], list[
             return [f"MG{_int(value, 0, 100):03d};"], ["MG;"]
         case "vox":
             return [f"VX{_int(value, 0, 1)};"], ["VX;"]
+        case "vox_gain":
+            return [f"VG{_int(value, 0, 100):03d};"], ["VG;"]
+        case "anti_vox":
+            return [f"AV{_int(value, 1, 100):03d};"], ["AV;"]
         case "tuner":
             # 0 or 1 only: AC002 starts a tune, and a tune transmits.
             return [f"AC00{_int(value, 0, 1)};"], ["AC;"]
@@ -175,7 +185,7 @@ def command(model: Model, values: dict, request: dict) -> tuple[list[str], list[
             return [f"CT0{_int(value, 0, 2)};"], ["CT0;"]
         case "tone":
             return [f"CN00{_int(value, 0, len(TONES) - 1):03d};"], ["CN00;"]
-        case "proc" | "eq" | "proc_level" | "moni" | "moni_level" | "amc" if not model.tx_audio:
+        case "proc" | "eq" | "proc_level" | "moni" | "moni_level" | "amc" | "menu" | "mod_input" if not model.tx_audio:
             raise Refused("only on the FTDX10")
         case "proc" | "eq":
             return [f"PR{'0' if name == 'proc' else '1'}{_int(value, 0, 1)};"], ["PR0;" if name == "proc" else "PR1;"]
@@ -193,6 +203,18 @@ def command(model: Model, values: dict, request: dict) -> tuple[list[str], list[
             return [f"ML1{_int(value, 0, 100):03d};"], ["ML1;"]
         case "amc":
             return [f"AO{_int(value, 1, 100):03d};"], ["AO;"]
+        case "menu":
+            # One of the FTDX10's TX audio menus, by name: never a menu number from the page.
+            key = request.get("key")
+            if key not in TX_MENUS:
+                raise Refused("no such setting")
+            return [_menu(key, value)], [f"EX{TX_MENUS[key][0]};"]
+        case "mod_input":
+            # Where the modulation comes from: 0 MIC, 1 REAR (DATA jack), 2 USB; for SSB, or with "data" for DATA.
+            v = _int(value, 0, 2)
+            src, rear = ("data_src", "data_rear") if request.get("data") else ("mod_src", "mod_rear")
+            out = [_menu(src, min(v, 1))] + ([_menu(rear, v - 1)] if v else [])
+            return out, [f"EX{TX_MENUS[src][0]};", f"EX{TX_MENUS[rear][0]};"]
         case "radio_power":
             # PS1 / PS0. Switching on sends PS1 twice (see web/rig.py): the first only wakes the CAT port.
             return [f"PS{_int(value, 0, 1)};"], ["PS;"]

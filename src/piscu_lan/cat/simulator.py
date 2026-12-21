@@ -13,6 +13,7 @@ import logging
 import random
 import re
 
+from ..rig.models import TX_MENUS
 from .transport import DataCallback
 
 log = logging.getLogger(__name__)
@@ -184,7 +185,8 @@ class SimulatedRadio:
 def _registers(model: str) -> dict[str, str]:
     """What the panel's settings read at the start: ask -> answer."""
     two = model.startswith("FTDX101")
-    regs = {"ST;": "ST0;", "PC;": "PC100;", "MG;": "MG050;", "VX;": "VX0;", "AC;": "AC000;", "OS0;": "OS00;",
+    regs = {"ST;": "ST0;", "PC;": "PC100;", "MG;": "MG050;", "VX;": "VX0;", "VG;": "VG050;", "AV;": "AV050;",
+            "AC;": "AC000;", "OS0;": "OS00;",
             "CT0;": "CT00;", "CN00;": "CN00008;", "SS05;": "SS0540000;", "SS06;": "SS0630000;"}
     for r in "01" if two else "0":
         regs |= {f"AG{r};": f"AG{r}128;", f"RG{r};": f"RG{r}255;", f"SQ{r};": f"SQ{r}000;", f"GT{r};": f"GT{r}2;",
@@ -197,6 +199,11 @@ def _registers(model: str) -> dict[str, str]:
         regs |= {"FR;": "FR00;", "AN0;": "AN010;"}
     if model == "FTDX10":
         regs |= {"PR0;": "PR00;", "PR1;": "PR10;", "PL;": "PL050;", "ML0;": "ML0000;", "ML1;": "ML1050;", "AO;": "AO050;"}
+        # The TX audio menus at the radio's factory values.
+        factory = {"mod_gain": 50, "data_gain": 50, "bpf_ssb": 2, "bpf_am": 1, "bpf_data": 0, "amc_release": 1}
+        for key, (menu, low, _high, digits) in TX_MENUS.items():
+            v = factory.get(key, 5 if key.endswith("_w") else 0 if key.endswith("_l") else low)
+            regs[f"EX{menu};"] = f"EX{menu}{('-' if v < 0 else '+') + f'{abs(v):02d}' if digits == 0 else f'{v:0{digits}d}'};"
     if model == "FTDX101MP":
         regs["PC;"] = "PC200;"
     return regs

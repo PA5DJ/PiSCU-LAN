@@ -702,9 +702,9 @@ function rcReceive() {
   for (const rx of rxs) {
     const tag = m.two_rx ? (rx ? " S" : " M") : "";
     sliders.append(
-      rcSlider("AF" + tag, "af", rx, 0, 255, { vertical: true }),
-      rcSlider("RF" + tag, "rf", rx, 0, 255, { vertical: true }),
-      rcSlider("SQL" + tag, "sql", rx, 0, 100, { vertical: true }));
+      rcSlider("AF" + tag, "af", rx, 0, 255, { vertical: true, shown: rcPct255 }),
+      rcSlider("RF" + tag, "rf", rx, 0, 255, { vertical: true, shown: rcPct255 }),
+      rcSlider("SQL" + tag, "sql", rx, 0, 100, { vertical: true, shown: rcPct }));
   }
   const keys = rcEl("div", { className: "rc-grid" });
   keys.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";
@@ -728,10 +728,110 @@ function rcRf() {
   return frame;
 }
 
+// Levels as the radio's own display shows them.
+const rcPct = (v) => `${v} %`;
+const rcPct255 = (v) => `${Math.round(v / 255 * 100)} %`;
+const RC_BPF = ["50-3050 Hz", "100-2900", "200-2800", "300-2700", "400-2600"];
+const RC_EQ_BASE = [0, 0, 600, 1400]; // band 1..3: the first step is 100, 700 and 1500 Hz
+let rcEqView = null; // "eq" or "peq": which EQ the EQ SET window shows; null = the one that works now
+
+// A key that opens a small window under it (MIC SET, EQ SET, VOX SET), as in ShackAssistant.
+function rcPop(label, ...children) {
+  const box = rcEl("details", { className: "rc-pop" });
+  const key = rcEl("summary", { className: "rc-key", textContent: `${label} ▾` });
+  box.append(key, rcEl("div", {}, ...children));
+  rigViews.push(() => { key.classList.toggle("busy", rcBusy()); });
+  return box;
+}
+
+// One of the FTDX10's TX audio menus as a slider.
+function rcMenuSlider(label, key, shown, off) {
+  const [low, high] = rig.model.tx_menus[key];
+  return rcSlider(label, key, undefined, low, high, { extra: { set: "menu", key }, shown, off });
+}
+
+// Choices as a row of keys, the one the radio has lit.
+function rcChoices(label, labels, value, choose, off) {
+  const row = rcEl("div", { className: "rc-choices" });
+  row.append(rcEl("span", { textContent: label }));
+  const keys = rcEl("div", { className: "rc-grid" });
+  keys.style.gridTemplateColumns = `repeat(${labels.length > 4 ? 3 : labels.length}, minmax(0, 1fr))`;
+  labels.forEach((text, i) => keys.append(rcKey(text, () => choose(i), () => value() === i, off)));
+  row.append(keys);
+  return row;
+}
+
+// The TX BPF menu of the mode the radio is in; none in CW, FM and RTTY.
+function rcBpfKey() {
+  const [mode, data] = rcMode();
+  if (mode === "PSK" || data) return "bpf_data";
+  return mode === "LSB" || mode === "USB" ? "bpf_ssb" : mode === "AM" ? "bpf_am" : null;
+}
+
+// MOD SOURCE and REAR SELECT as one choice: 0 MIC, 1 REAR (the DATA jack), 2 USB.
+function rcInput(data) {
+  const src = rv(data ? "data_src" : "mod_src"), rear = rv(data ? "data_rear" : "mod_rear");
+  return src === undefined ? undefined : src === 0 ? 0 : (rear ?? 0) + 1;
+}
+
+function rcMicSet() {
+  const parts = [rcSlider("MIC gain", "mic", undefined, 0, 100, { shown: rcPct })];
+  if (rig.model.tx_audio) {
+    parts.unshift(
+      rcChoices("MOD", ["MIC", "REAR", "USB"], () => rcInput(false), (v) => rcSend({ set: "mod_input", value: v })),
+      rcChoices("DATA MOD", ["MIC", "REAR", "USB"], () => rcInput(true), (v) => rcSend({ set: "mod_input", value: v, data: true })));
+    parts.push(
+      rcMenuSlider("SSB rear", "mod_gain", rcPct),
+      rcMenuSlider("DATA rear", "data_gain", rcPct),
+      rcChoices("TX BPF", RC_BPF, () => (rcBpfKey() ? rv(rcBpfKey()) : -1),
+        (v) => rcSend({ set: "menu", key: rcBpfKey(), value: v }), () => !rcBpfKey()),
+      rcSlider("AMC level", "amc", undefined, 1, 100, { shown: rcPct }),
+      rcChoices("AMC release", ["FAST", "MID", "SLOW"], () => rv("amc_release"), (v) => rcSend({ set: "menu", key: "amc_release", value: v })),
+      rcEl("p", { className: "rc-note", textContent: "TX BPF is the passband of the mode the radio is in (SSB, AM or DATA); none in CW, FM and RTTY." }));
+  }
+  return rcPop("MIC SET", ...parts);
+}
+
+function rcEqSet() {
+  const which = () => rcEqView ?? (rv("proc") ? "peq" : "eq");
+  const views = {};
+  for (const eq of ["eq", "peq"]) {
+    const view = rcEl("div", { className: "rc-eq" });
+    for (const band of [1, 2, 3]) {
+      view.append(rcEl("b", { textContent: `Band ${band}` }),
+        rcMenuSlider("Freq", `${eq}${band}_f`, (v) => (v <= 0 ? "OFF" : `${RC_EQ_BASE[band] + v * 100} Hz`)),
+        rcMenuSlider("Level", `${eq}${band}_l`, (v) => `${v > 0 ? "+" : ""}${v} dB`),
+        rcMenuSlider("Width", `${eq}${band}_w`, (v) => `BW ${v}`));
+    }
+    views[eq] = view;
+  }
+  const pick = rcChoices("Show", ["MIC EQ", "PROC EQ"], () => (which() === "eq" ? 0 : 1),
+    (v) => { rcEqView = v ? "peq" : "eq"; rcShow(); });
+  rigViews.push(() => {
+    views.eq.hidden = which() !== "eq";
+    views.peq.hidden = which() !== "peq";
+    for (const b of pick.querySelectorAll("button")) b.disabled = false; // only the view: works without control too
+  });
+  return rcPop("EQ SET", pick, views.eq, views.peq,
+    rcEl("p", { className: "rc-note", textContent: "The mic EQ works with PROC off (switch it on with EQ), the processor EQ with PROC on." }));
+}
+
+// One window open at a time; a click elsewhere closes it.
+document.addEventListener("click", (event) => {
+  for (const box of document.querySelectorAll("#rc details.rc-pop[open]"))
+    if (!box.contains(event.target) || (event.target.closest("summary") && event.target.closest("details") !== box)) box.open = false;
+});
+
+function rcVoxSet() {
+  return rcPop("VOX SET",
+    rcSlider("VOX gain", "vox_gain", undefined, 0, 100, { shown: rcPct }),
+    rcSlider("Anti-VOX", "anti_vox", undefined, 1, 100, { shown: rcPct }));
+}
+
 function rcTransmit() {
   const m = rig.model, parts = [
     rcSlider("Power", "power", undefined, 5, m.max_power, { shown: (v) => `${v} W` }),
-    rcSlider("MIC", "mic", undefined, 0, 100),
+    rcSlider("MIC", "mic", undefined, 0, 100, { shown: rcPct }),
   ];
   const keys = rcEl("div", { className: "rc-grid" });
   keys.style.gridTemplateColumns = "repeat(4, minmax(0, 1fr))";
@@ -739,11 +839,13 @@ function rcTransmit() {
   if (m.tx_audio) {
     keys.append(rcToggle("PROC", "proc"), rcToggle("MONI", "moni"), rcToggle("EQ", "eq"));
     parts.push(
-      rcSlider("PROC lvl", "proc_level", undefined, 0, 100),
-      rcSlider("MONI lvl", "moni_level", undefined, 0, 100, { off: () => !rv("moni") }),
-      rcSlider("AMC", "amc", undefined, 1, 100));
+      rcSlider("PROC lvl", "proc_level", undefined, 0, 100, { shown: rcPct }),
+      rcSlider("MONI lvl", "moni_level", undefined, 0, 100, { shown: rcPct, off: () => !rv("moni") }));
   }
-  const frame = rcFrame("Transmit", ...parts, keys);
+  const sets = rcEl("div", { className: "rc-grid rc-sets" });
+  sets.style.gridTemplateColumns = `repeat(${m.tx_audio ? 3 : 2}, minmax(0, 1fr))`;
+  sets.append(rcMicSet(), ...(m.tx_audio ? [rcEqSet()] : []), rcVoxSet());
+  const frame = rcFrame("Transmit", ...parts, keys, sets);
   frame.style.flex = "2 1 260px";
   return frame;
 }
@@ -836,6 +938,16 @@ function rcPtt() {
   return rcEl("div", { className: "rc-ptt" }, rcEl("div", { className: "rc-rxtx" }, rx, tx), ptt);
 }
 
+const RC_TABS = { band: "Band", rx: "RX", tx: "TX", meters: "Meters" };
+const RC_TAB_FRAMES = { band: ["Band", "Mode"], rx: ["RF", "Receive", "Filter", "RIT/XIT", "XIT"], tx: ["Transmit", "Duplex / Tone"], meters: ["Meters"] };
+let rcTabNow = "band";
+
+function rcTab(tab) {
+  rcTabNow = tab;
+  $("rc").dataset.tab = tab;
+  for (const b of $("rc").querySelectorAll(".rc-tabs button")) b.setAttribute("aria-selected", b.dataset.tab === tab);
+}
+
 function rcBuild() {
   const m = rig.model;
   rigViews = [];
@@ -846,9 +958,23 @@ function rcBuild() {
   const meters = rcMeters();
   meters.style.flex = "2 1 260px";
   meters.classList.add("rc-meters");
+  // On a phone the VFO stays on top and the other groups are tabs (CSS); the PTT sits at the bottom.
+  const tabs = rcEl("div", { className: "rc-tabs", role: "tablist" });
+  for (const [tab, label] of Object.entries(RC_TABS)) {
+    const b = rcEl("button", { type: "button", role: "tab", textContent: label });
+    b.onclick = () => rcTab(tab);
+    b.dataset.tab = tab;
+    tabs.append(b);
+  }
   $("rc").replaceChildren(
+    tabs,
     rcEl("div", { className: "rc-row" }, band, modes, rcVfos(), meters),
     rcEl("div", { className: "rc-row" }, rcRf(), rcReceive(), rcTransmit(), rcFilter(), rcClarifier(), rcTone(), rcPtt()));
+  for (const frame of $("rc").querySelectorAll("fieldset")) {
+    const title = frame.querySelector("legend").textContent;
+    frame.dataset.tab = Object.keys(RC_TABS).find((tab) => RC_TAB_FRAMES[tab].includes(title)) ?? "";
+  }
+  rcTab(rcTabNow);
   // The bar above the scope: span, mode and the tuning step.
   const span = $("rc-span"), step = $("rc-step");
   span.replaceChildren(...RC_SPANS.map((hz, i) => rcEl("option", { value: i, textContent: spanName(hz) })));
@@ -969,6 +1095,7 @@ function soundStop() {
   if (s.mic) s.mic.stream.getTracks().forEach((t) => t.stop());
   s.ctx.close();
   soundShow();
+  micShow();
 }
 
 function soundPlay(samples) {
@@ -996,26 +1123,161 @@ function soundShow() {
   }
 }
 
-// The microphone, opened on the first PTT. Echo cancelling and the like are off: they spoil speech over the radio.
+// Microphone settings, per browser: which microphone, gain, and the browser's own processing
+// (off by default: echo cancelling and the like spoil speech over the radio).
+const MIC_DEFAULTS = { device: "", gain: 100, ns: false, ec: false, agc: false };
+let micSettings = { ...MIC_DEFAULTS };
+try { micSettings = { ...MIC_DEFAULTS, ...JSON.parse(localStorage.getItem("piscu-mic") ?? "{}") }; } catch { /* defaults */ }
+
+function micSave() {
+  try { localStorage.setItem("piscu-mic", JSON.stringify(micSettings)); } catch { /* only for this page */ }
+}
+
+// The microphone, opened on the first PTT (or TEST).
 async function micOpen() {
   if (sound.mic) return sound.mic;
   if (!window.isSecureContext || !navigator.mediaDevices)
     throw new Error("Transmitting needs the microphone, and the browser only gives it on https:// or localhost.");
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
-  });
+  const audio = { echoCancellation: micSettings.ec, noiseSuppression: micSettings.ns, autoGainControl: micSettings.agc, channelCount: 1 };
+  if (micSettings.device) audio.deviceId = { exact: micSettings.device };
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio });
+  } catch (error) {
+    if (error.name !== "OverconstrainedError" || !micSettings.device) throw error;
+    delete audio.deviceId; // that microphone is gone: the default one
+    stream = await navigator.mediaDevices.getUserMedia({ audio });
+  }
   const { ctx } = sound;
   await ctx.audioWorklet.addModule("microphone.js");
   const node = new AudioWorkletNode(ctx, "microphone");
+  const gain = ctx.createGain();
+  gain.gain.value = micSettings.gain / 100;
+  const meter = ctx.createAnalyser();
+  meter.fftSize = 1024;
   const silent = ctx.createGain();
   silent.gain.value = 0;
-  ctx.createMediaStreamSource(stream).connect(node).connect(silent).connect(ctx.destination);
+  const source = ctx.createMediaStreamSource(stream);
+  source.connect(gain);
+  gain.connect(node).connect(silent).connect(ctx.destination);
+  gain.connect(meter);
   node.port.onmessage = (event) => {
     if (sound && sound.held && sound.keyed && sound.ws.readyState === WebSocket.OPEN) sound.ws.send(event.data);
   };
-  sound.mic = { stream, node };
+  sound.mic = { stream, node, gain, meter, source };
+  micDevices();
+  micMeter();
   return sound.mic;
 }
+
+function micClose() {
+  if (!sound || !sound.mic) return;
+  const { stream, source, node } = sound.mic;
+  stream.getTracks().forEach((t) => t.stop());
+  source.disconnect();
+  node.port.onmessage = null;
+  node.disconnect();
+  sound.mic = null;
+}
+
+// Another microphone or processing: open it again (also in the middle of a transmission).
+async function micReopen() {
+  if (!sound || !sound.mic) return;
+  micClose();
+  try {
+    await micOpen();
+  } catch (error) {
+    showError(error);
+  }
+}
+
+// The list of microphones; the browser gives their names once it has been allowed to use one.
+async function micDevices() {
+  if (!navigator.mediaDevices) return;
+  const pick = $("mic-device");
+  let inputs = [];
+  try {
+    inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput" && d.deviceId !== "default");
+  } catch { /* none */ }
+  pick.replaceChildren(new Option("Browser default", ""), ...inputs.map((d, i) => new Option(d.label || `Microphone ${i + 1}`, d.deviceId)));
+  if (micSettings.device && !inputs.some((d) => d.deviceId === micSettings.device))
+    pick.append(new Option("The chosen microphone (not found)", micSettings.device));
+  pick.value = micSettings.device;
+}
+
+// The level after the gain, as peak dBFS, while the settings show.
+function micMeter() {
+  const bar = $("mic-meter"), out = $("mic-peak");
+  if ($("rc-mic-panel").hidden || $("radio").hidden || !sound || !sound.mic) {
+    bar.style.width = "0%";
+    out.textContent = sound && sound.mic ? out.textContent : "–";
+    return;
+  }
+  if (micMeter.busy) return;
+  micMeter.busy = true;
+  const data = new Float32Array(sound.mic.meter.fftSize);
+  let hold = -60, held = 0;
+  const step = () => {
+    if ($("rc-mic-panel").hidden || $("radio").hidden || !sound || !sound.mic) {
+      micMeter.busy = false;
+      bar.style.width = "0%";
+      out.textContent = "–";
+      return;
+    }
+    sound.mic.meter.getFloatTimeDomainData(data);
+    let peak = 0;
+    for (const v of data) peak = Math.max(peak, Math.abs(v));
+    const db = peak > 0 ? Math.max(-60, 20 * Math.log10(peak)) : -60;
+    if (db >= hold || ++held > 20) { hold = db; held = 0; } // the peak holds 1 s
+    bar.style.width = `${(db + 60) / 60 * 100}%`;
+    bar.className = db > -3 ? "over" : db > -12 ? "good" : "";
+    out.textContent = hold <= -60 ? "−∞ dBFS" : `${hold.toFixed(0).replace("-", "−")} dBFS`;
+    setTimeout(step, 50);
+  };
+  step();
+}
+
+function micShow() {
+  $("mic-gain").value = micSettings.gain;
+  $("mic-gain-out").textContent = `${micSettings.gain} %`;
+  $("mic-ns").checked = micSettings.ns;
+  $("mic-ec").checked = micSettings.ec;
+  $("mic-agc").checked = micSettings.agc;
+  $("mic-test").classList.toggle("on", Boolean(sound && sound.mic));
+  $("mic-test").textContent = sound && sound.mic ? "TEST ON" : "TEST";
+}
+
+$("rc-mic").onclick = () => {
+  const panel = $("rc-mic-panel");
+  panel.hidden = !panel.hidden;
+  $("rc-mic").setAttribute("aria-expanded", !panel.hidden);
+  $("rc-mic").classList.toggle("on", !panel.hidden);
+  if (!panel.hidden) { micShow(); micDevices(); micMeter(); }
+};
+$("mic-device").onchange = () => { micSettings.device = $("mic-device").value; micSave(); micReopen(); };
+$("mic-gain").oninput = () => {
+  micSettings.gain = Number($("mic-gain").value);
+  micSave();
+  $("mic-gain-out").textContent = `${micSettings.gain} %`;
+  if (sound && sound.mic) sound.mic.gain.gain.value = micSettings.gain / 100;
+};
+for (const [id, key] of [["mic-ns", "ns"], ["mic-ec", "ec"], ["mic-agc", "agc"]])
+  $(id).onchange = () => { micSettings[key] = $(id).checked; micSave(); micReopen(); };
+$("mic-test").onclick = async () => {
+  if (sound && sound.mic && !sound.held) {
+    micClose();
+    return micShow();
+  }
+  const s = soundStart();
+  try {
+    if (s.ctx.state === "suspended") await s.ctx.resume();
+    await micOpen();
+  } catch (error) {
+    showError(error.name === "NotAllowedError" ? new Error("The browser was not allowed to use the microphone.") : error);
+  }
+  micShow();
+};
+navigator.mediaDevices?.addEventListener?.("devicechange", () => { if (!$("rc-mic-panel").hidden) micDevices(); });
 
 function pttSend(on) {
   if (sound && sound.ws.readyState === WebSocket.OPEN) sound.ws.send(JSON.stringify({ ptt: on ? 1 : 0 }));
@@ -1454,7 +1716,9 @@ async function openPage() {
   const offered = PAGES.includes(hash) && (hash !== "bluetooth" || settings.has_bluetooth);
   const page = offered ? hash : "home";
   show(page);
-  if (page === "status") {
+  if (page === "home") {
+    await homeRefresh();
+  } else if (page === "status") {
     last = null;
     connection();
     await refresh();
@@ -1543,9 +1807,36 @@ function showUpdateWaits(waits) {
   }
 }
 
+// The home page: the station at a glance, every 5 s while it shows.
+async function homeRefresh() {
+  clearTimeout(timer);
+  let s;
+  try {
+    s = await api("status");
+  } catch {
+    if (!$("home").hidden) timer = setTimeout(homeRefresh, 5000);
+    return;
+  }
+  const pill = (id, text, kind = "") => { $(id).textContent = text; $(id).className = `pill ${kind}`; };
+  const who = s.client ? `${s.client.user}` : "";
+  $("home-radio").textContent = `${s.model}${s.running ? (s.radio ? "" : ", not found") : ", stopped"}`;
+  $("home-client").textContent = who ? `${who} (${s.client.ip})` : "Free";
+  $("home-tx").textContent = s.transmitting ? "Transmitting" : s.transmit_on ? "Receive" : "Receive only";
+  $("home-version").textContent = homeVersion;
+  pill("tile-radio", !s.running || !s.radio ? "Radio not available" : who ? `In use: ${who}` : "Available",
+    !s.running || !s.radio ? "bad" : who ? "busy" : "good");
+  pill("tile-status", s.problem ? "Needs attention" : s.transmitting ? "Transmitting" : s.running ? "Running" : "Stopped",
+    s.problem || !s.running ? "bad" : s.transmitting ? "busy" : "good");
+  const waits = $("config-link").classList.contains("waiting");
+  pill("tile-config", waits ? "Update available" : `Version ${homeVersion}`, waits ? "busy" : "");
+  if (!$("home").hidden) timer = setTimeout(homeRefresh, 5000);
+}
+let homeVersion = "";
+
 async function start() {
   showError(null);
   const state = await api("state");
+  homeVersion = state.version;
   showUpdateWaits(Boolean(state.update));
   if (!state.login) {
     for (const element of document.querySelectorAll("#code .with-code")) element.hidden = state.setup !== "code";

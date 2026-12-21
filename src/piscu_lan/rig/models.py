@@ -51,6 +51,28 @@ _SSB101 = (0, 300, 400, 600, 850, 1100, 1200, 1500, 1650, 1800, 1950, 2100, 2200
            2900, 3000, 3200)
 _CW101 = (0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 800, 1200, 1400, 1700, 2000, 2400, 3000)
 
+#: The FTDX10's TX audio menus (CAT manual 2308-F, table 2, as ShackAssistant uses them): key -> (EX menu, low, high,
+#: digits). Digits 0 = a sign and two digits (+05, -20). Only on the FTDX10: on another model these numbers are other menus.
+TX_MENUS: dict[str, tuple[str, int, int, int]] = {
+    # MOD SOURCE 0 MIC / 1 REAR, REAR SELECT 0 DATA / 1 USB, RPORT GAIN; for SSB (01 01) and for DATA (01 04).
+    "mod_src": ("010113", 0, 1, 1), "mod_rear": ("010114", 0, 1, 1), "mod_gain": ("010115", 0, 100, 3),
+    "data_src": ("010415", 0, 1, 1), "data_rear": ("010416", 0, 1, 1), "data_gain": ("010417", 0, 100, 3),
+    # TX BPF of SSB, AM and DATA/PSK: 0 50-3050, 1 100-2900, 2 200-2800, 3 300-2700, 4 400-2600 Hz.
+    "bpf_ssb": ("010112", 0, 4, 1), "bpf_am": ("010212", 0, 4, 1), "bpf_data": ("010414", 0, 4, 1),
+    # AMC release 0 FAST, 1 MID, 2 SLOW.
+    "amc_release": ("030301", 0, 2, 1),
+}
+# The parametric mic EQ (03 03 02-10) and the processor EQ, used while PROC is on (11-19): per band frequency
+# (0 = off, then 100 Hz steps from 100 / 700 / 1500 Hz), level -20..+10 dB and width 1..10.
+for _first, _eq in ((2, "eq"), (11, "peq")):
+    for _band, _top in ((1, 7), (2, 9), (3, 18)):
+        _n = _first + (_band - 1) * 3
+        TX_MENUS[f"{_eq}{_band}_f"] = (f"0303{_n:02d}", 0, _top, 2)
+        TX_MENUS[f"{_eq}{_band}_l"] = (f"0303{_n + 1:02d}", -20, 10, 0)
+        TX_MENUS[f"{_eq}{_band}_w"] = (f"0303{_n + 2:02d}", 1, 10, 2)
+#: EX menu -> key, for the answers.
+TX_MENU_KEYS = {menu: key for key, (menu, *_rest) in TX_MENUS.items()}
+
 #: What the FTDX10 refuses per mode (measured): the panel greys these. Other models: nothing greyed.
 _DEAD_FTDX10 = {
     "CW": ("mic", "eq", "proc", "proc_level", "moni", "moni_level", "amc"),
@@ -104,6 +126,7 @@ class Model:
             "modes": list(MODE_KEYS), "tones": list(TONES),
             "widths": {"ssb": list(self.ssb_widths), "cw": list(self.cw_widths)},
             "dead": {k: list(v) for k, v in _DEAD_FTDX10.items()} if self.name == "FTDX10" else {},
+            "tx_menus": {k: [low, high] for k, (_m, low, high, _d) in TX_MENUS.items()} if self.tx_audio else {},
         }
 
 
