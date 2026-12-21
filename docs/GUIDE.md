@@ -257,6 +257,10 @@ it. Your settings stay. The connection is gone for a moment.
 
 The Pi asks GitHub every 6 hours. When a newer version is ready, **Update** in the menu blinks orange.
 
+A Pi follows the branch it was installed from: `main`, or a test branch such as `rig-control` when its image was
+made from that branch. Its updates then come from that branch, until the branch is gone from GitHub; after that
+from `main` again.
+
 ## 7. If something does not work
 
 | Problem | Try |

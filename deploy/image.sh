@@ -74,7 +74,8 @@ build() {
     mkdir "$ROOT/tmp/src"
     cp -r "$HERE"/{pyproject.toml,README.md,LICENSE,src,native,deploy} "$ROOT/tmp/src/"
     chroot "$ROOT" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C.UTF-8 \
-        PISCU_IMAGE=1 PISCU_COMMIT="${PISCU_COMMIT:-checkout}" bash /tmp/src/deploy/install.sh
+        PISCU_IMAGE=1 PISCU_COMMIT="${PISCU_COMMIT:-checkout}" PISCU_BRANCH="${PISCU_BRANCH:-main}" \
+        bash /tmp/src/deploy/install.sh
     chroot "$ROOT" apt-get clean
     rm -rf "$ROOT"/var/lib/apt/lists/* "$resolv"
     [ ! -e "$resolv.image" ] && [ ! -L "$resolv.image" ] || mv "$resolv.image" "$resolv"

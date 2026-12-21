@@ -1,6 +1,7 @@
 """The web interface: wizard, login, settings file."""
 
 import asyncio
+import io
 import json
 import logging
 import os
@@ -22,7 +23,7 @@ from piscu_lan.network import Network
 from piscu_lan.probe import probe_radio
 from piscu_lan.server.udp import ScuLanServer
 from piscu_lan.web import app as web_app
-from piscu_lan.web.app import RecentLog, WebApp, commit_of_main
+from piscu_lan.web.app import RecentLog, WebApp, commit_of
 
 from test_network import CLUB, FIXED, HOME, WIRED, FakeNmcli
 
@@ -600,9 +601,35 @@ def test_newest_version_comes_from_gits_list_of_branches():
         f"001e# service=git-upload-pack\n0000015{a} HEAD\0multi_ack symref=HEAD:refs/heads/main agent=git\n"
         f"003d{b} refs/heads/main\n0041{c} refs/heads/main-old\n0000"
     ).encode()
-    assert commit_of_main(refs) == b
+    assert commit_of(refs) == b
+    assert commit_of(refs, "main-old") == c
     with pytest.raises(ValueError):
-        commit_of_main(b"<html>no</html>")
+        commit_of(refs, "main.old")  # a dot is a dot
+    with pytest.raises(ValueError):
+        commit_of(b"<html>no</html>")
+
+
+def test_a_pi_follows_its_branch_until_it_is_gone(monkeypatch, tmp_path):
+    a, b = "a" * 40, "b" * 40
+    refs = f"003d{a} refs/heads/main\n0044{b} refs/heads/rig-control\n0000".encode()
+
+    class Answer(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(web_app.urllib.request, "urlopen", lambda *a, **k: Answer(refs))
+    branch = tmp_path / "BRANCH"
+    monkeypatch.setattr(web_app, "BRANCH_FILE", branch)
+    assert web_app.followed_branch() == "main" and web_app.newest_commit() == a  # no file: main
+    branch.write_text("rig-control\n")
+    assert web_app.followed_branch() == "rig-control" and web_app.newest_commit() == b
+    branch.write_text("merged-and-gone\n")
+    assert web_app.newest_commit() == a  # back to main, as the installer does
+    branch.write_text("../../etc;x\n")
+    assert web_app.followed_branch() == "main"
 
 
 def test_changes_come_newest_first_with_only_their_first_line(monkeypatch):

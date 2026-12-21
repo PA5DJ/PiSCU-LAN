@@ -1896,8 +1896,9 @@ async function update() {
   const same = u.installed === u.newest;
   const installed = `${u.version} (${u.installed.slice(0, 7) || "unknown"})`;
   const newest = u.newest_version ? `${u.newest_version} (${u.newest.slice(0, 7)})` : u.newest.slice(0, 7);
-  text.textContent = same ? `You have the newest version, ${installed}.` :
-    `Installed: ${installed}. Newest on GitHub: ${newest}.` +
+  const branch = u.branch && u.branch !== "main" ? ` This Pi follows the branch ${u.branch}.` : "";
+  text.textContent = same ? `You have the newest version, ${installed}.${branch}` :
+    `Installed: ${installed}. Newest on GitHub${u.branch && u.branch !== "main" ? ` (branch ${u.branch})` : ""}: ${newest}.` +
     (u.possible ? "" : " This copy was not installed with the installer, so it cannot update itself.");
   showChanges(same ? null : u);
   if (u.installed) showUpdateWaits(!same);

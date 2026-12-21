@@ -10,5 +10,6 @@ Environment=PISCU_PROGRESS=/run/piscu-lan-progress
 # First remove the request, so a failed update does not start again.
 ExecStartPre=/bin/rm -f /run/piscu-lan/update
 ExecStartPre=/bin/bash -c 'echo "1 Start" > "$PISCU_PROGRESS"'
-ExecStart=/bin/bash -c 'set -o pipefail; curl -fsSL https://raw.githubusercontent.com/PA5DJ/PiSCU-LAN/main/deploy/install.sh | bash'
+# The installer of the branch this Pi follows (see install.sh); main's if that branch is gone.
+ExecStart=/bin/bash -c 'set -o pipefail; b=$$(cat /opt/piscu-lan/BRANCH 2>/dev/null); [[ $$b =~ ^[A-Za-z0-9._/-]+$$ ]] || b=main; u=https://raw.githubusercontent.com/PA5DJ/PiSCU-LAN; { curl -fsSL "$$u/$$b/deploy/install.sh" || curl -fsSL "$$u/main/deploy/install.sh"; } | bash'
 ExecStopPost=/bin/bash -c '[ "$SERVICE_RESULT" = success ] || echo failed > "$PISCU_PROGRESS"'

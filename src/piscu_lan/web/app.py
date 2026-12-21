@@ -51,6 +51,8 @@ LOGINS_FILE = "logins.json"
 REPO = "PA5DJ/PiSCU-LAN"
 #: The installer writes the commit it installed here.
 COMMIT_FILE = Path("/opt/piscu-lan/COMMIT")
+#: The branch on GitHub this Pi follows, written by the installer; main when it is missing.
+BRANCH_FILE = Path("/opt/piscu-lan/BRANCH")
 #: systemd (piscu-lan-update.path) starts the installer when this file appears.
 UPDATE_REQUEST = Path("/run/piscu-lan/update")
 #: The installer's progress: "<percent> <step>", or "failed". Gone after a restart of the Pi.
@@ -93,13 +95,27 @@ class RecentLog(logging.Handler):
         self.lines.append(self.format(record))
 
 
+def followed_branch() -> str:
+    """The branch this Pi follows (install.sh writes it): main unless it was installed from another."""
+    try:
+        branch = BRANCH_FILE.read_text().strip()
+    except OSError:
+        return "main"
+    return branch if re.fullmatch(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*", branch) else "main"
+
+
 def newest_commit() -> str:
-    """Asks as git does: GitHub's API only answers 60 times an hour for a whole home network."""
+    """The newest commit of the followed branch, or of main once that branch is gone (as install.sh does).
+    Asks as git does: GitHub's API only answers 60 times an hour for a whole home network."""
     request = urllib.request.Request(
         f"https://github.com/{REPO}/info/refs?service=git-upload-pack", headers={"User-Agent": "PiSCU-LAN"}
     )
     with urllib.request.urlopen(request, timeout=10) as r:
-        return commit_of_main(r.read(1_000_000))
+        refs = r.read(1_000_000)
+    try:
+        return commit_of(refs, followed_branch())
+    except ValueError:
+        return commit_of(refs, "main")
 
 
 def login_key(token: str) -> str:
@@ -132,8 +148,8 @@ def changes_between(installed: str, newest: str) -> dict:
     return {"commits": commits, "more": max(0, int(data["total_commits"]) - len(data["commits"]))}
 
 
-def commit_of_main(refs: bytes) -> str:
-    found = re.search(rb"([0-9a-f]{40}) refs/heads/main\n", refs)
+def commit_of(refs: bytes, branch: str = "main") -> str:
+    found = re.search(rb"([0-9a-f]{40}) refs/heads/" + re.escape(branch.encode()) + rb"\n", refs)
     if not found:
         raise ValueError("it gave no version")
     return found[1].decode()
@@ -797,6 +813,7 @@ class WebApp:
             raise HttpError(502, f"GitHub cannot be reached: {exc}") from None
         self.newest = newest
         answer = {"installed": installed, "newest": newest, "possible": UPDATE_REQUEST.parent.is_dir(),
+                  "branch": followed_branch(),
                   "version": __version__, "newest_version": "", "changes": None, "changes_url": ""}
         if newest != installed:
             # Extras: without them the update still works.

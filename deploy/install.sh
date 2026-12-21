@@ -5,6 +5,9 @@
 #
 # Then finish in the browser. From a checkout, "sudo bash deploy/install.sh"
 # installs that checkout instead of the newest version on GitHub.
+#
+# A Pi follows a branch on GitHub, main unless PISCU_BRANCH names another; later
+# updates stay on it (/opt/piscu-lan/BRANCH) until that branch is gone.
 set -euo pipefail
 
 REPO=PA5DJ/PiSCU-LAN
@@ -63,6 +66,20 @@ fan_overlay() {
         "$begin" "dtoverlay=pwm,pin=13,func=4" "dtoverlay=pwm,pin=13,func=4" "dtoverlay=pwm,pin=13,func=4" "$end" >> "$config"
 }
 
+# The branch this Pi follows: PISCU_BRANCH, else the one it followed so far, else main.
+follow_branch() {
+    local b=${PISCU_BRANCH:-}
+    [ -n "$b" ] || b=$(cat "$APP/BRANCH" 2>/dev/null || true)
+    [[ $b =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ ]] || b=main
+    echo "$b"
+}
+
+# The newest commit of a branch, from git's list of branches; empty if there is no such branch.
+commit_of() { # list, branch
+    local b=${2//./\\.}
+    sed -nE "s|^[0-9a-f]{4}([0-9a-f]{40}) refs/heads/$b\$|\1|p" <<<"$1"
+}
+
 # Everything is in a function, so a download that breaks off runs nothing.
 main() {
     [ "$(id -u)" -eq 0 ] || fail "Run as root (with sudo)"
@@ -88,7 +105,8 @@ main() {
 
     WORK=$(mktemp -d)
     trap 'rm -rf "$WORK"' EXIT
-    local src=$WORK/src commit=${PISCU_COMMIT:-checkout}
+    local src=$WORK/src commit=${PISCU_COMMIT:-checkout} branch refs
+    branch=$(follow_branch)
     mkdir "$src"
     local here=${BASH_SOURCE[0]:-}
     if [ -n "$here" ] && [ -f "$(dirname "$here")/../pyproject.toml" ]; then
@@ -98,9 +116,15 @@ main() {
     else
         step 35 "Download from GitHub"
         # As git asks it: GitHub's API only answers 60 times an hour for a whole home network.
-        commit=$(curl -fsSL "https://github.com/$REPO/info/refs?service=git-upload-pack" | tr '\0' '\n' |
-            sed -nE 's|^[0-9a-f]{4}([0-9a-f]{40}) refs/heads/main$|\1|p')
+        refs=$(curl -fsSL "https://github.com/$REPO/info/refs?service=git-upload-pack" | tr '\0' '\n')
+        commit=$(commit_of "$refs" "$branch")
+        if [ -z "$commit" ] && [ "$branch" != main ]; then
+            echo "The branch $branch is no longer on GitHub: back to main"
+            branch=main
+            commit=$(commit_of "$refs" main)
+        fi
         [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "GitHub gave no version"
+        [ "$branch" = main ] || echo "Branch $branch, $commit"
         curl -fsSL "https://codeload.github.com/$REPO/tar.gz/$commit" |
             tar -xz -C "$src" --strip-components=1
     fi
@@ -155,6 +179,7 @@ main() {
     systemctl enable --quiet piscu-lan piscu-lan-update.path piscu-lan-country.path piscu-lan-ssh.path \
         piscu-lan-bluetooth.path
     echo "$commit" > "$APP/COMMIT"
+    echo "$branch" > "$APP/BRANCH"
     if [ -n "$IMAGE" ]; then
         echo "PiSCU-LAN is in the image."
         return
