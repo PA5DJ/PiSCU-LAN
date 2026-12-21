@@ -345,7 +345,7 @@ function drawAudio(af, centre) {
   if (box.hidden) return;
   const c = box.querySelector("canvas"), g = c.getContext("2d"), w = c.width, h = c.height;
   const [mode] = rcMode(), width = rcFilterWidth(), sideband = mode === "LSB" || mode === "USB";
-  if (!centre && mode === "CW") centre = 700; // the CW pitch, when the radio does not give it
+  if (mode === "CW") centre = rcPitch(centre); // in CW the filter lies around the pitch, as KP gives it
   if (!centre && sideband) centre = 1500 + (rv("shift", rcRx()) || 0);
   const filter = !centre || !width ? null : sideband ? rcFilterAudio(centre, width) : rcAudioEdges(centre, width);
   // A fixed scale, as on the radio: 0 is the middle of the filter without the shift (1500 Hz of audio,
@@ -428,11 +428,22 @@ function rcFilterWidth() {
 // The receive filter: the radio's own filter centre, and the width set on the panel ("default":
 // the FTDX10's own default, which depends on the roofing filter: taken as 2400 Hz in SSB, 3000 Hz in
 // DATA and 500 Hz in CW). [from, to] in Hz, or null.
+// The CW pitch in Hz: the radio's KEY PITCH (KP), else ``guess``, else 700 Hz.
+function rcPitch(guess) {
+  return rv("pitch") || guess || 700;
+}
+
 function rcPassband(centre, vfo) {
   if (!centre || !rig) return null;
   const width = rcFilterWidth();
   if (!width) return null;
   const [mode] = rcMode(), sideband = mode === "LSB" || mode === "USB";
+  if (mode === "CW" && vfo && Math.abs(centre - vfo) <= 5000) {
+    // The filter around the pitch, as the passband window draws it. A signal on the VFO gives the pitch:
+    // audio a is the VFO + (a - pitch) in CW-U, the VFO - (a - pitch) in CW-L.
+    const pitch = rcPitch(), [lo, hi] = rcAudioEdges(pitch, width);
+    return String(rv("mode", rcRx())) === "7" ? [vfo - (hi - pitch), vfo - (lo - pitch)] : [vfo + lo - pitch, vfo + hi - pitch];
+  }
   if (!sideband || !vfo || Math.abs(centre - vfo) > 5000) return [centre - width / 2, centre + width / 2];
   // In audio, as the passband window draws it; then back to the band, on the side of the sideband.
   const [lo, hi] = rcFilterAudio(Math.abs(centre - vfo), width), up = centre >= vfo;

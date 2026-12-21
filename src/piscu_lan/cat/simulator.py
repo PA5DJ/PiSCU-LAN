@@ -186,7 +186,7 @@ def _registers(model: str) -> dict[str, str]:
     """What the panel's settings read at the start: ask -> answer."""
     two = model.startswith("FTDX101")
     regs = {"ST;": "ST0;", "PC;": "PC100;", "MG;": "MG050;", "VX;": "VX0;", "VG;": "VG050;", "AV;": "AV050;",
-            "AC;": "AC000;", "OS0;": "OS00;",
+            "AC;": "AC000;", "OS0;": "OS00;", "KP;": "KP10;",
             "CT0;": "CT00;", "CN00;": "CN00008;", "SS05;": "SS0540000;", "SS06;": "SS0630000;"}
     for r in "01" if two else "0":
         regs |= {f"AG{r};": f"AG{r}128;", f"RG{r};": f"RG{r}255;", f"SQ{r};": f"SQ{r}000;", f"GT{r};": f"GT{r}2;",

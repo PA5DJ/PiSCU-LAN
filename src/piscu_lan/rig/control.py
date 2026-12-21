@@ -44,7 +44,7 @@ def reads(model: Model) -> list[str]:
     """Everything the panel shows, asked once (at the start, and now and then)."""
     rxs = "01" if model.two_rx else "0"
     out = ["PS;", "ID;", "FA;", "FB;", "VS;", "IF;", "OI;", "ST;", "PC;", "MG;", "VX;", "VG;", "AV;", "AC;", "OS0;", "CT0;",
-           "CN00;", "TX;", "SS05;", "SS06;"]
+           "CN00;", "TX;", "SS05;", "SS06;", "KP;"]
     for r in rxs:
         out += [f"MD{r};", f"AG{r};", f"RG{r};", f"SQ{r};", f"GT{r};", f"NB{r};", f"NR{r};", f"BC{r};",
                 f"RA{r};", f"PA{r};", f"SH{r};", f"IS{r};", f"BP{r}0;", f"BP{r}1;"]

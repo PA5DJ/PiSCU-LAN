@@ -29,7 +29,7 @@ def test_answers_become_named_values():
     v = fed("FA014074000;", "FB007074000;", "VS1;", "MD0C;", "MD12;", "AG0128;", "RG1200;", "SQ0010;", "GT04;",
             "NB01;", "RA02;", "PA01;", "SH0016;", "IS00-0240;", "RF07;", "BP00001;", "BP01150;", "PC050;", "PR01;",
             "PR10;", "ML0001;", "ML1072;", "AC001;", "RM4028000;", "RM5100000;", "SM0090;", "TX0;",
-            "OS02;", "CT01;", "CN00008;", "SS0540000;", "SS0670000;", "FR00;", "AN020;")
+            "OS02;", "CT01;", "CN00008;", "SS0540000;", "SS0670000;", "FR00;", "AN020;", "KP10;")
     assert v | {} == v and {k: v[k] for k in ("freq_a", "freq_b", "vfo", "mode0", "mode1")} == {
         "freq_a": 14074000, "freq_b": 7074000, "vfo": 1, "mode0": "C", "mode1": "2"}
     assert (v["af0"], v["rf1"], v["sql0"], v["agc0"], v["nb0"], v["att0"], v["preamp0"]) == (128, 200, 10, 4, 1, 2, 1)
@@ -37,7 +37,7 @@ def test_answers_become_named_values():
     assert (v["power"], v["proc"], v["eq"], v["moni"], v["moni_level"], v["tuner"]) == (50, 1, 0, 1, 72, 1)
     assert (v["alc"], v["po"], v["s0"], v["tx"]) == (28, 100, 90, 0)
     assert (v["duplex"], v["tone_mode"], v["tone"], v["span"], v["scope_raw"], v["scope_mode"]) == (2, 1, 8, 4, 7, 1)
-    assert (v["dual"], v["ant"]) == (1, 2)
+    assert (v["dual"], v["ant"], v["pitch"]) == (1, 2, 400)
 
 
 def test_the_radios_id_does_not_move_the_id_meter():

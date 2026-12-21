@@ -85,6 +85,8 @@ class RigState:
             self._set("proc" if arg[0] == "0" else "eq", num(arg[1]))
         elif p == "ML" and len(arg) == 4 and arg[0] in "01":
             self._set("moni" if arg[0] == "0" else "moni_level", num(arg[1:]))
+        elif p == "KP" and len(arg) == 2:
+            self._set("pitch", 300 + 10 * num(arg))  # the CW pitch: 00 = 300 Hz, 10 Hz steps
         elif p == "AC" and len(arg) == 3:
             self._set("tuner", num(arg[2]))
         elif p == "RM" and len(arg) >= 4 and arg[0] in _METERS:
