@@ -196,7 +196,8 @@ main:has(> #radio:not([hidden])) { max-width: 1600px; }
 .rc-ptt button { width: 100%; aspect-ratio: 1; min-height: 0; padding: 4px 8px; border-radius: 0; background: var(--key); color: var(--ink);
   border: 1px solid var(--keyline); font: 700 14px Arial, sans-serif; }
 .rc.busy fieldset:not(.rc-meters):not(:has(.rc-pop[open])) { opacity: .75; }
-@media (max-width: 1100px) { .rc-row { flex-wrap: wrap; } .rc-row > * { flex-basis: 30%; } }
+/* The PTT column keeps its width: its key is square, so a wider column makes the whole row taller. */
+@media (max-width: 1100px) { .rc-row { flex-wrap: wrap; } .rc-row > * { flex-basis: 30%; } .rc-row > .rc-ptt { flex-basis: 96px; } }
 .rc-control { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; margin-bottom: 4px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 3px; }
 .rc-control .rc-key { min-height: 34px; padding: 4px 14px; font-weight: 700; }
