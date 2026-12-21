@@ -996,7 +996,7 @@ function rcShow() {
   if (!rig) return;
   const control = rig.control, off = rig.user === "off";
   $("rc").classList.toggle("busy", !control);
-  $("rc-tune").hidden = !control;
+  for (const canvas of [$("spectrum"), $("waterfall")]) canvas.title = control ? "Click to tune, scroll to step" : "";
   const start = $("rc-start"), power = $("rc-power"), status = $("rc-status");
   start.textContent = control ? "Stop control" : "Start control";
   start.classList.toggle("on", Boolean(control));
@@ -1004,11 +1004,11 @@ function rcShow() {
   power.classList.toggle("on", rv("power_on") === 1);
   power.disabled = !control;
   status.classList.toggle("warn", off || Boolean(!control && rig.user));
-  status.textContent = off ? "PiSCU-LAN is not running: finish the settings first." :
-    control ? `${control} has control: the Yaesu software and Bluetooth cannot connect until Stop control.` +
-      (rig.refused ? ` Turned away: ${rig.refused}.` : "") :
-    rig.user ? `${rig.user} has the radio. The panel shows what it does; Start control closes that connection.` :
-    "The panel only shows. Start control to operate the radio: other connections are then closed and refused.";
+  status.textContent = off ? "PiSCU-LAN is not running. Complete the settings first." :
+    control ? `Controlled by ${control}. Other connections are blocked until you stop control.` +
+      (rig.refused ? ` Refused: ${rig.refused}.` : "") :
+    rig.user ? `In use by ${rig.user}. Start control to take over; this ends that connection.` :
+    "View only. Start control to operate the radio.";
   for (const view of rigViews) view();
 }
 
