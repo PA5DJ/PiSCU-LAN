@@ -15,6 +15,13 @@
 /* Themes, chosen in the header (theme.js); without one the system's light or dark is used. */
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
+/* Light grey: light, in neutral greys without the blue-green tint, easy on the eyes. */
+:root[data-theme="grey"] {
+  color-scheme: light;
+  --bg: #dcdcdc; --panel: #ececec; --title: #d0d0d0; --ink: #1e1e1e; --soft: #555555;
+  --line: #b4b4b4; --brand: #5a5a5a; --warn: #a8330a; --good: #1e6b3c; --focus: #e2660b; --accent: #3d3d3d;
+}
+:root[data-theme="grey"] #radio { --on: #9fd2a8; --key: #f4f4f4; --keyline: #9a9a9a; }
 /* Slate: cool blue-grey, dark but softer than Dark. */
 :root[data-theme="slate"] {
   color-scheme: dark;

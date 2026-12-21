@@ -460,7 +460,7 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
    - Byte 0x0BD6: low nibble the span index as in `SS05` (0–9: 1, 2, 5, 10, 20, 50, 100, 200,
      500 kHz, 1 MHz), high nibble the mode (0 CENTER, 4 CURSOR, 8 FIX).
    - CENTER: the picture runs from drawn centre (0x0BE2) − span/2 to + span/2. 0x0BDA is the
-     filter centre (VFO − 1500 Hz in LSB) and is not used.
+     filter centre (VFO − 1500 Hz in LSB); the web scope shades the width set on the panel around it.
    - CURSOR and FIX: from the left edge (0x0BE6) to left edge + span, with no correction.
    - Only bins 29–820 of the 850 (792 points) cover the span; 29 at each side lie outside it.
    - In the capture: 0x0BD6 = `04` is 20 kHz CENTER, so 853–873 kHz, and the carrier at bin 464.5

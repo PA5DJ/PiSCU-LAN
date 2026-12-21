@@ -63,7 +63,7 @@ UPDATE_CHECK_RETRY = 1800
 #: Where a scope frame holds the VFO frequency, in Hz.
 VFO_OFFSETS = {"FTDX10": 3038, "FTDX101D": 3068, "FTDX101MP": 3068}
 #: Before each scope row on the web socket: frame number, VFO, low and high (Hz), mode.
-SCOPE_HEAD = struct.Struct(">IIIIB3x")
+SCOPE_HEAD = struct.Struct(">IIIIB3xI")
 SCOPE_MODE_CODES = {"CENTER": 1, "CURSOR": 2, "FIX": 3}
 #: How often the socket looks for a new scope frame (s).
 SCOPE_PUSH_WAIT = 0.02
@@ -432,12 +432,12 @@ class WebApp:
             return Response(b"", type="application/octet-stream")
         headers = {"X-Frame": str(number), "X-VFO": str(vfo)}
         if shown:
-            headers |= {"X-Low": str(shown.low), "X-High": str(shown.high), "X-Mode": shown.mode}
+            headers |= {"X-Low": str(shown.low), "X-High": str(shown.high), "X-Mode": shown.mode, "X-Filter": str(shown.filter)}
         return Response(row, type="application/octet-stream", headers=headers)
 
     async def scope_socket(self, request: Request) -> Upgrade:
         """Each new scope frame as one binary message: SCOPE_HEAD (frame, VFO, low, high in Hz,
-        mode: 0 none, 1 CENTER, 2 CURSOR, 3 FIX), then the row. A header without a row: no scope."""
+        mode: 0 none, 1 CENTER, 2 CURSOR, 3 FIX, 3 spare bytes, filter centre in Hz), then the row. A header without a row: no scope."""
         if not request.same_origin():
             raise HttpError(403, "another site")
         if len(self.sockets) >= MAX_SOCKETS:
@@ -451,8 +451,8 @@ class WebApp:
                     number, row, vfo, shown = self._scope_view()
                     if number != sent:
                         mode = SCOPE_MODE_CODES.get(shown.mode, 0) if shown else 0
-                        low, high = (shown.low, shown.high) if shown else (0, 0)
-                        await ws.send(SCOPE_HEAD.pack(number, vfo, low, high, mode) + row)
+                        low, high, middle = (shown.low, shown.high, shown.filter) if shown else (0, 0, 0)
+                        await ws.send(SCOPE_HEAD.pack(number, vfo, low, high, mode, middle) + row)
                         sent = number
                     try:  # the radio sends about 25 frames a second
                         await asyncio.wait_for(ws.closed.wait(), SCOPE_PUSH_WAIT)

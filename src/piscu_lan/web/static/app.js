@@ -333,13 +333,27 @@ function drawAxis(low, high) {
   }
 }
 
-function drawScope(row, vfo, low, high) {
+// The receive filter: the radio's own filter centre, and the width set on the panel ("default":
+// the FTDX10's own default, 2400 Hz in SSB and 500 Hz in CW). [from, to] in Hz, or null.
+function rcPassband(centre) {
+  if (!centre || !rig) return null;
+  const [mode] = rcMode(), widths = rcWidths();
+  const width = widths[rv("width", rcRx())] || { LSB: 2400, USB: 2400, CW: 500 }[mode];
+  return widths.length && width ? [centre - width / 2, centre + width / 2] : null;
+}
+
+function drawScope(row, vfo, low, high, passband) {
   // The radio's levels are upside down. Spread what is above the noise over the full range.
   const noise = 255 - [...row].sort((a, b) => a - b)[row.length >> 1];
   const levels = [...row].map((v) => Math.max(0, Math.min(255, (255 - v - noise + 12) * 1.6)));
   const top = $("spectrum"), g = top.getContext("2d"), fall = $("waterfall");
   if (top.width !== row.length) top.width = fall.width = row.length; // 792 with a known range, else 850
   g.clearRect(0, 0, top.width, top.height);
+  if (high && passband && passband[1] > low && passband[0] < high) { // the receive filter, in grey
+    const x = (hz) => Math.max(0, Math.min(top.width, (hz - low) / (high - low) * (top.width - 1)));
+    g.fillStyle = "#ffffff2e";
+    g.fillRect(x(passband[0]), 0, Math.max(1, x(passband[1]) - x(passband[0])), top.height);
+  }
   g.beginPath();
   g.moveTo(0, top.height);
   levels.forEach((v, x) => g.lineTo(x, top.height - 2 - v / 255 * (top.height - 12)));
@@ -366,7 +380,7 @@ function drawScope(row, vfo, low, high) {
 const spanName = (hz) => (hz >= 1e6 ? `${hz / 1e6} MHz` : `${hz / 1e3} kHz`);
 
 const SCOPE_MODES = ["", "CENTER", "CURSOR", "FIX"];
-const SCOPE_HEAD = 20; // frame, VFO, low, high (4 bytes each, big-endian), mode, 3 spare
+const SCOPE_HEAD = 24; // frame, VFO, low, high (4 bytes each, big-endian), mode, 3 spare, filter centre
 
 // The scope streams only while the panel has control: Start control starts it, Stop control ends it.
 let scopeOn = false;
@@ -395,11 +409,11 @@ function scopeBlank() {
   $("no-scope").hidden = false;
 }
 
-function showScope(row, frame, vfo, low, high, mode) {
+function showScope(row, frame, vfo, low, high, mode, filter) {
   scopeRange = { low, high };
   $("no-scope").hidden = row.length > 0;
   drawAxis(low, high);
-  if (row.length && frame !== lastFrame) drawScope(row, vfo, low, high);
+  if (row.length && frame !== lastFrame) drawScope(row, vfo, low, high, rcPassband(filter));
   lastFrame = frame;
 }
 
@@ -411,7 +425,7 @@ function scopeSocket() {
   ws.onmessage = (event) => {
     const v = new DataView(event.data);
     const row = new Uint8Array(event.data, SCOPE_HEAD);
-    showScope(row, String(v.getUint32(0)), v.getUint32(4), v.getUint32(8), v.getUint32(12), SCOPE_MODES[v.getUint8(16)] || "");
+    showScope(row, String(v.getUint32(0)), v.getUint32(4), v.getUint32(8), v.getUint32(12), SCOPE_MODES[v.getUint8(16)] || "", v.byteLength >= SCOPE_HEAD ? v.getUint32(20) : 0);
   };
   ws.onclose = (event) => {
     socket = null;
@@ -439,7 +453,7 @@ async function scope() {
       const header = (name) => Number(response.headers.get(name)) || 0;
       const frame = response.headers.get("X-Frame"), vfo = header("X-VFO");
       const low = header("X-Low"), high = header("X-High"), mode = response.headers.get("X-Mode");
-      showScope(row, frame, vfo, low, high, mode);
+      showScope(row, frame, vfo, low, high, mode, header("X-Filter"));
       if (!row.length) wait = 1000;
       showError(null);
     }

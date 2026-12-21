@@ -263,7 +263,7 @@ def ftdx10_frame():
 def test_scope_range_of_a_real_frame_puts_the_carrier_where_it_is():
     frame = ftdx10_frame()
     shown = m.scope_range(frame)
-    assert shown == m.ScopeRange(853_000, 873_000, "CENTER")
+    assert shown == m.ScopeRange(853_000, 873_000, "CENTER", 864_500)  # the filter: 1.5 kHz above the VFO
     row = m.scope_main_row(frame)[m.SCOPE_HIDDEN : -m.SCOPE_HIDDEN]
     assert len(row) == 792
     peak = row.index(min(row))  # inverted: 0 = strongest
@@ -275,9 +275,11 @@ def test_scope_range_in_cursor_and_fix_starts_at_the_left_edge():
     frame = bytearray(ftdx10_frame())
     frame[0x0BD6] = 0x47  # CURSOR, 200 kHz
     frame[0x0BE6:0x0BEA] = (7_000_000).to_bytes(4, "big")
-    assert m.scope_range(bytes(frame)) == m.ScopeRange(7_000_000, 7_200_000, "CURSOR")
+    assert m.scope_range(bytes(frame)) == m.ScopeRange(7_000_000, 7_200_000, "CURSOR")  # 864.5 kHz: no filter
+    frame[0x0BDA:0x0BDE] = (7_101_500).to_bytes(4, "big")
+    assert m.scope_range(bytes(frame)).filter == 7_101_500
     frame[0x0BD6] = 0x89  # FIX, 1 MHz
-    assert m.scope_range(bytes(frame)) == m.ScopeRange(7_000_000, 8_000_000, "FIX")
+    assert m.scope_range(bytes(frame)) == m.ScopeRange(7_000_000, 8_000_000, "FIX", 7_101_500)
 
 
 @pytest.mark.parametrize("byte, at, hz", [(0x0A, 0x0BE2, 863_000), (0x24, 0x0BE2, 863_000), (0x04, 0x0BE2, 0), (0x44, 0x0BE6, 0)])

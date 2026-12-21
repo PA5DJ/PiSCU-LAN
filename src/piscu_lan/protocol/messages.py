@@ -461,6 +461,7 @@ class ScopeRange:
     low: int  # Hz at the first visible point
     high: int  # Hz at the last
     mode: str
+    filter: int = 0  # Hz at the middle of the receive filter, 0 if not known
 
 
 def scope_range(body: bytes) -> ScopeRange | None:
@@ -468,7 +469,8 @@ def scope_range(body: bytes) -> ScopeRange | None:
 
     Byte 0x0BD6: span index (low nibble) and mode (high nibble). In CENTER the picture is
     centred on the drawn centre at 0x0BE2 (the filter centre on receive, the carrier on
-    transmit); in CURSOR and FIX it starts at the left edge at 0x0BE6. Big-endian Hz.
+    transmit); in CURSOR and FIX it starts at the left edge at 0x0BE6. The filter centre itself
+    is at 0x0BDA. Big-endian Hz.
     """
     if len(body) < 0x0BEA:
         return None
@@ -482,7 +484,10 @@ def scope_range(body: bytes) -> ScopeRange | None:
         low = int.from_bytes(body[0x0BE6:0x0BEA], "big")
     if low < 0 or not 30_000 <= low + width // 2 <= 75_000_000:  # the radio's tuning range
         return None
-    return ScopeRange(low, low + width, SCOPE_MODES[mode])
+    middle = int.from_bytes(body[0x0BDA:0x0BDE], "big")
+    if not low - width <= middle <= low + 2 * width:  # far off the picture: not a filter centre
+        middle = 0
+    return ScopeRange(low, low + width, SCOPE_MODES[mode], middle)
 
 
 def scope_sub_row(body: bytes) -> bytes:

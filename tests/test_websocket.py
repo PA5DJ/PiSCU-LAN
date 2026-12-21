@@ -182,17 +182,18 @@ def test_scope_is_pushed_to_a_logged_in_page_of_this_site(tmp_path, monkeypatch)
             c.close()
 
         c, _ = await Client.open(app.port, "/api/ws/scope", browser.cookie)
-        assert await c.receive() == (0x2, SCOPE_HEAD.pack(0, 0, 0, 0, 0))  # no scope yet
+        assert await c.receive() == (0x2, SCOPE_HEAD.pack(0, 0, 0, 0, 0, 0))  # no scope yet
         app.server = build(parse(ACCOUNT))
         frame = bytearray(4096)
         frame[:850] = bytes(i % 256 for i in range(850))
         frame[3038:3042] = (14074000).to_bytes(4, "big")
         frame[0x0BD6] = 0x04  # 20 kHz CENTER around 14.074 MHz
         frame[0x0BE2:0x0BE6] = (14074000).to_bytes(4, "big")
+        frame[0x0BDA:0x0BDE] = (14075500).to_bytes(4, "big")  # the filter centre in USB
         app.server._on_scope_frame(bytes(frame))
         kind, message = await c.receive()
         assert kind == 0x2
-        assert message[: SCOPE_HEAD.size] == SCOPE_HEAD.pack(1, 14074000, 14064000, 14084000, 1)
+        assert message[: SCOPE_HEAD.size] == SCOPE_HEAD.pack(1, 14074000, 14064000, 14084000, 1, 14075500)
         assert message[SCOPE_HEAD.size :] == bytes(frame[29:821])
         app.server._on_scope_frame(bytes(frame))
         assert (await c.receive())[1][:4] == (2).to_bytes(4, "big")  # each new frame once

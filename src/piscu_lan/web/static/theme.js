@@ -1,6 +1,6 @@
 // The colour theme, per browser. Loaded in <head>, before the page shows, so it does not flash.
 "use strict";
-const THEMES = { system: "System", light: "Light", dark: "Dark", slate: "Slate", night: "Night (red)", contrast: "High contrast" };
+const THEMES = { system: "System", light: "Light", grey: "Light grey", dark: "Dark", slate: "Slate", night: "Night (red)", contrast: "High contrast" };
 
 function themeSet(name) {
   if (!(name in THEMES)) name = "system";
