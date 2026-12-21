@@ -337,55 +337,73 @@ function drawAxis(low, high) {
 // The passband window in the Filter frame, as on the radio: the audio spectrum the frame carries
 // (FTDX10: 200 points over 0..4000 Hz, point 0 is DC) and the filter over it in red, always whole. ``centre``: the
 // filter's audio frequency, from the radio's filter centre and VFO (it holds the shift); 0 if not known.
-const AUDIO_TOP = 4000;
+const AUDIO_TOP = 4000, AUDIO_MID = 2000;
 function drawAudio(af, centre) {
   const box = $("rc-passband");
   if (!box) return;
   box.hidden = !(af && af.length > 1);
   if (box.hidden) return;
   const c = box.querySelector("canvas"), g = c.getContext("2d"), w = c.width, h = c.height;
-  const [mode] = rcMode(), width = rcFilterWidth();
-  if (!centre && (mode === "CW")) centre = 700; // the CW pitch, when the radio does not give it
-  if (!centre && (mode === "LSB" || mode === "USB")) centre = 1500 + (rv("shift", rcRx()) || 0);
-  const filter = centre && width ? rcAudioEdges(centre, width) : null;
-  // 0..4000 Hz, widened so that the whole filter fits.
-  const margin = 150, from = Math.min(0, filter ? filter[0] - margin : 0);
-  const to = Math.max(AUDIO_TOP, filter ? filter[1] + margin : 0);
+  const [mode] = rcMode(), width = rcFilterWidth(), sideband = mode === "LSB" || mode === "USB";
+  if (!centre && mode === "CW") centre = 700; // the CW pitch, when the radio does not give it
+  if (!centre && sideband) centre = 1500 + (rv("shift", rcRx()) || 0);
+  const filter = !centre || !width ? null : sideband ? rcFilterAudio(centre, width) : [centre - width / 2, centre + width / 2];
+  // A fixed scale, as on the radio: 3.5 kHz on both sides of the middle of the audio (2000 Hz), so the
+  // filter moves over it with the shift and the picture itself stays where it is.
+  const from = AUDIO_MID - 3500, to = AUDIO_MID + 3500;
   const x = (hz) => (hz - from) / (to - from) * w;
   const points = [...af].slice(1), noise = 255 - [...points].sort((a, b) => a - b)[points.length >> 1];
   const level = (v) => Math.max(0, Math.min(255, (255 - v - noise + 12) * 1.6));
   g.clearRect(0, 0, w, h);
-  // The roofing filter in grey, behind the rest: around the filter centre without the shift, which
-  // moves only the DSP filter. A 12 kHz roofing filter fills the whole window.
+  // The roofing filter in grey, behind the rest, around the middle without the shift (the shift
+  // moves only the DSP filter). A 12 kHz roofing filter is wider than the window.
   const roofing = rcRoofingHz();
   if (roofing && centre) {
-    const middle = centre - ((mode === "LSB" || mode === "USB") ? rv("shift", rcRx()) || 0 : 0);
+    const middle = sideband ? 1500 : centre;
     const a = Math.max(0, x(middle - roofing / 2)), b = Math.min(w, x(middle + roofing / 2));
-    g.fillStyle = "#ffffff38";
+    g.fillStyle = "#ffffff26";
     if (b > a) g.fillRect(a, 0, b - a, h);
   }
+  // The radio's audio runs from 0 to 4000 Hz: lighter there, darker where it has none.
+  g.fillStyle = "#ffffff1f";
+  g.fillRect(x(0), 0, x(AUDIO_TOP) - x(0), h);
+  g.fillStyle = "#0000004d";
+  g.fillRect(0, 0, x(0), h);
+  g.fillRect(x(AUDIO_TOP), 0, w - x(AUDIO_TOP), h);
   g.beginPath();
-  g.moveTo(x(20), h);
-  points.forEach((v, i) => g.lineTo(x((i + 1) * 20), h - 2 - level(v) / 255 * (h - 14)));
-  g.lineTo(x(AUDIO_TOP), h);
+  g.moveTo(x(20), h - 16);
+  points.forEach((v, i) => g.lineTo(x((i + 1) * 20), h - 16 - level(v) / 255 * (h - 30)));
+  g.lineTo(x(AUDIO_TOP), h - 16);
   g.fillStyle = "#8a9a9e";
   g.fill();
   if (filter) {
     const a = x(filter[0]), b = x(filter[1]), slope = Math.min(8, (b - a) / 6);
     g.beginPath();
-    g.moveTo(0, h - 3);
-    g.lineTo(a, h - 3);
-    g.lineTo(a + slope, 8);
-    g.lineTo(b - slope, 8);
-    g.lineTo(b, h - 3);
-    g.lineTo(w, h - 3);
+    g.moveTo(0, h - 16);
+    g.lineTo(a, h - 16);
+    g.lineTo(a + slope, 6);
+    g.lineTo(b - slope, 6);
+    g.lineTo(b, h - 16);
+    g.lineTo(w, h - 16);
     g.strokeStyle = "#e5392b";
     g.lineWidth = 2;
     g.stroke();
     g.lineWidth = 1;
   }
+  // The scale: a tick every 500 Hz, numbers every 1000 Hz from the middle, as the radio shows them.
+  g.fillStyle = "#ffffff99";
+  g.fillRect(0, h - 15, w, 1);
+  g.font = "9px ui-monospace, monospace";
+  g.textAlign = "center";
+  for (let hz = from + 500; hz < to; hz += 500) {
+    const big = (hz - AUDIO_MID) % 1000 === 0;
+    g.fillRect(Math.round(x(hz)), h - 15, 1, big ? 5 : 3);
+    if (big) g.fillText(hz === AUDIO_MID ? "0" : (Math.abs(hz - AUDIO_MID) / 1000).toFixed(1), x(hz), h - 2);
+  }
   const roofName = roofing ? (roofing >= 1000 ? `${roofing / 1000} kHz` : `${roofing} Hz`) : "";
-  box.querySelector("span").textContent = [width ? `WIDTH ${width} Hz` : "", roofName ? `ROOFING ${roofName}` : ""].filter(Boolean).join("   ");
+  const shift = sideband && centre ? centre - 1500 : 0;
+  box.querySelector("span").textContent = [width ? `WIDTH ${width} Hz` : "", shift ? `SHIFT ${shift > 0 ? "+" : ""}${shift} Hz` : "",
+    roofName ? `ROOFING ${roofName}` : ""].filter(Boolean).join("   ");
 }
 
 // The width of the roofing filter in use, in Hz, from its name ("3 kHz", "500 Hz"); 0 if not known.
@@ -412,7 +430,7 @@ function rcPassband(centre, vfo) {
   const [mode] = rcMode(), sideband = mode === "LSB" || mode === "USB";
   if (!sideband || !vfo || Math.abs(centre - vfo) > 5000) return [centre - width / 2, centre + width / 2];
   // In audio, as the passband window draws it; then back to the band, on the side of the sideband.
-  const [lo, hi] = rcAudioEdges(Math.abs(centre - vfo), width), up = centre >= vfo;
+  const [lo, hi] = rcFilterAudio(Math.abs(centre - vfo), width), up = centre >= vfo;
   return up ? [vfo + lo, vfo + hi] : [vfo - hi, vfo - lo];
 }
 
@@ -422,6 +440,29 @@ function rcPassband(centre, vfo) {
 function rcAudioEdges(centre, width) {
   const lo = centre - width / 2;
   return lo < 0 ? [0, width] : [lo, lo + width];
+}
+
+// A sideband filter in audio Hz, from the radio's centre (1500 Hz plus the shift): the filter without
+// the shift, moved by the shift as a whole, as the radio's own window shows it.
+function rcFilterAudio(centre, width) {
+  const shift = centre - 1500, [lo, hi] = rcAudioEdges(1500, width);
+  return [lo + shift, hi + shift];
+}
+
+// In CENTER the radio centres its picture on the filter, shift included, so the picture moves when the
+// shift does. Keep it still: back to the picture without the shift, with blank points where the radio
+// sent none. Returns [row, low, high].
+function rcStillPicture(row, vfo, low, high, mode, filter) {
+  const [rxMode] = rcMode();
+  if (mode !== "CENTER" || !filter || !vfo || !row.length || high <= low || (rxMode !== "LSB" && rxMode !== "USB"))
+    return [row, low, high];
+  const shift = Math.abs(filter - vfo) - 1500;
+  if (!shift || Math.abs(shift) > 2000) return [row, low, high];
+  const moved = filter > vfo ? shift : -shift; // Hz the picture moved by
+  const k = Math.round(moved / ((high - low) / row.length));
+  const still = new Uint8Array(row.length).fill(255); // 255: nothing (the levels are upside down)
+  for (let i = 0; i < row.length; i++) if (i - k >= 0 && i - k < row.length) still[i] = row[i - k];
+  return [still, low - moved, high - moved];
 }
 
 function drawScope(row, vfo, low, high, passband) {
@@ -495,6 +536,7 @@ function scopeBlank() {
 }
 
 function showScope(row, frame, vfo, low, high, mode, filter, af) {
+  [row, low, high] = rcStillPicture(row, vfo, low, high, mode, filter);
   scopeRange = { low, high };
   $("no-scope").hidden = row.length > 0;
   drawAxis(low, high);
