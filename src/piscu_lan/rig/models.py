@@ -106,6 +106,8 @@ class Model:
     tx_audio: bool = False
     #: The 4 m band.
     four_m: bool = True
+    #: Starts (or stops) a tune with the internal tuner; the FT-710 uses AC003 (CAT manuals).
+    tune: str = "AC002;"
 
     def dead(self, mode: str, data: bool) -> tuple[str, ...]:
         """The controls the radio refuses in this mode (measured on the FTDX10 only)."""
@@ -146,7 +148,7 @@ MODELS = {
         roofings=(("12 kHz", 1), ("3 kHz", 2), ("1.2 kHz", 3), ("600 Hz", 4), ("300 Hz", 5)),
         ssb_widths=_SSB101, cw_widths=_CW101, antennas=3, swap_by_hand=False,
     ),
-    "FT-710": Model("FT-710", rit=False, four_m=False),
+    "FT-710": Model("FT-710", rit=False, four_m=False, tune="AC003;"),
 }
 
 

@@ -1,8 +1,9 @@
 """The panel's requests as CAT commands, and the questions that fill the state.
 
 Only fixed commands, built here from checked values: the browser never sends CAT text itself.
-Nothing that transmits: no TX/MX, no tuner start (AC002), no CW or voice memory. PTT comes later,
-with a dead man's switch (docs/RIG-CONTROL-ONDERZOEK.md, chapter 7).
+Nothing that transmits, but for a tune (AC002, AC003 on the FT-710): the radio's tuner keys the transmitter for a few
+seconds and stops by itself, and the same command stops it. No TX/MX, no CW or voice memory: PTT
+goes through the dead man's switch (docs/RIG-CONTROL-ONDERZOEK.md, chapter 7).
 """
 
 from __future__ import annotations
@@ -164,8 +165,11 @@ def command(model: Model, values: dict, request: dict) -> tuple[list[str], list[
         case "anti_vox":
             return [f"AV{_int(value, 1, 100):03d};"], ["AV;"]
         case "tuner":
-            # 0 or 1 only: AC002 starts a tune, and a tune transmits.
+            # 0 or 1 only: a tune is the "tune" request, so that switching on never transmits.
             return [f"AC00{_int(value, 0, 1)};"], ["AC;"]
+        case "tune":
+            # Starts a tune, or stops one that runs. The tuner transmits a few seconds and stops by itself.
+            return [model.tune], ["AC;"]
         case "ant":
             if not model.antennas:
                 raise Refused("one antenna")

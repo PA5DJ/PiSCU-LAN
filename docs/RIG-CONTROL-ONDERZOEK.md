@@ -66,7 +66,7 @@ via Hamlib (een eigen rigctld-brug over de CAT-tunnel); de rest stuurt `ScuRemot
 | Mode | LSB/USB/CW/CW-R/FM/AM/RTTY/RTTY-R/PSK en DATA aan/uit (`MD`), per model alleen wat bestaat |
 | Filters | Breedte (`SH`, met de tabel uit de CAT-handleiding per model), IF-shift (`IS`), roofing (`RF`), NAR (`NA`), contour, handmatige notch aan/uit en plaats (`BP`), DNF (`BC`) |
 | Ontvanger | AF-gain (`AG`), RF-gain (`RG`), squelch (`SQ`), ATT (`RA`), IPO/AMP1/AMP2 (`PA`), AGC (`GT`), NB (`NB`), DNR (`NR`), antenne (`AN`, alleen waar het bestaat) |
-| Zender | Vermogen (`PC`), mic gain (`MG`), split (`ST`), RIT/XIT en offset (`RT`, `XT`, `RC`, `RU`, `RD`), tuner aan/uit (`AC000`/`AC001`, **nooit** `AC002`: dat start een tune en zendt), VOX, VOX-gain, anti-VOX, VOX-delay |
+| Zender | Vermogen (`PC`), mic gain (`MG`), split (`ST`), RIT/XIT en offset (`RT`, `XT`, `RC`, `RU`, `RD`), tuner aan/uit (`AC000`/`AC001`), en apart de knop TUNE (`AC002`, op de FT-710 `AC003`): die start een tune en zendt een paar seconden; de radio stopt zelf, nog eens drukken stopt eerder, VOX, VOX-gain, anti-VOX, VOX-delay |
 | TX-audio (FTDX10) | Processor (`PR0`) en niveau (`PL`), mic-EQ (`PR1`) en de drie banden van mic-EQ en processor-EQ (`EX0303xx`), TX BPF per mode, monitor (`ML`), AMC (`AO`, `EX030301`), modulatiebron (`EX010113`/`…414`) |
 | FM | Repeater-shift (`OS`), toon/TSQL (`CT`), toonfrequentie (`CN`) |
 | Meters | S (`SM0`, op de FTDX101 ook `SM1`), PO, ALC, SWR elke 250 ms; COMP, IDD, VDD om de drie rondes (`RM`) |
@@ -392,7 +392,7 @@ Pi, alles op poort 80 naar HTTPS).
 - Stap 6: de pagina "Radio" in de indeling van het Radio Control-venster van ShackAssistant: scope met span, mode en
   afstemstap (klikken om af te stemmen, scrollwiel voor stappen); daaronder Band, Mode, VFO en Meters, en daaronder
   RF, Receive, Transmit, Filter, RIT/XIT, Duplex/Tone en RX/TX.
-- Zenden kan nog niet vanuit het paneel: geen TX/MX, geen afstemstart (`AC002`) en de PTT-knop staat uit. Dat komt
+- Zenden kan nog niet vanuit het paneel: geen TX/MX en de PTT-knop staat uit. Alleen de knop TUNE (`AC002`) laat de radio een tune doen. Dat komt
   pas in stap 8, met de dodemansknop.
 
 Nog niet op een echte radio getest. De meterschalen buiten de S-meter en ALC zijn schattingen: SWR, COMP, ID en VD

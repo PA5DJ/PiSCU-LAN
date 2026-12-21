@@ -80,6 +80,9 @@ def test_commands_are_built_from_checked_values():
     assert c({"set": "roofing", "value": 4})[0] == ["RF04;"]
     assert c({"set": "power", "value": 200}, FTDX101)[0] == ["PC200;"]
     assert c({"set": "tuner", "value": 1})[0] == ["AC001;"]
+    assert c({"set": "tune"}) == (["AC002;"], ["AC;"])  # starts (or stops) a tune: only on its own key
+    from piscu_lan.rig.models import MODELS
+    assert control.command(MODELS["FT-710"], {}, {"set": "tune"}) == (["AC003;"], ["AC;"])
     assert c({"set": "clar", "value": -120})[0] == ["RC;", "RD0120;"]
     assert c({"set": "moni", "value": 1}, values={"moni_level": 72})[0] == ["ML0001;", "ML1072;"]
     assert c({"set": "scope_mode", "value": 1}, values={"scope_raw": 4})[0] == ["SS0670000;"]  # waterfall kept
@@ -98,7 +101,7 @@ def test_swap_by_hand_where_sv_only_selects():
 
 @pytest.mark.parametrize("m, req", [
     (FTDX10, {"set": "tx", "value": 1}),  # no transmitting from the panel yet
-    (FTDX10, {"set": "tuner", "value": 2}),  # AC002 starts a tune, which transmits
+    (FTDX10, {"set": "tuner", "value": 2}),  # a tune is its own request, never a tuner value
     (FTDX10, {"set": "af", "value": 256}),
     (FTDX10, {"set": "af", "value": "128"}),
     (FTDX10, {"set": "af", "value": True}),

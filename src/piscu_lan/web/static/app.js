@@ -867,6 +867,8 @@ function rcRf() {
     rcCycle("ATT", "att", ["OFF", "6dB", "12dB", "18dB"], (v) => (v + 1) % 4),
     rcKey("IP+", () => rcSend({ set: "preamp", value: 0, rx: rcRx() }), () => rv("preamp", rcRx()) === 0),
     rcToggle("TUNER", "tuner"),
+    // A tune transmits a few seconds; the radio stops it by itself, a second press stops it sooner.
+    rcKey("TUNE", () => rcSend({ set: "tune" }), () => rv("tuner") === 2),
   ];
   if (m.antennas) keys.push(rcCycle("ANT", "ant", ["", "1", "2", "3"], (v) => (v % m.antennas) + 1, "radio"));
   const frame = rcFrame("RF", ...keys);
