@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+from urllib.parse import urlsplit
 import logging
 import re
 import secrets
 import socket
+import struct
 import time
 import tomllib
 import urllib.request
@@ -26,11 +28,16 @@ from .. import __version__, detect, settings, ssh
 from ..bluetooth import BluetoothError
 from ..config import Config, ConfigError, parse
 from ..network import Network, NetworkError
-from ..protocol.messages import SCOPE_HIDDEN, scope_main_row, scope_range
+from ..protocol.messages import SCOPE_HIDDEN, ScopeRange, scope_main_row, scope_range
 from ..probe import probe_radio
 from ..quietlog import NoRepeats
 from ..server.udp import ScuLanServer
-from .http import HttpError, Request, Response, serve
+from ..rig.control import Refused
+from . import tls
+from .http import HttpError, Request, Response, Upgrade, WebSocket, serve
+from .audio import AudioHub
+from .audio import Refused as PttRefused
+from .rig import RigLink
 
 log = logging.getLogger(__name__)
 
@@ -50,10 +57,20 @@ UPDATE_CHECK_EVERY = 6 * 3600
 UPDATE_CHECK_RETRY = 1800
 #: Where a scope frame holds the VFO frequency, in Hz.
 VFO_OFFSETS = {"FTDX10": 3038, "FTDX101D": 3068, "FTDX101MP": 3068}
+#: Before each scope row on the web socket: frame number, VFO, low and high (Hz), mode.
+SCOPE_HEAD = struct.Struct(">IIIIB3x")
+SCOPE_MODE_CODES = {"CENTER": 1, "CURSOR": 2, "FIX": 3}
+#: How often the socket looks for a new scope frame (s).
+SCOPE_PUSH_WAIT = 0.02
+#: Web sockets open at once, from all browsers together (the radio page opens three: scope, panel, sound).
+MAX_SOCKETS = 12
+#: The radio panel is told what changed this often (s).
+RIG_PUSH = 0.1
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/microphone.js": ("microphone.js", "text/javascript; charset=utf-8"),
 }
 
 
@@ -134,6 +151,11 @@ class WebApp:
         self._applying: asyncio.Task | None = None
         self._undoing: asyncio.Task | None = None
         self._http: asyncio.Server | None = None
+        self.https: asyncio.Server | None = None
+        self.fingerprint = ""  # SHA-256 of the HTTPS certificate, shown on the status page
+        self.sockets: set[WebSocket] = set()
+        self.rig = RigLink(lambda: self.server, lambda: self.config.radio.model)
+        self.audio = AudioHub(lambda: self.server, self._may_transmit)
 
     @property
     def new(self) -> bool:
@@ -157,7 +179,8 @@ class WebApp:
     async def start(self) -> None:
         logging.getLogger().addHandler(self.log)
         web = self.config.web
-        self._http = await serve(self.handle, web.bind, web.port)
+        self.https = await self._start_https(web)
+        self._http = await serve(self.handle if self.https is None else self._to_https, web.bind, web.port)
         log.info("web interface on port %d", self.port)
         if self.new:
             if self.setup == "code":
@@ -168,12 +191,44 @@ class WebApp:
             await self._start_server()
         self._watching = asyncio.create_task(self._watch_updates(), name="update-check")
 
+    async def _start_https(self, web) -> asyncio.Server | None:
+        """HTTPS on web.https_port with this Pi's certificate, made now if missing. None: HTTP only."""
+        self.fingerprint = ""
+        if not web.https_port:
+            return None
+        paths = await asyncio.to_thread(tls.ensure_certificate, self.path.parent)
+        if paths is None:
+            return None
+        try:
+            server = await serve(self.handle, web.bind, web.https_port, tls.context(*paths))
+        except (OSError, ValueError) as exc:
+            log.warning("no HTTPS on port %d: %s", web.https_port, exc)
+            return None
+        self.fingerprint = tls.fingerprint(paths[0])
+        log.info("HTTPS on port %d, certificate SHA-256 %s", web.https_port, self.fingerprint)
+        return server
+
+    async def _to_https(self, request: Request) -> Response | Upgrade:
+        """Plain HTTP while HTTPS runs: browsers go to HTTPS, except on the Pi itself (an SSH tunnel to
+        localhost, which the browser already trusts)."""
+        if request.client in ("127.0.0.1", "::1") or request.client.startswith("::ffff:127."):
+            return await self.handle(request)
+        host = urlsplit("//" + request.headers.get("host", "")).hostname or "piscu-lan.local"
+        host = f"[{host}]" if ":" in host else host
+        port = self.config.web.https_port
+        target = f"https://{host}{'' if port == 443 else f':{port}'}{request.path}"
+        return Response(b"", 307, "text/plain", {"Location": target})
+
     async def stop(self) -> None:
         if self._watching is not None:
             self._watching.cancel()
             await asyncio.gather(self._watching, return_exceptions=True)
+        if self.https is not None:
+            self.https.close()
         if self._http is not None:
             self._http.close()
+        for ws in list(self.sockets):
+            await ws.close(1001)
         await self._stop_server()
         logging.getLogger().removeHandler(self.log)
 
@@ -229,12 +284,14 @@ class WebApp:
     def _user(self, request: Request) -> str:
         return self.logins.get(request.cookie(COOKIE), (0.0, ""))[1]
 
-    def _log_in(self, user: str = "") -> Response:
+    def _log_in(self, user: str = "", secure: bool = False) -> Response:
         now = time.monotonic()
         self.logins = {k: v for k, v in self.logins.items() if v[0] > now}
         token = secrets.token_urlsafe(32)
         self.logins[token] = (now + LOGIN_HOURS * 3600, user)
         cookie = f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={LOGIN_HOURS * 3600}"
+        if secure:
+            cookie += "; Secure"  # over HTTPS: never sent over plain HTTP
         return Response.json({}, **{"Set-Cookie": cookie})
 
     async def state(self, request: Request) -> Response:
@@ -278,7 +335,7 @@ class WebApp:
             if not ok:
                 await asyncio.sleep(1.0)
                 raise HttpError(403, "wrong setup code" if self.new else "wrong username or password")
-        return self._log_in(name)
+        return self._log_in(name, request.secure)
 
     async def logout(self, request: Request) -> Response:
         request.json()
@@ -301,6 +358,7 @@ class WebApp:
                 "scope_on": cfg.scope.source != "off",
                 "scope_frames": server.scope_frames if server else 0,
                 "transmit_on": cfg.audio.tx != "off",
+                "https": self.fingerprint,
                 "hat": self.panel.status() if self.panel is not None else None,
                 "time": time.monotonic(),
                 "log": list(self.log.lines),
@@ -311,27 +369,186 @@ class WebApp:
     def _client(sessions) -> dict | None:
         if sessions.serial:
             return {"ip": "Bluetooth", "user": sessions.serial}
+        if sessions.web:
+            return {"ip": "Radio panel in the web interface", "user": sessions.web}
         s = sessions.session
         return {"ip": s.client_ip, "user": s.username} if s else None
 
-    async def scope(self, request: Request) -> Response:
-        """The main receiver's row: 850 levels (792 with a known range), 0 = strongest. Empty without a scope."""
+    def _scope_view(self) -> tuple[int, bytes, int, ScopeRange | None]:
+        """Frame number, the main receiver's row (850 levels, 792 with a known range; 0 = strongest),
+        the VFO (0 = not known) and the range. An empty row without a scope."""
         server = self.server
         frame = server.last_scope if server else b""
         if not frame:
-            return Response(b"", type="application/octet-stream")
+            return 0, b"", 0, None
         at = VFO_OFFSETS.get(self.config.radio.model)
         vfo = int.from_bytes(frame[at : at + 4], "big") if at else 0
         if not 30_000 <= vfo <= 75_000_000:  # the radios' tuning range
             vfo = 0
         row = scope_main_row(frame)
-        headers = {"X-Frame": str(server.scope_frames), "X-VFO": str(vfo)}
         # Only the FTDX10's frame is known to carry its range; then only the points on the span.
         shown = scope_range(frame) if self.config.radio.model == "FTDX10" else None
         if shown:
             row = row[SCOPE_HIDDEN:-SCOPE_HIDDEN]
+        return server.scope_frames, row, vfo, shown
+
+    async def scope(self, request: Request) -> Response:
+        """The scope row, the rest in X- headers. Polled by older pages; the page uses scope_socket."""
+        number, row, vfo, shown = self._scope_view()
+        if not row:
+            return Response(b"", type="application/octet-stream")
+        headers = {"X-Frame": str(number), "X-VFO": str(vfo)}
+        if shown:
             headers |= {"X-Low": str(shown.low), "X-High": str(shown.high), "X-Mode": shown.mode}
         return Response(row, type="application/octet-stream", headers=headers)
+
+    async def scope_socket(self, request: Request) -> Upgrade:
+        """Each new scope frame as one binary message: SCOPE_HEAD (frame, VFO, low, high in Hz,
+        mode: 0 none, 1 CENTER, 2 CURSOR, 3 FIX), then the row. A header without a row: no scope."""
+        if not request.same_origin():
+            raise HttpError(403, "another site")
+        if len(self.sockets) >= MAX_SOCKETS:
+            raise HttpError(503, "too many open pages")
+
+        async def run(ws: WebSocket) -> None:
+            self.sockets.add(ws)
+            try:
+                sent = None
+                while self._logged_in(request):
+                    number, row, vfo, shown = self._scope_view()
+                    if number != sent:
+                        mode = SCOPE_MODE_CODES.get(shown.mode, 0) if shown else 0
+                        low, high = (shown.low, shown.high) if shown else (0, 0)
+                        await ws.send(SCOPE_HEAD.pack(number, vfo, low, high, mode) + row)
+                        sent = number
+                    try:  # the radio sends about 25 frames a second
+                        await asyncio.wait_for(ws.closed.wait(), SCOPE_PUSH_WAIT)
+                        return
+                    except TimeoutError:
+                        pass
+                await ws.close(4001, "log in first")
+            finally:
+                self.sockets.discard(ws)
+
+        return Upgrade(run)
+
+    def _may_transmit(self) -> str:
+        """"" when the web panel may key the radio now, else why not."""
+        if not self.rig.in_control:
+            return "press Start control first"
+        if self.config.audio.tx == "off":
+            return "transmit audio is off: switch it on under Configuration, Radio and ports"
+        return ""
+
+    async def audio_socket(self, request: Request) -> Upgrade:
+        """Sound: sends the radio's RX audio (20 ms of 16 kHz S16LE mono per binary message) and
+        {"type": "ptt", "on": ...} when this page's transmission starts or stops. Takes {"ptt": 1/0}
+        (repeat 1 every 250 ms while the key is held) and, while keyed, microphone audio as binary
+        messages of 16 kHz S16LE mono. Refusals come back as {"type": "error", "text": ...}."""
+        if not request.same_origin():
+            raise HttpError(403, "another site")
+        if len(self.sockets) >= MAX_SOCKETS:
+            raise HttpError(503, "too many open pages")
+
+        async def run(ws: WebSocket) -> None:
+            self.sockets.add(ws)
+            listener = self.audio.join()
+
+            async def listen() -> None:
+                while True:
+                    message = await ws.receive()
+                    if not self._logged_in(request):
+                        return
+                    if isinstance(message, bytes):
+                        self.audio.microphone(listener, message)
+                        continue
+                    try:
+                        data = json.loads(message)
+                        self.audio.ptt(listener, bool(isinstance(data, dict) and data.get("ptt")))
+                    except (PttRefused, ValueError) as exc:
+                        await ws.send(json.dumps({"type": "error", "text": str(exc)}))
+
+            listening = asyncio.create_task(listen(), name="audio-listen")
+            keyed = False
+            try:
+                while self._logged_in(request) and not listening.done():
+                    try:
+                        await ws.send(await asyncio.wait_for(listener.queue.get(), 0.5))
+                    except TimeoutError:
+                        if ws.closed.is_set():
+                            return
+                    now = self.audio.keyer is listener and self.audio.keyed
+                    if now != keyed:
+                        keyed = now
+                        await ws.send(json.dumps({"type": "ptt", "on": keyed}))
+                if not ws.closed.is_set():
+                    await ws.close(4001, "log in first")
+            finally:
+                listening.cancel()
+                await asyncio.gather(listening, return_exceptions=True)
+                self.audio.leave(listener)
+                self.sockets.discard(ws)
+
+        return Upgrade(run)
+
+    async def rig_socket(self, request: Request) -> Upgrade:
+        """The radio panel. Sends {"type": "hello", "model": ..., "values": ..., "user": ..., "refused": ...,
+        "control": ...} once, then {"type": "state", "values": what changed, "user": who else has the radio,
+        "refused": the client last turned away because the panel has the radio, "control": the web user who
+        started control, "" when the panel only shows} when something changed.
+        Takes {"set": "control", "value": 1/0} to start and stop control.
+        Takes {"set": name, "value": v, "rx": 0/1}; a refused one is answered {"type": "error", "text": ...}."""
+        if not request.same_origin():
+            raise HttpError(403, "another site")
+        if len(self.sockets) >= MAX_SOCKETS:
+            raise HttpError(503, "too many open pages")
+
+        async def listen(ws: WebSocket) -> None:
+            while True:
+                message = await ws.receive()
+                if not self._logged_in(request):
+                    return
+                try:
+                    data = json.loads(message) if isinstance(message, str) else None
+                    if not isinstance(data, dict):
+                        raise Refused("a JSON object expected")
+                    await self.rig.apply(data, self._user(request))
+                except (Refused, RuntimeError, ValueError) as exc:
+                    await ws.send(json.dumps({"type": "error", "text": str(exc)}))
+
+        async def run(ws: WebSocket) -> None:
+            self.sockets.add(ws)
+            name = self._user(request)
+            self.rig.open(name)
+            listening = asyncio.create_task(listen(ws), name="rig-listen")
+            try:
+                sent = dict(self.rig.state.values)
+                user, refused, control = self.rig.user, self.rig.refused, self.rig.controller
+                await ws.send(json.dumps({"type": "hello", "model": self.rig.model.info(), "values": sent,
+                                          "user": user, "refused": refused, "control": control}))
+                while self._logged_in(request) and not listening.done():
+                    try:
+                        await asyncio.wait_for(ws.closed.wait(), RIG_PUSH)
+                        return
+                    except TimeoutError:
+                        pass
+                    now = self.rig.state.values
+                    changed = {k: v for k, v in now.items() if sent.get(k) != v}
+                    who = (self.rig.user, self.rig.refused, self.rig.controller)
+                    if changed or who != (user, refused, control):
+                        sent |= changed
+                        user, refused, control = who
+                        await ws.send(json.dumps({"type": "state", "values": changed, "user": user,
+                                                  "refused": refused, "control": control}))
+                if not ws.closed.is_set():
+                    await ws.close(4001, "log in first")
+            finally:
+                listening.cancel()
+                await asyncio.gather(listening, return_exceptions=True)
+                self.sockets.discard(ws)
+                await self.rig.close(name)
+
+        return Upgrade(run)
 
     async def devices(self, request: Request) -> Response:
         def look(find) -> dict:
@@ -381,7 +598,7 @@ class WebApp:
             raise HttpError(500, f"cannot save: {exc}") from None
         if relogin:
             self.logins.clear()
-            return self._log_in(settings.usernames(self.data)[0])
+            return self._log_in(settings.usernames(self.data)[0], request.secure)
         return Response.json({})
 
     # ----------------------------------------------------------------- users
@@ -422,7 +639,7 @@ class WebApp:
         # Logins with the old password end; who made the change stays logged in.
         you = self._user(request)
         self.logins = {k: v for k, v in self.logins.items() if v[1] != name}
-        return self._log_in(you) if you == name and change is settings.change_password else Response.json({})
+        return self._log_in(you, request.secure) if you == name and change is settings.change_password else Response.json({})
 
     # --------------------------------------------------------------- network
 
@@ -619,6 +836,9 @@ class WebApp:
         ("POST", "/api/logout"): ("logout", False),
         ("GET", "/api/status"): ("status", False),
         ("GET", "/api/scope"): ("scope", False),
+        ("GET", "/api/ws/scope"): ("scope_socket", False),
+        ("GET", "/api/ws/rig"): ("rig_socket", False),
+        ("GET", "/api/ws/audio"): ("audio_socket", False),
         ("GET", "/api/devices"): ("devices", False),
         ("POST", "/api/find-radio"): ("find_radio", False),
         ("GET", "/api/settings"): ("get_settings", False),

@@ -166,6 +166,10 @@ class SessionManager:
 
     The client can also be a program on a serial link (Bluetooth), with CAT
     only. Then the network has to wait, and the other way around.
+
+    Or the radio panel of the web interface, after "Start control": it ends the
+    network session or serial link that has the radio, and while it has the
+    radio, network logins and serial links are refused.
     """
 
     def __init__(self, config: SessionConfig, first_session_id: int | None = None) -> None:
@@ -175,6 +179,10 @@ class SessionManager:
         self._next_sid = first_session_id & 0xFF
         self.session: Session | None = None
         self.serial = ""  # name of the client on the serial link
+        self.web = ""  # who has the radio through the web panel
+        self.web_seen = 0.0  # the web panel's last sign of life, for the PTT guard
+        #: The last client turned away because the radio was in use: (who, monotonic time).
+        self.refused: tuple[str, float] | None = None
         self._auth_blocked_until: dict[str, float] = {}
         self.ptt = PttGuard(config.ptt)
 
@@ -233,7 +241,8 @@ class SessionManager:
         if s is not None and now - s.last_seen > self.config.timeout:
             return self._end("timeout", now)
         was_keyed = self.ptt.keyed
-        text = self.ptt.tick(now, s.last_seen if s is not None else None)
+        seen = s.last_seen if s is not None else self.web_seen if self.web else None
+        text = self.ptt.tick(now, seen)
         return self._cat_actions(text, was_keyed)
 
     def cat_from_radio(self, text: str) -> list[Action]:
@@ -275,8 +284,43 @@ class SessionManager:
 
     # ------------------------------------------------------------ serial link
 
-    def serial_open(self, name: str) -> bool:
+    def web_take(self, name: str, now: float) -> list[Action]:
+        """The web panel takes the radio: the network session ends, the serial link is let go (the
+        server closes it). Until web_release, other clients are refused."""
+        actions: list[Action] = []
+        if self.session is not None:
+            log.warning("the web panel takes the radio from %s", self.session.username)
+            actions += self._end("taken over by the web panel", now)
+        if self.serial:
+            log.warning("the web panel takes the radio from %s on Bluetooth", self.serial)
+            actions += self.serial_close(now)
+        self.web = name or "web"  # never empty: empty means free
+        self.web_seen = now
+        self.ptt.new_session()
+        return actions
+
+    def web_ptt(self, on: bool, now: float) -> list[Action]:
+        """PTT from the web panel, through the same guard as a client's TX1;/TX0;. Only while it has the radio."""
+        if not self.web:
+            return []
+        self.web_seen = now
+        was_keyed = self.ptt.keyed
+        return self._cat_actions(self.ptt.from_client("TX1;" if on else "TX0;", now), was_keyed)
+
+    def web_alive(self, now: float) -> None:
+        """The web panel still holds PTT: without this the guard ends the transmission (link_timeout)."""
+        self.web_seen = now
+
+    def web_release(self, now: float = 0.0) -> list[Action]:
+        """The web panel lets go of the radio: a transmission of its own stops."""
+        self.web = ""
+        return self._unkey("the web panel let go of the radio", now)
+
+    def serial_open(self, name: str, now: float = 0.0) -> bool:
         """A program connected on the serial link. False: the radio is in use."""
+        if self.web:
+            self.refused = (f"{name} (Bluetooth)", now)
+            return False
         if self.session is not None or self.serial:
             return False
         self.serial = name
@@ -363,8 +407,10 @@ class SessionManager:
             log.warning("login failed for user %r from %s", req.username, ip)
             self._auth_blocked_until[ip] = now + self.config.auth_backoff
             return []  # the real unit stays silent on bad credentials
-        if self.serial:
-            log.warning("login from %s refused: the radio is in use by %s", ip, self.serial)
+        if self.serial or self.web:
+            log.warning("login from %s refused: the radio is in use by %s", ip, self.serial or f"{self.web} (web panel)")
+            if self.web:
+                self.refused = (f"{req.username} from {ip}", now)
             return []
 
         actions: list[Action] = []

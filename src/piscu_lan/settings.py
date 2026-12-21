@@ -41,7 +41,7 @@ DEFAULTS = {
 def reset(data: dict, code: str) -> dict:
     """The factory settings, with no users, so the wizard opens again, with ``code``.
     The web interface stays where it is, so the browser can still reach it."""
-    web = {k: v for k, v in data.get("web", {}).items() if k in ("port", "bind")}
+    web = {k: v for k, v in data.get("web", {}).items() if k in ("port", "https_port", "bind")}
     return {"web": web | {"setup_code": code}, **{name: dict(table) for name, table in DEFAULTS.items()}}
 
 

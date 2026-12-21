@@ -21,7 +21,8 @@ const FT710_MENU = [
   ["OPERATION SETTING, GENERAL: SCU-LAN10", "ON"],
 ];
 const BAUDS = [4800, 9600, 19200, 38400];
-const PAGES = ["status", "scope", "settings", "network", "bluetooth", "users", "update"];
+const PAGES = ["home", "radio", "status", "settings", "network", "bluetooth", "users", "update"];
+const CONFIG = ["settings", "network", "bluetooth", "users", "update"]; // the pages under Configuration
 // The 40-pin header, the same on every Pi with one, as in Raspberry Pi's documentation.
 const PINOUT = [null, "3V3", "5V", "GPIO 2", "5V", "GPIO 3", "GND", "GPIO 4", "GPIO 14", "GND", "GPIO 15",
   "GPIO 17", "GPIO 18", "GPIO 27", "GND", "GPIO 22", "GPIO 23", "3V3", "GPIO 24", "GPIO 10", "GND", "GPIO 9", "GPIO 25",
@@ -32,6 +33,22 @@ let settings = {};
 let step = 0;
 let timer = 0;
 let last = null;
+let socket = null; // the open web socket of the page shown, if any
+
+// A web socket to this Pi, on the same address as the page (also through an SSH tunnel).
+function openSocket(path) {
+  closeSocket();
+  socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${path}`);
+  socket.binaryType = "arraybuffer";
+  return socket;
+}
+
+function closeSocket() {
+  if (!socket) return;
+  socket.onclose = socket.onmessage = socket.onerror = null;
+  socket.close();
+  socket = null;
+}
 
 async function api(path, body) {
   const options = body === undefined ? {} :
@@ -75,11 +92,17 @@ function onSubmit(form, action) {
 
 function show(id) {
   clearTimeout(timer);
+  closeSocket();
+  closeRig();
+  soundStop();
   $("loading").hidden = true;
   for (const section of document.querySelectorAll("main > section")) section.hidden = section.id !== id;
   $("nav").hidden = !PAGES.includes(id);
+  // On the home page you first choose with a tile: the bar shows only Log out there.
+  for (const link of document.querySelectorAll("#nav a")) link.hidden = id === "home";
+  $("subnav").hidden = !CONFIG.includes(id);
   for (const link of document.querySelectorAll("nav a"))
-    link.toggleAttribute("aria-current", link.hash === "#" + id);
+    link.toggleAttribute("aria-current", link.dataset.group === "config" ? CONFIG.includes(id) : link.hash === "#" + id);
 }
 
 function list(dl, rows) {
@@ -262,6 +285,7 @@ async function refresh() {
     ["Sound from the radio", ...flow(audio, "streaming")],
     ["Sound to the radio", s.transmit_on ? "on" : "off"],
     ["Scope", ...(s.scope_on ? flow(scope, `${(scope ?? 0).toFixed(0)} frames per second`) : ["off"])],
+    ["HTTPS certificate", s.https ? `SHA-256 ${s.https}` : "none: plain HTTP only"],
   ]);
   const log = $("log"), atEnd = log.scrollTop + log.clientHeight > log.scrollHeight - 30;
   log.textContent = s.log.join("\n");
@@ -332,6 +356,43 @@ function drawScope(row, vfo, low, high) {
 
 const spanName = (hz) => (hz >= 1e6 ? `${hz / 1e6} MHz` : `${hz / 1e3} kHz`);
 
+const SCOPE_MODES = ["", "CENTER", "CURSOR", "FIX"];
+const SCOPE_HEAD = 20; // frame, VFO, low, high (4 bytes each, big-endian), mode, 3 spare
+
+const scopeShown = () => !$("radio").hidden;
+let scopeRange = { low: 0, high: 0 }; // for tuning by a click on the spectrum
+
+function showScope(row, frame, vfo, low, high, mode) {
+  scopeRange = { low, high };
+  $("no-scope").hidden = row.length > 0;
+  drawAxis(low, high);
+  if (row.length && frame !== lastFrame) drawScope(row, vfo, low, high);
+  lastFrame = frame;
+}
+
+// The Pi pushes each new frame over a web socket; without one the page asks ten times a second.
+function scopeSocket() {
+  const ws = openSocket("/api/ws/scope");
+  let opened = false;
+  ws.onopen = () => { opened = true; showError(null); };
+  ws.onmessage = (event) => {
+    const v = new DataView(event.data);
+    const row = new Uint8Array(event.data, SCOPE_HEAD);
+    showScope(row, String(v.getUint32(0)), v.getUint32(4), v.getUint32(8), v.getUint32(12), SCOPE_MODES[v.getUint8(16)] || "");
+  };
+  ws.onclose = (event) => {
+    socket = null;
+    if (!scopeShown()) return;
+    if (event.code === 4001) return show("login");
+    if (opened) { // it worked: try again soon
+      showError(new Error("The Pi does not answer."));
+      timer = setTimeout(scopeSocket, 2000);
+    } else {
+      scope(); // no web socket here: ask instead
+    }
+  };
+}
+
 async function scope() {
   clearTimeout(timer);
   let wait = 100;
@@ -345,12 +406,7 @@ async function scope() {
       const header = (name) => Number(response.headers.get(name)) || 0;
       const frame = response.headers.get("X-Frame"), vfo = header("X-VFO");
       const low = header("X-Low"), high = header("X-High"), mode = response.headers.get("X-Mode");
-      $("no-scope").hidden = row.length > 0;
-      $("vfo").textContent = vfo ? `${(vfo / 1e6).toFixed(6)} MHz` : "Scope";
-      $("scope-span").textContent = high ? `${spanName(high - low)} · ${mode}` : "";
-      drawAxis(low, high);
-      if (row.length && frame !== lastFrame) drawScope(row, vfo, low, high);
-      lastFrame = frame;
+      showScope(row, frame, vfo, low, high, mode);
       if (!row.length) wait = 1000;
       showError(null);
     }
@@ -358,8 +414,658 @@ async function scope() {
     showError(new Error("The Pi does not answer."));
     wait = 3000;
   }
-  if (!$("scope").hidden) timer = setTimeout(scope, wait);
+  if (scopeShown()) timer = setTimeout(scope, wait);
 }
+
+// --------------------------------------------------------------- radio panel
+// The layout of ShackAssistant's Radio Control window: scope on top, then two rows of frames.
+// The Pi sends the radio's state over a web socket; every key sends one request back.
+
+let rigSocket = null;
+let rigTimer = 0;
+let rig = null; // { model, values, user }
+let rigViews = []; // each shows one part of the state
+const rigHeld = new WeakMap(); // control -> until when the radio's value must not overwrite what is being set
+const RC_MODE_OF = {
+  1: ["LSB", 0], 2: ["USB", 0], 3: ["CW", 0], 4: ["FM", 0], 5: ["AM", 0], 6: ["RTTY", 0], 7: ["CW", 0], 8: ["LSB", 1],
+  9: ["RTTY", 0], A: ["FM", 1], B: ["FM", 0], C: ["USB", 1], D: ["AM", 0], E: ["PSK", 0], F: ["FM", 1],
+};
+const RC_STEPS = [1, 10, 50, 100, 500, 1000, 2500, 5000, 10000];
+const RC_SPANS = [1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6]; // SS05 index 0..9, the whole width
+const RC_AGC = ["OFF", "FAST", "MID", "SLOW", "AUTO", "AUTO-F", "AUTO-M", "AUTO-S"];
+const RC_ALC_TOP = 28; // RM4 at the top of the radio's ALC zone (measured on the FTDX10)
+
+function closeRig() {
+  clearTimeout(rigTimer);
+  if (!rigSocket) return;
+  rigSocket.onclose = rigSocket.onmessage = null;
+  rigSocket.close();
+  rigSocket = null;
+}
+
+function rigConnect() {
+  closeRig();
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/ws/rig`);
+  rigSocket = ws;
+  ws.onmessage = (event) => {
+    const m = JSON.parse(event.data);
+    if (m.type === "hello") {
+      rig = { model: m.model, values: m.values, user: m.user, refused: m.refused, control: m.control };
+      rcBuild();
+    } else if (m.type === "state" && rig) {
+      Object.assign(rig.values, m.values);
+      rig.user = m.user;
+      rig.refused = m.refused;
+      rig.control = m.control;
+    } else if (m.type === "error") {
+      showError(new Error(m.text));
+      clearTimeout(rcErrorTimer);
+      rcErrorTimer = setTimeout(() => showError(null), 5000);
+    }
+    rcShow();
+  };
+  ws.onclose = (event) => {
+    rigSocket = null;
+    if ($("radio").hidden) return;
+    if (event.code === 4001) return show("login");
+    showError(new Error("The Pi does not answer."));
+    rigTimer = setTimeout(rigConnect, 2000);
+  };
+}
+let rcErrorTimer = 0;
+
+function rcSend(request) {
+  if (rigSocket && rigSocket.readyState === WebSocket.OPEN) rigSocket.send(JSON.stringify(request));
+}
+
+const rv = (name, rx) => rig.values[rx === undefined ? name : name + rx];
+const rcRx = () => (rig.model.two_rx ? (rig.values.vfo === 1 ? 1 : 0) : 0); // the receiver the keys act on
+const rcMode = (rx = rcRx()) => RC_MODE_OF[rv("mode", rx)] || ["USB", 0];
+const rcBusy = () => !rig.control || rig.user !== ""; // the keys work only after "Start control"
+function rcDead(name) {
+  const [mode, data] = rcMode();
+  return (rig.model.dead[data && (mode === "LSB" || mode === "USB") ? "DATA" : mode] || []).includes(name);
+}
+function rcFreq(rx = rcRx()) { // the frequency of the VFO the keys act on
+  const b = rig.model.two_rx ? rx === 1 : rig.values.vfo === 1;
+  return rv(b ? "freq_b" : "freq_a");
+}
+const rcHeld = (control) => (rigHeld.get(control) || 0) > Date.now();
+const rcHold = (control) => rigHeld.set(control, Date.now() + 1500);
+
+function rcEl(tag, props = {}, ...children) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children);
+  return e;
+}
+
+function rcFrame(title, ...children) {
+  return rcEl("fieldset", {}, rcEl("legend", { textContent: title }), ...children);
+}
+
+// A key. ``on`` says when it is lit, ``off`` when it is greyed (besides while another program has the radio).
+function rcKey(label, click, on, off) {
+  const b = rcEl("button", { type: "button", className: "rc-key", textContent: label });
+  b.onclick = click;
+  rigViews.push(() => {
+    if (on) b.classList.toggle("on", Boolean(on()));
+    b.disabled = rcBusy() || Boolean(off && off());
+  });
+  return b;
+}
+
+// A key that switches a setting on and off: ``name`` with ``rx`` per receiver (or none for the whole radio).
+function rcToggle(label, name, rx, dead = name) {
+  const at = () => (rx === "cur" ? rcRx() : rx);
+  return rcKey(label, () => rcSend({ set: name, value: rv(name, at()) ? 0 : 1, rx: at() ?? 0 }),
+    () => rv(name, at()), () => rcDead(dead));
+}
+
+// A key that steps through ``labels``; it shows the radio's value.
+function rcCycle(prefix, name, labels, next, rx = "cur") {
+  const at = () => (rx === "cur" ? rcRx() : rx === "radio" ? undefined : rx);
+  const b = rcKey(prefix, () => rcSend({ set: name, value: next(rv(name, at()) ?? 0), rx: at() ?? 0 }),
+    () => (rv(name, at()) ?? 0) > 0, () => rcDead(name));
+  rigViews.push(() => { b.textContent = `${prefix} ${labels[rv(name, at()) ?? 0] ?? ""}`.trim(); });
+  return b;
+}
+
+// A slider; sends while it moves, at most every 120 ms. ``shown`` turns the value into its label.
+function rcSlider(label, name, rx, min, max, opts = {}) {
+  const at = () => (rx === "cur" ? rcRx() : rx);
+  const input = rcEl("input", { type: "range", min, max, step: opts.step || 1 });
+  input.setAttribute("aria-label", label);
+  const out = rcEl("output");
+  let wait = 0, pending = false;
+  const send = () => {
+    rcHold(input);
+    if (wait) { pending = true; return; }
+    rcSend({ set: name, value: Number(input.value), rx: at() ?? 0, ...(opts.extra || {}) });
+    wait = setTimeout(() => { wait = 0; if (pending) { pending = false; send(); } }, 120);
+  };
+  input.oninput = () => { out.textContent = (opts.shown || String)(Number(input.value)); send(); };
+  rigViews.push(() => {
+    const value = rv(name, at());
+    if (opts.range) [input.min, input.max] = opts.range();
+    if (value !== undefined && !rcHeld(input)) input.value = opts.from ? opts.from(value) : value;
+    if (!rcHeld(input)) out.textContent = value === undefined ? "–" : (opts.shown || String)(Number(input.value));
+    input.disabled = rcBusy() || rcDead(opts.dead || name) || Boolean(opts.off && opts.off());
+  });
+  const wrap = rcEl("div", { className: opts.vertical ? "rc-slider" : "rc-hslider" });
+  if (opts.vertical) wrap.append(out, input, rcEl("span", { textContent: label }));
+  else wrap.append(rcEl("span", { textContent: label }), input, out);
+  return wrap;
+}
+
+// 14.074.000 for 14074000 Hz.
+function rcHz(hz) {
+  if (!hz) return "–.–––.–––";
+  const s = String(hz).padStart(7, "0");
+  return `${s.slice(0, -6)}.${s.slice(-6, -3)}.${s.slice(-3)}`;
+}
+
+// What is typed into a frequency field: MHz below 100, kHz below 100 000, else Hz. Dots between groups are fine.
+function rcParse(text) {
+  const t = text.trim().replace(",", ".");
+  if (/^\d+\.\d{3}\.\d{1,3}$/.test(t)) return Number(t.replaceAll(".", "").padEnd(t.split(".")[0].length + 6, "0"));
+  const n = Number(t);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round(n < 100 ? n * 1e6 : n < 1e5 ? n * 1e3 : n);
+}
+
+const rcStep = () => Number($("rc-step").value) || 100;
+
+function rcTune(hz, vfo, rx) {
+  if (!hz || rcBusy()) return;
+  rcSend({ set: "freq", value: Math.round(hz), ...(vfo ? { vfo } : {}), rx: rx ?? rcRx() });
+}
+
+// One VFO: its name, its frequency (type it, or turn the wheel over it), and the S meter.
+function rcVfo(label, key, vfo, rx, selected) {
+  const field = rcEl("input", { className: "rc-freq", inputMode: "decimal", autocomplete: "off" });
+  field.setAttribute("aria-label", `${label} frequency`);
+  field.onfocus = () => field.select();
+  field.onkeydown = (event) => {
+    if (event.key === "Enter") { rcTune(rcParse(field.value), vfo, rx); field.blur(); }
+    if (event.key === "Escape") field.blur();
+  };
+  field.onwheel = (event) => {
+    event.preventDefault();
+    const now = rv(key);
+    if (now) rcTune(Math.round(now / rcStep()) * rcStep() + Math.sign(-event.deltaY) * rcStep(), vfo, rx);
+  };
+  rigViews.push(() => {
+    if (document.activeElement !== field) field.value = rcHz(rv(key));
+    field.classList.toggle("other", !selected());
+    field.disabled = rcBusy();
+  });
+  return [rcEl("span", { className: "name", textContent: label }), field];
+}
+
+// A segmented meter bar: ``value`` 0..1 of the scale, red from ``red``.
+function rcBar(colour, red = 1) {
+  const bar = rcEl("div", { className: "rc-bar" });
+  bar.style.setProperty("--col", colour);
+  bar.style.setProperty("--red", `${red * 100}%`);
+  return bar;
+}
+function rcSetBar(bar, part, red = 1) {
+  const p = Math.max(0, Math.min(1, part || 0));
+  bar.style.setProperty("--pos", `${p * 100}%`);
+  bar.classList.toggle("over", p > red);
+}
+
+function rcSMeter(rx) {
+  const bar = rcBar("#00c8a0", 0.5), out = rcEl("output");
+  rigViews.push(() => {
+    const s = rv("s", rx) ?? 0; // 0..255, S9 at about 128
+    rcSetBar(bar, s / 255, 0.5);
+    out.textContent = s <= 128 ? `S${Math.round(s / 128 * 9)}` : `S9+${Math.round((s - 128) / 127 * 60)}`;
+  });
+  return rcEl("div", { className: "rc-meter" }, rcEl("b", { textContent: "S" }), bar, out);
+}
+
+function rcMeters() {
+  const rows = [
+    ["PWR", "po", "#4696f5", 1, (v) => `${Math.round(v / 255 * rig.model.max_power)} W`],
+    ["ALC", "alc", "#3ccd6e", 120 / 255, (v) => `${Math.round(v / RC_ALC_TOP * 100)} %`, 255 / 120 * RC_ALC_TOP],
+    ["SWR", "swr", "#ebbe3c", 1 / 3, (v) => (v < 255 ? (1 + v / 255 * 4.5).toFixed(1) : "∞")],
+    ["COMP", "comp", "#b478f0", 0.6, (v) => `${Math.round(v / 255 * 30)} dB`],
+    ["ID", "id", "#f08c46", 0.8, (v) => `${Math.round(v / 255 * 25)} A`],
+    ["VD", "vd", "#5ac8d2", 1, (v) => `${(v / 255 * 17.5).toFixed(1)} V`],
+  ];
+  return rcFrame("Meters", ...rows.map(([label, key, colour, red, shown, scale = 255]) => {
+    const bar = rcBar(colour, red), out = rcEl("output");
+    rigViews.push(() => {
+      const v = rv(key);
+      rcSetBar(bar, (v ?? 0) / scale, red);
+      bar.classList.toggle("dim", !rv("tx") && key !== "vd" && key !== "id");
+      out.textContent = v === undefined ? "–" : shown(v);
+    });
+    return rcEl("div", { className: "rc-meter" }, rcEl("b", { textContent: label }), bar, out);
+  }));
+}
+
+function rcBands(rx, title) {
+  const grid = rcEl("div", { className: "rc-grid" });
+  grid.style.gridTemplateColumns = "repeat(4, minmax(0, 1fr))";
+  for (const [name, , low, high] of rig.model.bands)
+    grid.append(rcKey(name.replace("m", ""), () => rcSend({ set: "band", value: name, rx }), () => {
+      const hz = rcFreq(rx);
+      return hz >= low && hz <= high;
+    }));
+  return title ? [rcEl("div", { className: "rc-sub", textContent: title }), grid] : [grid];
+}
+
+function rcModes() {
+  const grid = rcEl("div", { className: "rc-grid" });
+  grid.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";
+  for (const name of ["LSB", "USB", "AM", "CW", "RTTY", "FM", "PSK"])
+    grid.append(rcKey(name, () => rcSend({ set: "mode", value: name, rx: rcRx() }), () => rcMode()[0] === name));
+  grid.append(rcKey("DATA", () => rcSend({ set: "data", value: rcMode()[1] ? 0 : 1, rx: rcRx() }),
+    () => rcMode()[1], () => !["LSB", "USB", "FM"].includes(rcMode()[0])));
+  return rcFrame("Mode", grid);
+}
+
+function rcVfos() {
+  const m = rig.model, grid = rcEl("div", { className: "rc-vfo" });
+  const keys = rcEl("div", { className: "rc-grid" });
+  if (m.two_rx) {
+    grid.append(...rcVfo("MAIN", "freq_a", "a", 0, () => rig.values.vfo !== 1), rcEl("span"), rcSMeter(0));
+    grid.append(...rcVfo("SUB", "freq_b", "b", 1, () => rig.values.vfo === 1), rcEl("span"), rcSMeter(1));
+    keys.style.gridTemplateColumns = "repeat(6, minmax(0, 1fr))";
+    keys.append(
+      rcKey("MAIN", () => rcSend({ set: "vfo", value: 0 }), () => rig.values.vfo !== 1),
+      rcKey("SUB", () => rcSend({ set: "vfo", value: 1 }), () => rig.values.vfo === 1),
+      rcKey("DUAL", () => rcSend({ set: "dual", value: rig.values.dual ? rcRx() : 2 }), () => rig.values.dual),
+      rcKey("M=S", () => rcSend({ set: "a_to_b" })),
+      rcKey("M⇄S", () => rcSend({ set: "swap" })),
+      rcKey("SPLIT", () => rcSend({ set: "split", value: rig.values.split ? 0 : 1 }), () => rig.values.split));
+  } else {
+    grid.append(...rcVfo("VFO A", "freq_a", "a", 0, () => rig.values.vfo !== 1));
+    grid.append(...rcVfo("VFO B", "freq_b", "b", 0, () => rig.values.vfo === 1), rcEl("span"), rcSMeter(0));
+    keys.style.gridTemplateColumns = "repeat(4, minmax(0, 1fr))";
+    keys.append(
+      rcKey("A/B", () => rcSend({ set: "vfo", value: rig.values.vfo === 1 ? 0 : 1 }), () => rig.values.vfo === 1),
+      rcKey("A=B", () => rcSend({ set: "a_to_b" })),
+      rcKey("A⇄B", () => rcSend({ set: "swap" })),
+      rcKey("SPLIT", () => rcSend({ set: "split", value: rig.values.split ? 0 : 1 }), () => rig.values.split));
+  }
+  const frame = rcFrame("VFO", grid, keys);
+  frame.style.flex = "2 1 340px";
+  return frame;
+}
+
+function rcReceive() {
+  const m = rig.model, rxs = m.two_rx ? [0, 1] : [0];
+  const sliders = rcEl("div", { className: "rc-sliders" });
+  for (const rx of rxs) {
+    const tag = m.two_rx ? (rx ? " S" : " M") : "";
+    sliders.append(
+      rcSlider("AF" + tag, "af", rx, 0, 255, { vertical: true }),
+      rcSlider("RF" + tag, "rf", rx, 0, 255, { vertical: true }),
+      rcSlider("SQL" + tag, "sql", rx, 0, 100, { vertical: true }));
+  }
+  const keys = rcEl("div", { className: "rc-grid" });
+  keys.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";
+  keys.append(rcCycle("AGC", "agc", RC_AGC, (v) => (v >= 4 ? 1 : v + 1)), rcToggle("NB", "nb", "cur"),
+    rcToggle("NR", "nr", "cur"));
+  const frame = rcFrame("Receive", sliders, keys);
+  frame.style.flex = m.two_rx ? "2 1 300px" : "1 1 170px";
+  return frame;
+}
+
+function rcRf() {
+  const m = rig.model, keys = [
+    rcCycle("", "preamp", ["P.AMP", "AMP1", "AMP2"], (v) => (v + 1) % 3),
+    rcCycle("ATT", "att", ["OFF", "6dB", "12dB", "18dB"], (v) => (v + 1) % 4),
+    rcKey("IP+", () => rcSend({ set: "preamp", value: 0, rx: rcRx() }), () => rv("preamp", rcRx()) === 0),
+    rcToggle("TUNER", "tuner"),
+  ];
+  if (m.antennas) keys.push(rcCycle("ANT", "ant", ["", "1", "2", "3"], (v) => (v % m.antennas) + 1, "radio"));
+  const frame = rcFrame("RF", ...keys);
+  frame.style.flex = "0 0 92px";
+  return frame;
+}
+
+function rcTransmit() {
+  const m = rig.model, parts = [
+    rcSlider("Power", "power", undefined, 5, m.max_power, { shown: (v) => `${v} W` }),
+    rcSlider("MIC", "mic", undefined, 0, 100),
+  ];
+  const keys = rcEl("div", { className: "rc-grid" });
+  keys.style.gridTemplateColumns = "repeat(4, minmax(0, 1fr))";
+  keys.append(rcToggle("VOX", "vox"));
+  if (m.tx_audio) {
+    keys.append(rcToggle("PROC", "proc"), rcToggle("MONI", "moni"), rcToggle("EQ", "eq"));
+    parts.push(
+      rcSlider("PROC lvl", "proc_level", undefined, 0, 100),
+      rcSlider("MONI lvl", "moni_level", undefined, 0, 100, { off: () => !rv("moni") }),
+      rcSlider("AMC", "amc", undefined, 1, 100));
+  }
+  const frame = rcFrame("Transmit", ...parts, keys);
+  frame.style.flex = "2 1 260px";
+  return frame;
+}
+
+function rcWidths() {
+  const [mode, data] = rcMode();
+  if (mode === "CW") return rig.model.widths.cw;
+  return (mode === "LSB" || mode === "USB") && !data ? rig.model.widths.ssb : [];
+}
+
+function rcFilter() {
+  const m = rig.model, parts = [
+    rcSlider("Width", "width", "cur", 0, 23, {
+      range: () => [0, Math.max(0, rcWidths().length - 1)],
+      shown: (i) => (rcWidths()[i] ? `${rcWidths()[i]} Hz` : "default"), off: () => !rcWidths().length,
+    }),
+    rcSlider("Shift", "shift", "cur", -1200, 1200, { step: 20, shown: (v) => `${v > 0 ? "+" : ""}${v} Hz` }),
+    rcSlider("Notch", "notch_hz", "cur", 1, 320, { shown: (v) => `${v * 10} Hz` }),
+  ];
+  const keys = rcEl("div", { className: "rc-grid" });
+  keys.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";
+  keys.append(rcToggle("AN", "dnf", "cur"), rcToggle("MN", "notch", "cur"));
+  if (m.roofings.length) {
+    const select = rcEl("select", {}, ...m.roofings.map(([name, code]) => rcEl("option", { value: code, textContent: name })));
+    select.setAttribute("aria-label", "Roofing filter");
+    select.onchange = () => rcSend({ set: "roofing", value: Number(select.value), rx: rcRx() });
+    rigViews.push(() => {
+      const code = rv("roofing", rcRx());
+      if (code !== undefined && document.activeElement !== select) select.value = code;
+      select.disabled = rcBusy() || rcDead("roofing");
+    });
+    keys.append(select);
+  }
+  const frame = rcFrame("Filter", ...parts, keys);
+  frame.style.flex = "2 1 260px";
+  return frame;
+}
+
+function rcClarifier() {
+  const m = rig.model, keys = [];
+  if (m.rit) keys.push(rcToggle("RIT", "rit"));
+  keys.push(rcToggle("XIT", "xit"));
+  if (m.rit) {
+    const input = rcEl("input", { type: "number", min: -9990, max: 9990, step: 10, value: 0 });
+    input.setAttribute("aria-label", "Clarifier offset in Hz");
+    input.onchange = () => rcSend({ set: "clar", value: Number(input.value) || 0 });
+    rigViews.push(() => {
+      if (document.activeElement !== input && rv("clar") !== undefined) input.value = rv("clar");
+      input.disabled = rcBusy();
+    });
+    keys.push(rcKey("CLR", () => rcSend({ set: "clar", value: 0 })), rcEl("label", { className: "rc-number" }, input, "Hz"));
+  }
+  const frame = rcFrame(m.rit ? "RIT/XIT" : "XIT", ...keys);
+  frame.style.flex = "0 0 110px";
+  return frame;
+}
+
+function rcTone() {
+  const notFm = () => rcMode()[0] !== "FM";
+  const grid = (items) => {
+    const g = rcEl("div", { className: "rc-grid" }, ...items);
+    g.style.gridTemplateColumns = `repeat(${items.length}, minmax(0, 1fr))`;
+    return g;
+  };
+  const choice = (label, name, value) =>
+    rcKey(label, () => rcSend({ set: name, value }), () => rv(name) === value, notFm);
+  const select = rcEl("select", {}, ...rig.model.tones.map((t, i) => rcEl("option", { value: i, textContent: `${t.toFixed(1)} Hz` })));
+  select.setAttribute("aria-label", "CTCSS tone");
+  select.onchange = () => rcSend({ set: "tone", value: Number(select.value) });
+  rigViews.push(() => {
+    if (rv("tone") !== undefined && document.activeElement !== select) select.value = rv("tone");
+    select.disabled = rcBusy() || notFm();
+  });
+  const frame = rcFrame("Duplex / Tone",
+    grid([choice("SIMP", "duplex", 0), choice("DUP-", "duplex", 1), choice("DUP+", "duplex", 2)]),
+    grid([choice("OFF", "tone_mode", 0), choice("TONE", "tone_mode", 2), choice("TSQL", "tone_mode", 1)]), select);
+  frame.style.flex = "1 1 170px";
+  return frame;
+}
+
+function rcPtt() {
+  const rx = rcEl("span", { className: "rx", textContent: "RX" }), tx = rcEl("span", { className: "tx", textContent: "TX" });
+  rigViews.push(() => { rx.classList.toggle("on", !rv("tx")); tx.classList.toggle("on", Boolean(rv("tx"))); });
+  const ptt = rcEl("button", { type: "button", id: "rc-ptt-key", textContent: "PTT",
+    title: "Hold to transmit (or hold the space bar). Needs Start control, and transmit audio on." });
+  ptt.addEventListener("pointerdown", (event) => { ptt.setPointerCapture(event.pointerId); pttDown(); });
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) ptt.addEventListener(name, pttUp);
+  ptt.addEventListener("contextmenu", (event) => event.preventDefault());
+  rigViews.push(() => { ptt.disabled = !rig.control; soundShow(); });
+  return rcEl("div", { className: "rc-ptt" }, rcEl("div", { className: "rc-rxtx" }, rx, tx), ptt);
+}
+
+function rcBuild() {
+  const m = rig.model;
+  rigViews = [];
+  const band = m.two_rx ? rcFrame("Band", ...rcBands(0, "MAIN"), ...rcBands(1, "SUB")) : rcFrame("Band", ...rcBands(0));
+  band.style.flex = "1 1 190px";
+  const modes = rcModes();
+  modes.style.flex = "1 1 150px";
+  const meters = rcMeters();
+  meters.style.flex = "2 1 260px";
+  meters.classList.add("rc-meters");
+  $("rc").replaceChildren(
+    rcEl("div", { className: "rc-row" }, band, modes, rcVfos(), meters),
+    rcEl("div", { className: "rc-row" }, rcRf(), rcReceive(), rcTransmit(), rcFilter(), rcClarifier(), rcTone(), rcPtt()));
+  // The bar above the scope: span, mode and the tuning step.
+  const span = $("rc-span"), step = $("rc-step");
+  span.replaceChildren(...RC_SPANS.map((hz, i) => rcEl("option", { value: i, textContent: spanName(hz) })));
+  span.onchange = () => rcSend({ set: "span", value: Number(span.value) });
+  if (!step.options.length) {
+    step.append(...RC_STEPS.map((hz) => rcEl("option", { value: hz, textContent: hz >= 1000 ? `${hz / 1000} kHz` : `${hz} Hz` })));
+    step.value = 100;
+  }
+  $("rc-smode").onclick = () => rcSend({ set: "scope_mode", value: ((rv("scope_mode") ?? 0) + 1) % 3 });
+  rigViews.push(() => {
+    if (rv("span") !== undefined && document.activeElement !== span) span.value = rv("span");
+    $("rc-smode").textContent = ["CENTER", "CURSOR", "FIX"][rv("scope_mode") ?? 0];
+    span.disabled = $("rc-smode").disabled = rcBusy();
+  });
+}
+
+function rcShow() {
+  if (!rig) return;
+  const control = rig.control, off = rig.user === "off";
+  $("rc").classList.toggle("busy", !control);
+  $("rc-tune").hidden = !control;
+  const start = $("rc-start"), power = $("rc-power"), status = $("rc-status");
+  start.textContent = control ? "Stop control" : "Start control";
+  start.classList.toggle("on", Boolean(control));
+  start.disabled = off;
+  power.classList.toggle("on", rv("power_on") === 1);
+  power.disabled = !control;
+  status.classList.toggle("warn", off || Boolean(!control && rig.user));
+  status.textContent = off ? "PiSCU-LAN is not running: finish the settings first." :
+    control ? `${control} has control: the Yaesu software and Bluetooth cannot connect until Stop control.` +
+      (rig.refused ? ` Turned away: ${rig.refused}.` : "") :
+    rig.user ? `${rig.user} has the radio. The panel shows what it does; Start control closes that connection.` :
+    "The panel only shows. Start control to operate the radio: other connections are then closed and refused.";
+  for (const view of rigViews) view();
+}
+
+$("rc-start").onclick = () => {
+  if (!rig) return;
+  if (rig.control) { pttUp(); return rcSend({ set: "control", value: 0 }); }
+  if (rig.user && !confirm(`This closes the connection of ${rig.user}. Start control?`)) return;
+  rcSend({ set: "control", value: 1 });
+};
+$("rc-power").onclick = () => {
+  if (!rig || !rig.control) return;
+  const on = rv("power_on") === 1;
+  if (on && !confirm("Switch the radio off?")) return;
+  rcSend({ set: "radio_power", value: on ? 0 : 1 });
+};
+
+// Click the spectrum or waterfall to tune there, turn the wheel over it to step.
+for (const id of ["spectrum", "waterfall"]) {
+  $(id).addEventListener("click", (event) => {
+    if ($("radio").hidden || !rig) return;
+    // The range the scope packets give; without one, in CENTER: the VFO in the middle of the span.
+    let { low, high } = scopeRange;
+    const span = RC_SPANS[rv("span")], f = rcFreq();
+    if (!high && !rv("scope_mode") && span && f) [low, high] = [f - span / 2, f + span / 2];
+    if (!high) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    const hz = low + (event.clientX - box.left) / box.width * (high - low);
+    rcTune(Math.round(hz / rcStep()) * rcStep());
+  });
+  $(id).addEventListener("wheel", (event) => {
+    if ($("radio").hidden || !rig || !rcFreq()) return;
+    event.preventDefault();
+    rcTune(Math.round(rcFreq() / rcStep()) * rcStep() + Math.sign(-event.deltaY) * rcStep());
+  }, { passive: false });
+}
+
+// --------------------------------------------------------------- sound and PTT
+// RX: 20 ms of 16 kHz S16LE mono per message, played as buffers lined up one after the other
+// (this works without HTTPS too). TX: the microphone through microphone.js, only while PTT is held;
+// the key is repeated every 250 ms, and the Pi unkeys when it stops coming (a dead man's switch).
+
+const SOUND_AHEAD = 0.12; // s of sound buffered on (re)start
+const SOUND_MAX_AHEAD = 0.4; // further ahead than this: the clocks drifted, start again
+let sound = null; // { ws, ctx, gain, next, mic, ptt }
+
+function soundStart() {
+  if (sound) return sound;
+  const ctx = new AudioContext();
+  const gain = ctx.createGain();
+  gain.gain.value = Number($("rc-volume").value) / 100;
+  gain.connect(ctx.destination);
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/ws/audio`);
+  ws.binaryType = "arraybuffer";
+  sound = { ws, ctx, gain, next: 0, mic: null, held: false, keyed: false, repeat: 0 };
+  ws.onmessage = (event) => {
+    if (typeof event.data !== "string") return soundPlay(new Int16Array(event.data));
+    const m = JSON.parse(event.data);
+    if (m.type === "ptt") {
+      sound.keyed = m.on;
+      if (m.on) showError(null);
+    }
+    if (m.type === "error") {
+      showError(new Error(m.text));
+      clearTimeout(rcErrorTimer);
+      rcErrorTimer = setTimeout(() => showError(null), 5000);
+      pttUp();
+    }
+    soundShow();
+  };
+  ws.onclose = (event) => {
+    if (sound && sound.ws === ws) soundStop();
+    if (event.code === 4001) show("login");
+  };
+  soundShow();
+  return sound;
+}
+
+function soundStop() {
+  if (!sound) return;
+  pttUp();
+  const s = sound;
+  sound = null;
+  s.ws.onclose = s.ws.onmessage = null;
+  s.ws.close();
+  if (s.mic) s.mic.stream.getTracks().forEach((t) => t.stop());
+  s.ctx.close();
+  soundShow();
+}
+
+function soundPlay(samples) {
+  const { ctx } = sound;
+  const buffer = ctx.createBuffer(1, samples.length, 16000);
+  const out = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) out[i] = samples[i] / 32768;
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.connect(sound.gain);
+  const now = ctx.currentTime;
+  if (sound.next < now + 0.02 || sound.next > now + SOUND_MAX_AHEAD) sound.next = now + SOUND_AHEAD;
+  source.start(sound.next);
+  sound.next += buffer.duration;
+}
+
+function soundShow() {
+  const key = $("rc-sound");
+  key.classList.toggle("on", Boolean(sound));
+  key.textContent = sound ? "SOUND ON" : "SOUND";
+  const ptt = $("rc-ptt-key");
+  if (ptt) {
+    ptt.classList.toggle("held", Boolean(sound && sound.held));
+    ptt.classList.toggle("keyed", Boolean(sound && sound.keyed));
+  }
+}
+
+// The microphone, opened on the first PTT. Echo cancelling and the like are off: they spoil speech over the radio.
+async function micOpen() {
+  if (sound.mic) return sound.mic;
+  if (!window.isSecureContext || !navigator.mediaDevices)
+    throw new Error("Transmitting needs the microphone, and the browser only gives it on https:// or localhost.");
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+  });
+  const { ctx } = sound;
+  await ctx.audioWorklet.addModule("microphone.js");
+  const node = new AudioWorkletNode(ctx, "microphone");
+  const silent = ctx.createGain();
+  silent.gain.value = 0;
+  ctx.createMediaStreamSource(stream).connect(node).connect(silent).connect(ctx.destination);
+  node.port.onmessage = (event) => {
+    if (sound && sound.held && sound.keyed && sound.ws.readyState === WebSocket.OPEN) sound.ws.send(event.data);
+  };
+  sound.mic = { stream, node };
+  return sound.mic;
+}
+
+function pttSend(on) {
+  if (sound && sound.ws.readyState === WebSocket.OPEN) sound.ws.send(JSON.stringify({ ptt: on ? 1 : 0 }));
+}
+
+async function pttDown() {
+  if (!rig || !rig.control || (sound && sound.held)) return;
+  const s = soundStart();
+  s.held = true;
+  soundShow();
+  try {
+    if (s.ctx.state === "suspended") await s.ctx.resume();
+    await micOpen();
+  } catch (error) {
+    s.held = false;
+    soundShow();
+    return showError(error.name === "NotAllowedError" ? new Error("The browser was not allowed to use the microphone.") : error);
+  }
+  if (!s.held || sound !== s) return; // released while the microphone opened
+  const send = () => (s.ws.readyState === WebSocket.OPEN ? pttSend(true) : setTimeout(send, 50));
+  send();
+  s.repeat = setInterval(() => pttSend(true), 250);
+}
+
+function pttUp() {
+  if (!sound || !sound.held) return;
+  sound.held = false;
+  clearInterval(sound.repeat);
+  pttSend(false);
+  soundShow();
+}
+
+$("rc-sound").onclick = () => {
+  if (sound) return soundStop();
+  soundStart().ctx.resume();
+};
+$("rc-volume").oninput = () => { if (sound) sound.gain.gain.value = Number($("rc-volume").value) / 100; };
+// Let go of the key whenever there is doubt.
+for (const name of ["blur", "pagehide"]) addEventListener(name, pttUp);
+document.addEventListener("visibilitychange", () => { if (document.hidden) pttUp(); });
+// The space bar is PTT on the radio page, unless something you type in has focus.
+const typing = (el) => el && (el.tagName === "INPUT" && el.type !== "range" || el.tagName === "SELECT" || el.tagName === "TEXTAREA");
+addEventListener("keydown", (event) => {
+  if (event.code !== "Space" || $("radio").hidden || typing(document.activeElement)) return;
+  event.preventDefault();
+  if (!event.repeat) pttDown();
+});
+addEventListener("keyup", (event) => {
+  if (event.code === "Space" && !$("radio").hidden) { event.preventDefault(); pttUp(); }
+});
 
 // --------------------------------------------------------------- network
 
@@ -742,18 +1448,19 @@ function showChanges(u) {
 }
 
 async function openPage() {
-  const hash = location.hash.slice(1);
+  const hash = location.hash === "#scope" ? "radio" : location.hash.slice(1); // the scope is part of rig control
   settings = await api("settings");
   document.querySelector('nav a[href="#bluetooth"]').hidden = !settings.has_bluetooth;
   const offered = PAGES.includes(hash) && (hash !== "bluetooth" || settings.has_bluetooth);
-  const page = offered ? hash : "status";
+  const page = offered ? hash : "home";
   show(page);
   if (page === "status") {
     last = null;
     connection();
     await refresh();
-  } else if (page === "scope") {
-    await scope();
+  } else if (page === "radio") {
+    scopeSocket();
+    rigConnect();
   } else if (page === "settings") {
     $("saved").textContent = "";
     fill($("settings").querySelector("form"));
@@ -830,9 +1537,10 @@ for (const section of [$("login"), $("code")]) {
 
 // The Update link blinks while GitHub has a version this Pi has not installed.
 function showUpdateWaits(waits) {
-  const link = document.querySelector('nav a[href="#update"]');
-  link.classList.toggle("waiting", waits);
-  link.title = waits ? "A new version is ready" : "";
+  for (const link of [document.querySelector('#subnav a[href="#update"]'), $("config-link")]) {
+    link.classList.toggle("waiting", waits);
+    link.title = waits ? "A new version is ready" : "";
+  }
 }
 
 async function start() {

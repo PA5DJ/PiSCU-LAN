@@ -58,6 +58,13 @@ It ends with a web address and a setup code.
 Open <http://piscu-lan.local> in a browser, or the address that the installer showed. If the name does not
 work, look up the Pi's address in your router.
 
+The Pi sends the browser on to HTTPS. Its certificate is made by the Pi itself, not by a company the
+browser knows, so the browser warns once ("Your connection is not private" or similar). Choose to continue
+(Chrome and Edge: **Advanced**, then **Continue to piscu-lan.local**; Firefox: **Advanced**, then **Accept
+the risk**). The status page shows the certificate's SHA-256 fingerprint: it should match what the browser
+shows for the certificate. HTTPS is needed for transmitting from the browser, because browsers give the
+microphone only to secure pages.
+
 ![The start page of the setup](images/start.png)
 
 With the SD card image there is no code, but the wizard is only open for the first 30 minutes after the Pi

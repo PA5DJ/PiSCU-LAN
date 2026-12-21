@@ -1,0 +1,207 @@
+"""The panel's requests as CAT commands, and the questions that fill the state.
+
+Only fixed commands, built here from checked values: the browser never sends CAT text itself.
+Nothing that transmits: no TX/MX, no tuner start (AC002), no CW or voice memory. PTT comes later,
+with a dead man's switch (docs/RIG-CONTROL-ONDERZOEK.md, chapter 7).
+"""
+
+from __future__ import annotations
+
+from .models import BANDS, DATA_CODES, MODE_KEYS, MODE_OF, TONES, Model
+
+
+class Refused(ValueError):
+    """A request the panel may not make, or a value out of range."""
+
+
+def _int(value: object, low: int, high: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise Refused("a number expected")
+    v = int(round(value))
+    if not low <= v <= high:
+        raise Refused(f"{v} is not within {low}..{high}")
+    return v
+
+
+def _rx(model: Model, rx: object) -> str:
+    if rx in (0, None):
+        return "0"
+    if rx == 1 and model.two_rx:
+        return "1"
+    raise Refused("no such receiver")
+
+
+def _vfo(model: Model, values: dict, request: dict, r: str) -> str:
+    """FA or FB: the one the page names ("vfo": "a"/"b"), else SUB's on the FTDX101, else the selected one."""
+    which = request.get("vfo")
+    if which in ("a", "b"):
+        return "FA" if which == "a" else "FB"
+    return "FB" if (r == "1" if model.two_rx else values.get("vfo") == 1) else "FA"
+
+
+def reads(model: Model) -> list[str]:
+    """Everything the panel shows, asked once (at the start, and now and then)."""
+    rxs = "01" if model.two_rx else "0"
+    out = ["PS;", "ID;", "FA;", "FB;", "VS;", "IF;", "OI;", "ST;", "PC;", "MG;", "VX;", "AC;", "OS0;", "CT0;", "CN00;", "TX;",
+           "SS05;", "SS06;"]
+    for r in rxs:
+        out += [f"MD{r};", f"AG{r};", f"RG{r};", f"SQ{r};", f"GT{r};", f"NB{r};", f"NR{r};", f"BC{r};",
+                f"RA{r};", f"PA{r};", f"SH{r};", f"IS{r};", f"BP{r}0;", f"BP{r}1;"]
+        if model.roofings:
+            out.append(f"RF{r};")
+    if not model.two_rx:
+        out.append("MD1;")
+    if model.two_rx:
+        out.append("FR;")
+    if model.antennas:
+        out.append("AN0;")
+    if model.tx_audio:
+        out += ["PR0;", "PR1;", "PL;", "ML0;", "ML1;", "AO;"]
+    return out
+
+
+def meters(model: Model, slow: bool) -> list[str]:
+    """Asked several times a second: S, power, ALC and SWR; ``slow`` adds COMP, current and voltage."""
+    out = ["SM0;"] + (["SM1;"] if model.two_rx else []) + ["RM5;", "RM4;", "RM6;", "TX;"]
+    if slow:
+        out += ["RM3;", "RM7;", "RM8;", "FA;", "FB;"]
+    return out
+
+
+def command(model: Model, values: dict, request: dict) -> tuple[list[str], list[str]]:
+    """The CAT commands for one request from the page, and what to read back after them.
+
+    ``request`` is {"set": name, "value": v, "rx": 0/1}. ``values`` is the state, for the swap.
+    """
+    name, value = request.get("set"), request.get("value")
+    r = _rx(model, request.get("rx"))
+    match name:
+        case "freq":
+            hz = _int(value, 30_000, 75_000_000)
+            vfo = _vfo(model, values, request, r)
+            return [f"{vfo}{hz:09d};"], [f"{vfo};"]
+        case "band":
+            band = next((b for b in BANDS if b[0] == value), None)
+            if band is None or (value == "4m" and not model.four_m):
+                raise Refused("no such band")
+            vfo = _vfo(model, values, request, r)
+            return [f"{vfo}{band[1]:09d};"], [f"{vfo};", f"MD{r};"]
+        case "mode":
+            if value not in MODE_KEYS:
+                raise Refused("no such mode")
+            return [f"MD{r}{MODE_KEYS[value]};"], [f"MD{r};"]
+        case "data":
+            code = str(values.get("mode" + r, "2"))
+            key, _ = MODE_OF.get(code, ("USB", False))
+            if value and key not in DATA_CODES:
+                raise Refused(f"{key} has no DATA")
+            return [f"MD{r}{DATA_CODES[key] if value else MODE_KEYS[key]};"], [f"MD{r};"]
+        case "vfo":
+            v = _int(value, 0, 1)
+            return [f"VS{v};"], ["VS;", "FA;", "FB;", "MD0;", "MD1;"]
+        case "a_to_b":
+            return ["AB;"], ["FA;", "FB;", "MD0;", "MD1;"]
+        case "swap":
+            if not model.swap_by_hand:
+                return ["SV;"], ["VS;", "FA;", "FB;", "MD0;", "MD1;"]
+            # SV only selects the other VFO here: swap by hand. IF is always A, OI always B; MD0 is the
+            # selected VFO's mode, MD1 the other's. Modes first, then the frequencies crossed.
+            fa, fb = values.get("freq_a"), values.get("freq_b")
+            ma, mb, vs = values.get("mode_a"), values.get("mode_b"), values.get("vfo")
+            if not (isinstance(fa, int) and isinstance(fb, int) and ma and mb and vs in (0, 1)):
+                raise Refused("not read yet: try again")
+            on_b = vs == 1
+            return [f"MD0{ma if on_b else mb};", f"MD1{mb if on_b else ma};", f"FA{fb:09d};", f"FB{fa:09d};"], \
+                ["IF;", "OI;", "FA;", "FB;", "MD0;", "MD1;"]
+        case "split":
+            return [f"ST{_int(value, 0, 1)};"], ["ST;"]
+        case "dual":
+            if not model.two_rx:
+                raise Refused("one receiver")
+            v = _int(value, 0, 2)  # 0 MAIN, 1 SUB, 2 both
+            return [("FR01;", "FR10;", "FR00;")[v]], ["FR;", "VS;"]
+        case "af" | "rf":
+            p = "AG" if name == "af" else "RG"
+            return [f"{p}{r}{_int(value, 0, 255):03d};"], [f"{p}{r};"]
+        case "sql":
+            return [f"SQ{r}{_int(value, 0, 100):03d};"], [f"SQ{r};"]
+        case "agc":
+            return [f"GT{r}{_int(value, 0, 4)};"], [f"GT{r};"]
+        case "nb" | "nr" | "dnf":
+            p = {"nb": "NB", "nr": "NR", "dnf": "BC"}[name]
+            return [f"{p}{r}{_int(value, 0, 1)};"], [f"{p}{r};"]
+        case "att":
+            return [f"RA{r}{_int(value, 0, 3)};"], [f"RA{r};"]
+        case "preamp":
+            return [f"PA{r}{_int(value, 0, 2)};"], [f"PA{r};"]
+        case "width":
+            return [f"SH{r}0{_int(value, 0, 23):02d};"], [f"SH{r};"]
+        case "shift":
+            hz = _int(value, -1200, 1200) // 20 * 20
+            return [f"IS{r}0{'-' if hz < 0 else '+'}{abs(hz):04d};"], [f"IS{r};"]
+        case "roofing":
+            if not model.roofings or _int(value, 0, 9) not in [c for _, c in model.roofings]:
+                raise Refused("no such roofing filter")
+            return [f"RF{r}{value};"], [f"RF{r};", f"SH{r};"]
+        case "notch":
+            return [f"BP{r}0{_int(value, 0, 1):03d};"], [f"BP{r}0;"]
+        case "notch_hz":
+            return [f"BP{r}1{_int(value, 1, 320):03d};"], [f"BP{r}1;"]
+        case "power":
+            return [f"PC{_int(value, 5, model.max_power):03d};"], ["PC;"]
+        case "mic":
+            return [f"MG{_int(value, 0, 100):03d};"], ["MG;"]
+        case "vox":
+            return [f"VX{_int(value, 0, 1)};"], ["VX;"]
+        case "tuner":
+            # 0 or 1 only: AC002 starts a tune, and a tune transmits.
+            return [f"AC00{_int(value, 0, 1)};"], ["AC;"]
+        case "ant":
+            if not model.antennas:
+                raise Refused("one antenna")
+            return [f"AN0{_int(value, 1, model.antennas)};"], ["AN0;"]
+        case "rit" | "xit":
+            if name == "rit" and not model.rit:
+                raise Refused("no RIT on this radio")
+            return [f"{'RT' if name == 'rit' else 'XT'}{_int(value, 0, 1)};"], ["IF;"]
+        case "clar":
+            if not model.rit:
+                raise Refused("no clarifier offset on this radio")
+            hz = _int(value, -9990, 9990) // 10 * 10
+            return ["RC;"] + ([f"{'RU' if hz > 0 else 'RD'}{abs(hz):04d};"] if hz else []), ["IF;"]
+        case "duplex":
+            return [f"OS0{_int(value, 0, 2)};"], ["OS0;"]
+        case "tone_mode":
+            return [f"CT0{_int(value, 0, 2)};"], ["CT0;"]
+        case "tone":
+            return [f"CN00{_int(value, 0, len(TONES) - 1):03d};"], ["CN00;"]
+        case "proc" | "eq" | "proc_level" | "moni" | "moni_level" | "amc" if not model.tx_audio:
+            raise Refused("only on the FTDX10")
+        case "proc" | "eq":
+            return [f"PR{'0' if name == 'proc' else '1'}{_int(value, 0, 1)};"], ["PR0;" if name == "proc" else "PR1;"]
+        case "proc_level":
+            return [f"PL{_int(value, 0, 100):03d};"], ["PL;"]
+        case "moni":
+            # MONI on sets the level to 50 on the FTDX10: send the level that was shown again after it.
+            on = _int(value, 0, 1)
+            level = values.get("moni_level")
+            again = [f"ML1{level:03d};"] if on and isinstance(level, int) and level > 0 else []
+            return [f"ML0{on:03d};", *again], ["ML0;", "ML1;"]
+        case "moni_level":
+            if values.get("moni") == 0:
+                raise Refused("switch MONI on first: setting the level switches it on")
+            return [f"ML1{_int(value, 0, 100):03d};"], ["ML1;"]
+        case "amc":
+            return [f"AO{_int(value, 1, 100):03d};"], ["AO;"]
+        case "radio_power":
+            # PS1 / PS0. Switching on sends PS1 twice (see web/rig.py): the first only wakes the CAT port.
+            return [f"PS{_int(value, 0, 1)};"], ["PS;"]
+        case "span":
+            return [f"SS05{_int(value, 0, 9)}0000;"], ["SS05;"]
+        case "scope_mode":
+            # SS06 P3: 0..2 3DSS CENTER/CURSOR/FIX, 3..5 waterfall CENTER (L/N/S), 6..8 CURSOR, 9..B FIX.
+            # Keep the radio's display (3DSS or waterfall, and its size), change only the mode.
+            mode, raw = _int(value, 0, 2), values.get("scope_raw", 3)
+            raw = raw if isinstance(raw, int) else 3
+            return [f"SS06{mode if raw < 3 else 3 + mode * 3 + (raw - 3) % 3:X}0000;"], ["SS06;"]
+    raise Refused(f"unknown request {name!r}")

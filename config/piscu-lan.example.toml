@@ -104,6 +104,12 @@ fan_min = 0.3
 # The web interface: status, settings and, as long as there is no [[account]],
 # the installation wizard. 0 = off.
 port = 0
+# HTTPS on this port, with a self-signed certificate that the Pi makes with openssl
+# (web.crt and web.key next to this file). Browsers on "port" are then sent here,
+# except those on the Pi itself (an SSH tunnel to localhost). The browser gives the
+# microphone, for transmitting from the radio page, only to https:// or localhost.
+# 0 = off.
+https_port = 0
 bind = "0.0.0.0"
 # What the wizard asks for; removed when it is done. Empty: see the log.
 setup_code = ""

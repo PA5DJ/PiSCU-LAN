@@ -68,6 +68,9 @@ class ScopeConfig:
 class WebConfig:
     #: TCP port of the web interface; 0 = off.
     port: int = 0
+    #: HTTPS with a self-signed certificate of this Pi (made with openssl); 0 = off. Then ``port``
+    #: sends browsers here, except those on the Pi itself (an SSH tunnel to localhost).
+    https_port: int = 0
     bind: str = "0.0.0.0"
     #: Asked by the installation wizard, until there is an account.
     setup_code: str = ""
@@ -149,6 +152,11 @@ def parse(data: dict) -> Config:
     web_port = _get(web, "port", int, 0)
     if not 0 <= web_port <= 65535:
         raise ConfigError("web.port must be 0 (off) to 65535")
+    https_port = _get(web, "https_port", int, 0)
+    if not 0 <= https_port <= 65535 or (https_port and https_port == web_port):
+        raise ConfigError("web.https_port must be 0 (off) to 65535, and not web.port")
+    if https_port and not web_port:
+        raise ConfigError("web.https_port needs web.port: that is where browsers start")
     if not accounts:
         # With the web interface nothing runs until it has made an account.
         if not web_port:
@@ -216,6 +224,7 @@ def parse(data: dict) -> Config:
         ),
         web=WebConfig(
             port=web_port,
+            https_port=https_port,
             bind=_get(web, "bind", str, "0.0.0.0"),
             setup_code=_get(web, "setup_code", str, ""),
             setup_minutes=_get(web, "setup_minutes", int, 0),

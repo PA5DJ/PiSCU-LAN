@@ -349,6 +349,55 @@ mono genoeg (op de FTDX101 eventueel SUB op kanaal 1, nog te meten).
 
 Schattingen in werkdagen voor iemand die de code kent; de tests op de radio staan apart.
 
+**Besloten 21 december 2026: HTTPS (stap 1) komt later.** Gebouwd wordt op de branch `rig-control`, en eerst op
+localhost: `http://localhost` en `http://127.0.0.1` zijn voor de browser een *secure context*, dus microfoon,
+`AudioWorklet` en WebCodecs werken daar zonder certificaat (gecontroleerd in Chromium: `isSecureContext` is `true`).
+Lokaal draait de webinterface met een gesimuleerde radio; de echte Pi is via een SSH-tunnel ook localhost
+(`ssh -N -L 8080:localhost:80 …`, zie de README onder Development). Gevolg voor stap 2: de `Origin`-controle van de
+WebSocket vergelijkt met de `Host`-kop van het verzoek, niet met een vaste naam, anders werkt de tunnel niet. HTTPS
+is pas nodig voor audio vanaf een ander apparaat zonder tunnel; dan komt stap 1 alsnog (zelfgetekend certificaat per
+Pi, alles op poort 80 naar HTTPS).
+
+**Stand 21 december 2026 (branch `rig-control`): stap 2 tot en met 6 staan, getest met de gesimuleerde radio.**
+- Stap 2: `/api/ws/scope` duwt elk nieuw scopebeeld (header van 20 bytes + rij); de pagina valt terug op pollen als er
+  geen WebSocket is.
+- Stap 3: `piscu_lan/rig/` bevat `models.py` (FTDX10, FTDX101D/MP, FT-710: roofings, breedtetabellen, antennes,
+  RIT, de EX-menu's van de FTDX10, het grijs maken per mode), `state.py` (elk CAT-antwoord van de radio wordt een
+  benoemde waarde, ook de antwoorden op vragen van de Yaesu-software) en `control.py` (vaste commando's uit
+  gecontroleerde waarden).
+- Stap 4 en 5: `web/rig.py` hangt aan elk CAT-frame van de server (`ScuLanServer.cat_listeners`), dus een open paneel
+  toont ook wat de Yaesu-software doet. Bedienen kan pas na een bewuste keuze, "Start control" (besloten door PA5DJ):
+  dat beëindigt de netwerksessie of Bluetooth-verbinding die de radio heeft (`SessionManager.web_take`) en weigert
+  nieuwe tot "Stop control" of tot het laatste paneel sluit. Alleen in control pollt het paneel; na een set leest het
+  na 250 ms terug.
+- Aan/uit: de knop POWER (alleen in control) stuurt `PS1;` twee keer met 1 s ertussen (de eerste wekt de CAT-poort)
+  of `PS0;` na een bevestiging.
+- Stap 7 en 8 (geluid): `/api/ws/audio` stuurt per 20 ms het hoofdkanaal als 16 kHz S16LE mono; de browser speelt
+  dat af met aaneengesloten `AudioBufferSourceNode`s (werkt ook zonder HTTPS, ~160 ms buffer, herstart als de klokken
+  meer dan 0,4 s uiteenlopen). Zenden: de microfoon (echo-onderdrukking, ruisonderdrukking en AGC uit) via
+  `microphone.js` (AudioWorklet, naar 16 kHz) alleen terwijl PTT is ingedrukt (knop of spatiebalk). PTT gaat door
+  dezelfde `PttGuard` (maximale zendtijd, bevestigen met `TX;`), met een dodemansknop: de browser herhaalt de PTT elke
+  250 ms, na 1 s zonder laat de Pi los; ook bij loslaten, `blur`, tabblad naar de achtergrond, sluiten van de pagina en
+  Stop control. PTT mag alleen in control en met "Allow transmit audio" aan. Wie de PTT heeft levert het geluid.
+  De microfoon geeft de browser alleen op https:// of localhost. Getest met de simulator; nog niet op de radio.
+- Stap 1 (HTTPS): `[web] https_port = 443` (in `deploy/piscu-lan.toml`). Bij de start maakt de Pi met `openssl`
+  een zelfgetekend certificaat (EC P-256, tien jaar) in `/etc/piscu-lan/web.crt` en `web.key` (alleen voor de
+  dienst leesbaar), voor de hostnaam, `.local`, `localhost` en de IPv4-adressen van dat moment. Poort 80 verwijst
+  door (307), behalve voor verbindingen van de Pi zelf: een SSH-tunnel naar `localhost` blijft HTTP en werkt dus
+  zoals voorheen. Het sessiecookie krijgt `Secure` als het via HTTPS gezet is. De statuspagina toont de SHA-256-
+  vingerafdruk. Zonder `openssl` of als het mislukt: alleen HTTP, met een waarschuwing in het log. Geen HSTS: met een
+  zelfgetekend certificaat zou dat de weg terug afsluiten. Een eigen certificaat uploaden komt later.
+- Navigatie: een startpagina met knoppen (Radio control, Scope, Status, Configuration); alle instellingen staan onder
+  Configuration met eigen tabbladen.
+- Stap 6: de pagina "Radio" in de indeling van het Radio Control-venster van ShackAssistant: scope met span, mode en
+  afstemstap (klikken om af te stemmen, scrollwiel voor stappen); daaronder Band, Mode, VFO en Meters, en daaronder
+  RF, Receive, Transmit, Filter, RIT/XIT, Duplex/Tone en RX/TX.
+- Zenden kan nog niet vanuit het paneel: geen TX/MX, geen afstemstart (`AC002`) en de PTT-knop staat uit. Dat komt
+  pas in stap 8, met de dodemansknop.
+
+Nog niet op een echte radio getest. De meterschalen buiten de S-meter en ALC zijn schattingen: SWR, COMP, ID en VD
+moeten op de FTDX10 nagemeten worden.
+
 | Stap | Inhoud | Klaar als | Schatting |
 |---|---|---|---|
 | 1 | TLS: certificaat aanmaken in de installer, HTTPS op 443, 80 verwijst door, eigen certificaat uploaden | Webinterface via HTTPS, CI-installertest groen | 2 |

@@ -82,7 +82,7 @@ main() {
     step 5 "Packages"
     apt-get update -q
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-        python3 python3-venv alsa-utils bluez rfkill iw curl ca-certificates gcc libc6-dev libpio-dev device-tree-compiler
+        python3 python3-venv alsa-utils bluez rfkill iw curl ca-certificates openssl gcc libc6-dev libpio-dev device-tree-compiler
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
         fail "Python 3.11 or newer is needed (Raspberry Pi OS 12 or later)"
 
@@ -127,6 +127,9 @@ main() {
         # An image is the same for everybody, so it cannot have a secret code.
         [ -z "$IMAGE" ] || sed -i 's/^setup_code = .*/setup_minutes = 30/' "$WORK/config"
         install -m 600 -o piscu -g piscu "$WORK/config" "$CONFIG"
+    elif ! grep -q '^https_port' "$CONFIG"; then
+        # An update from before HTTPS: switch it on next to the web interface on port 80.
+        sed -i '/^\[web\]/,/^\[/ s/^port = 80$/port = 80\nhttps_port = 443/' "$CONFIG"
     fi
     install -m 644 "$src/deploy/70-piscu-lan.rules" /etc/udev/rules.d/
     if [ -z "$IMAGE" ]; then

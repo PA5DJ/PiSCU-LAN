@@ -93,6 +93,9 @@ You need a [Raspberry Pi 3, 4, 5 or Zero 2 W](#which-raspberry-pi). There are tw
 3. Put the card in the Pi, connect it to your router **with a cable**, connect the radio and switch
    both on. Wait two minutes.
 4. Open <http://piscu-lan.local> in a browser, or the Pi's address from your router's device list.
+   The Pi sends the browser on to HTTPS with a certificate of its own, so the browser warns once
+   ("not private" or "not secure"): choose to continue. The status page shows the certificate's
+   SHA-256 fingerprint if you want to check it is this Pi's.
 
 The image has no setup code, so do this within 30 minutes after switching the Pi on. After that the
 wizard stays closed until the Pi starts again. Wi-Fi can be set in the wizard.
@@ -270,6 +273,14 @@ python -m venv .venv
 .venv/bin/piscu-lan --simulate
 .venv/bin/piscu-client 127.0.0.1 "FA;" "MD0;" "ID;"
 .venv/bin/piscu-client 127.0.0.1 --listen 10 --record rx.wav --scope
+
+# Web interface on http://localhost:8080 with a simulated radio. The web interface writes its
+# settings into the config file, so give it a copy outside the repository:
+mkdir -p ~/piscu-dev && printf '[web]\nport = 8080\nbind = "127.0.0.1"\nsetup_code = "123456"\n' > ~/piscu-dev/piscu-lan.toml
+.venv/bin/piscu-lan -c ~/piscu-dev/piscu-lan.toml --simulate
+
+# The web interface of a real Pi as localhost, through SSH (switch SSH on in the web interface first):
+ssh -N -L 8080:localhost:80 USER@piscu-lan.local     # then open http://localhost:8080 (stays on HTTP)
 
 # Transmit a 16 kHz 16-bit WAV file. With a real radio this puts it on the air!
 .venv/bin/piscu-client 127.0.0.1 --transmit tx.wav
