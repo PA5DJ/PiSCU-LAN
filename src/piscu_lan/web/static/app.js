@@ -90,7 +90,15 @@ function onSubmit(form, action) {
   });
 }
 
+// On a phone the menu folds into one key; choosing a page folds it again.
+function openMenu(open) {
+  document.querySelector("header").classList.toggle("open", open);
+  $("menu").setAttribute("aria-expanded", String(open));
+}
+$("menu").addEventListener("click", () => openMenu(!document.querySelector("header").classList.contains("open")));
+
 function show(id) {
+  openMenu(false);
   clearTimeout(timer);
   closeSocket();
   closeRig();

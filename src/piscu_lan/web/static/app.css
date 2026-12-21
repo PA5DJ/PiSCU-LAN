@@ -61,6 +61,17 @@ nav a.waiting { color: #ffb347; font-weight: 700; animation: waiting 1.2s ease-i
 nav a.waiting::after { content: " ●"; }
 @keyframes waiting { to { color: #fff; } }
 @media (prefers-reduced-motion: reduce) { nav a.waiting { animation: none; } }
+/* Phone, upright: the menu and the theme fold into one key. */
+#menu { display: none; }
+@media (max-width: 600px) {
+  header:has(#nav:not([hidden])) #menu { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px;
+    background: none; border: 1px solid currentColor; border-radius: 6px; color: inherit; font-size: 22px; line-height: 1; }
+  header:has(#nav:not([hidden])):not(.open) :is(#nav, .theme) { display: none; }
+  header:has(nav .waiting):not(.open) #menu::after { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #ffb347; }
+  header.open #nav { flex-basis: 100%; flex-direction: column; align-items: stretch; gap: 0; margin-top: 8px; }
+  header.open #nav :is(a, button) { text-align: left; padding: 10px 4px; border-top: 1px solid #ffffff40; }
+  header.open .theme { flex-basis: 100%; padding: 10px 4px 4px; border-top: 1px solid #ffffff40; }
+}
 main { max-width: 1000px; margin: auto; padding: 28px 16px 64px; }
 #credits { max-width: 1000px; margin: auto; padding: 16px 16px 32px; border-top: 1px solid var(--line); color: var(--soft); font-size: 14px; }
 #credits a { color: inherit; }
@@ -259,7 +270,8 @@ main:has(> #radio:not([hidden])) { max-width: 1600px; }
   main:has(> #radio:not([hidden])) { padding: 8px 8px 120px; }
   #radio .rc-control { gap: 6px; padding: 6px; }
   #radio .rc-control .rc-key { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 4px 6px; }
-  #radio .rc-control #rc-start { flex-grow: 1.7; } /* "Start control" is the longest label */
+  #radio .rc-control #rc-start { flex-grow: 1.7; } /* the longest labels: "Start control", "SOUND ON" */
+  #radio .rc-control #rc-sound { flex-grow: 1.4; }
   #radio .rc-volume { flex: 1 1 100%; order: 1; }
   #rc-status { order: 2; }
   #radio .rc-volume input { flex: 1; width: auto; }
@@ -297,6 +309,8 @@ main:has(> #radio:not([hidden])) { max-width: 1600px; }
   .rc-rxtx span { display: grid; place-items: center; }
   .rc-ptt button { flex: 1; aspect-ratio: auto; min-height: 64px; font-size: 18px; letter-spacing: .1em; }
 }
+/* Very narrow phones: the four control keys still fit on one line. */
+@media (max-width: 360px) { #radio .rc-control .rc-key { padding: 4px 2px; font-size: 12px; } }
 
 /* ---------------------------------------------------------------- home tiles and the configuration tabs */
 .station { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 20px; background: var(--panel);
