@@ -183,6 +183,20 @@ main:has(> #radio:not([hidden])) { max-width: 1600px; }
   .scopes.dual { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .scopes.dual .scope-frame + .scope-frame { margin-top: 0; }
 }
+/* High SWR while transmitting: over the page, but the PTT key stays usable. */
+.rc-swr { position: fixed; z-index: 20; top: 12px; left: 50%; transform: translateX(-50%); width: min(560px, 94vw);
+  box-sizing: border-box; padding: 14px 18px; color: var(--ink); background: var(--panel);
+  border: 3px solid var(--warn); border-radius: 10px; box-shadow: 0 10px 40px #000a; }
+.rc-swr[hidden] { display: none; }
+.rc-swr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.rc-swr-head strong { color: var(--warn); font-size: 20px; }
+.rc-swr-left { margin-left: auto; font-size: 26px; color: var(--warn); font-variant-numeric: tabular-nums; }
+.rc-swr-bar { height: 14px; margin: 8px 0; border: 1px solid var(--warn); border-radius: 4px; overflow: hidden; }
+.rc-swr-bar i { display: block; height: 100%; background: var(--warn); transition: width 1s linear; }
+.rc-swr p { margin: 6px 0 0; line-height: 1.45; }
+.rc-swr button { display: block; margin: 10px 0 0 auto; min-width: 80px; }
+.rc-swr button[hidden] { display: none; }
+
 /* The warning before the tuner transmits. */
 #rc-warn { max-width: min(480px, 92vw); padding: 20px 22px; color: var(--ink); background: var(--panel);
   border: 3px solid var(--warn); border-radius: 10px; box-shadow: 0 10px 40px #000a; }

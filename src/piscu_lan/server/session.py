@@ -311,6 +311,13 @@ class SessionManager:
         """The web panel still holds PTT: without this the guard ends the transmission (link_timeout)."""
         self.web_seen = now
 
+    def web_stop(self, reason: str, now: float) -> list[Action]:
+        """End the web panel's transmission; it must unkey before it can key again."""
+        if not self.web:
+            return []
+        was_keyed = self.ptt.keyed
+        return self._cat_actions(self.ptt.release(reason, now), was_keyed)
+
     def web_release(self, now: float = 0.0) -> list[Action]:
         """The web panel lets go of the radio: a transmission of its own stops."""
         self.web = ""

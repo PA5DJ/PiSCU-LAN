@@ -39,6 +39,7 @@ class Listener:
     def __init__(self) -> None:
         self.queue: asyncio.Queue[bytes] = asyncio.Queue(QUEUE)
         self.dropped = 0
+        self.stopped = False  # the Pi ended its transmission and the key is not released yet
         self._part = b""
 
     def chunk(self, mono: bytes) -> None:
@@ -105,6 +106,7 @@ class AudioHub:
         loop = asyncio.get_running_loop()
         server = self._server()
         if not on:
+            listener.stopped = False
             if self.keyer is listener:
                 self.unkey("released")
             return False
@@ -114,6 +116,10 @@ class AudioHub:
             return True
         if self.keyer is not None and self.keyer is not listener:
             raise Refused("another page is transmitting")
+        if self.keyer is listener:
+            self._stopped()
+        if listener.stopped:  # the page repeats a held key: without this it would be on the air again
+            raise Refused("the Pi stopped the transmission: release the key and press it again")
         why = self._may_transmit()
         if why:
             raise Refused(why)
@@ -135,11 +141,17 @@ class AudioHub:
             server.web_ptt(False)
         log.info("web PTT: receiving (%s)", reason)
 
+    def _stopped(self) -> None:
+        """The guard ended the transmission (longest transmission, high SWR), or control ended."""
+        if self.keyer is not None:
+            self.keyer.stopped = True
+            self.unkey("stopped by the Pi")
+
     async def _dead_man(self) -> None:
         loop = asyncio.get_running_loop()
         while self.keyer is not None:
-            if not self.keyed:  # the guard stopped it (longest transmission) or control ended
-                self.unkey("stopped by the Pi")
+            if not self.keyed:
+                self._stopped()
                 return
             if loop.time() - self._held_at > DEAD_MAN:
                 self.unkey(f"the key was not held for {DEAD_MAN:g} s")

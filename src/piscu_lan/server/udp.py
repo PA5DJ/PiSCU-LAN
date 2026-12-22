@@ -227,6 +227,10 @@ class ScuLanServer:
         self._execute(self.sessions.web_ptt(on, self.clock()))
         return self.sessions.ptt.keyed
 
+    def web_stop(self, reason: str) -> None:
+        """End the web panel's transmission, for a reason of the Pi's own."""
+        self._execute(self.sessions.web_stop(reason, self.clock()))
+
     def web_alive(self) -> None:
         self.sessions.web_alive(self.clock())
 
