@@ -1,12 +1,13 @@
 """What the radio panel can do per model: FTDX10, FTDX101D/MP and FT-710.
 
 From the radios' CAT manuals (FTDX10 2308-F, FT-710 2306-C, FTDX101D/MP 2308-L) and what ShackAssistant
-measured on PA5DJ's FTDX10 (docs/RIG-CONTROL-ONDERZOEK.md, chapters 3 and 4).
+measured on PA5DJ's FTDX10 (docs/RIG-CONTROL-ONDERZOEK.md, chapters 3 and 4). The FTDX101 and FT-710
+rest on their manuals only: nobody has tried the panel on one yet.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 #: MD codes and the mode each means (the same on all three).
 MODES = {
@@ -55,32 +56,53 @@ _CW10 = (0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 800, 1200, 140
 _SSB101 = (0, 300, 400, 600, 850, 1100, 1200, 1500, 1650, 1800, 1950, 2100, 2200, 2300, 2400, 2500, 2600, 2700, 2800,
            2900, 3000, 3200)
 _CW101 = (0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 800, 1200, 1400, 1700, 2000, 2400, 3000)
-#: The FTDX10's PSK column of the SH table (CAT manual, table 3), which DATA-L/DATA-U use too.
-_DATA10 = _CW101
 
-#: The FTDX10's TX audio menus (CAT manual 2308-F, table 2, as ShackAssistant uses them): key -> (EX menu, low, high,
-#: digits). Digits 0 = a sign and two digits (+05, -20). Only on the FTDX10: on another model these numbers are other menus.
-TX_MENUS: dict[str, tuple[str, int, int, int]] = {
-    # MOD SOURCE 0 MIC / 1 REAR, REAR SELECT 0 DATA / 1 USB, RPORT GAIN; for SSB (01 01) and for DATA (01 04).
+#: One EX menu: (number, low, high, digits). Digits 0 = a sign and two digits (+05, -20).
+Menu = tuple[str, int, int, int]
+
+
+def _tx_menus(menus: dict[str, Menu], eq: int, peq: int, width_low: int = 1) -> dict[str, Menu]:
+    """``menus`` and the parametric EQs of 03 03: the mic EQ from item ``eq``, the processor EQ (used while
+    PROC is on) from ``peq``. Per band frequency (0 = off, then 100 Hz steps from 100 / 700 / 1500 Hz),
+    level -20..+10 dB and width."""
+    out = dict(menus)
+    for first, name in ((eq, "eq"), (peq, "peq")):
+        for band, top in ((1, 7), (2, 9), (3, 18)):
+            n = first + (band - 1) * 3
+            out[f"{name}{band}_f"] = (f"0303{n:02d}", 0, top, 2)
+            out[f"{name}{band}_l"] = (f"0303{n + 1:02d}", -20, 10, 0)
+            out[f"{name}{band}_w"] = (f"0303{n + 2:02d}", width_low, 10, 2)
+    return out
+
+
+# The TX audio menus per model (CAT manuals, table 2). The same number is another menu on another model.
+# MOD SOURCE 0 MIC / 1 REAR, REAR SELECT 0 DATA / 1 USB, RPORT GAIN; for SSB (01 01) and for DATA (01 04).
+# TX BPF of SSB, AM and DATA/PSK: 0 50-3050, 1 100-2900, 2 200-2800, 3 300-2700, 4 400-2600 Hz.
+# AMC release 0 FAST, 1 MID, 2 SLOW.
+_MENUS10 = _tx_menus({
     "mod_src": ("010113", 0, 1, 1), "mod_rear": ("010114", 0, 1, 1), "mod_gain": ("010115", 0, 100, 3),
     "data_src": ("010415", 0, 1, 1), "data_rear": ("010416", 0, 1, 1), "data_gain": ("010417", 0, 100, 3),
-    # TX BPF of SSB, AM and DATA/PSK: 0 50-3050, 1 100-2900, 2 200-2800, 3 300-2700, 4 400-2600 Hz.
     "bpf_ssb": ("010112", 0, 4, 1), "bpf_am": ("010212", 0, 4, 1), "bpf_data": ("010414", 0, 4, 1),
-    # AMC release 0 FAST, 1 MID, 2 SLOW.
     "amc_release": ("030301", 0, 2, 1),
-}
-# The parametric mic EQ (03 03 02-10) and the processor EQ, used while PROC is on (11-19): per band frequency
-# (0 = off, then 100 Hz steps from 100 / 700 / 1500 Hz), level -20..+10 dB and width 1..10.
-for _first, _eq in ((2, "eq"), (11, "peq")):
-    for _band, _top in ((1, 7), (2, 9), (3, 18)):
-        _n = _first + (_band - 1) * 3
-        TX_MENUS[f"{_eq}{_band}_f"] = (f"0303{_n:02d}", 0, _top, 2)
-        TX_MENUS[f"{_eq}{_band}_l"] = (f"0303{_n + 1:02d}", -20, 10, 0)
-        TX_MENUS[f"{_eq}{_band}_w"] = (f"0303{_n + 2:02d}", 1, 10, 2)
-#: EX menu -> key, for the answers.
-TX_MENU_KEYS = {menu: key for key, (menu, *_rest) in TX_MENUS.items()}
+}, eq=2, peq=11)
+# The FTDX101 also has PROC TYPE: 0 COMP, 1 AMC.
+_MENUS101 = _tx_menus({
+    "mod_src": ("010111", 0, 1, 1), "mod_rear": ("010112", 0, 1, 1), "mod_gain": ("010113", 0, 100, 3),
+    "data_src": ("010413", 0, 1, 1), "data_rear": ("010414", 0, 1, 1), "data_gain": ("010415", 0, 100, 3),
+    "bpf_ssb": ("010110", 0, 4, 1), "bpf_am": ("010210", 0, 4, 1), "bpf_data": ("010412", 0, 4, 1),
+    "proc_type": ("030301", 0, 1, 1), "amc_release": ("030302", 0, 2, 1),
+}, eq=3, peq=12)
+# The FT-710 has one MOD SOURCE menu (0 MIC, 1 USB, 2 REAR, 3 AUTO) and a gain for USB and for REAR.
+_MENUS710 = _tx_menus({
+    "mod_src": ("010114", 0, 3, 1), "mod_usb_gain": ("010115", 0, 100, 3), "mod_gain": ("010116", 0, 100, 3),
+    "data_src": ("010414", 0, 3, 1), "data_usb_gain": ("010415", 0, 100, 3), "data_gain": ("010416", 0, 100, 3),
+    "bpf_ssb": ("010113", 0, 4, 1), "bpf_am": ("010213", 0, 4, 1), "bpf_data": ("010413", 0, 4, 1),
+    "amc_release": ("030301", 0, 2, 1),
+}, eq=2, peq=11, width_low=0)
+#: The panel's modulation inputs MIC, REAR, USB, AUTO as the FT-710's MOD SOURCE.
+MOD_SOURCE_710 = (0, 2, 1, 3)
 
-#: What the FTDX10 refuses per mode (measured): the panel greys these. Other models: nothing greyed.
+#: What the FTDX10 refuses per mode (measured): the panel greys these.
 #: VOX is refused in CW and RTTY (2026-12-21), which greys its gain and anti-VOX with it.
 _DEAD_FTDX10 = {
     "CW": ("mic", "eq", "proc", "proc_level", "moni", "moni_level", "amc", "vox"),
@@ -89,6 +111,14 @@ _DEAD_FTDX10 = {
     "RTTY": ("mic", "eq", "proc", "vox"),
     "DATA": ("eq", "proc"),
     "PSK": ("eq", "proc"),
+}
+#: The FTDX101 and FT-710, not measured: only what cannot do anything in the mode (no microphone in CW and
+#: RTTY) and the processor in AM, FM and RTTY, which Hamlib knows them to refuse.
+_DEAD_OTHERS = {
+    "CW": ("mic", "eq", "proc", "proc_level", "amc"),
+    "FM": ("proc",),
+    "AM": ("proc",),
+    "RTTY": ("mic", "eq", "proc"),
 }
 
 
@@ -102,60 +132,58 @@ class Model:
     roofings: tuple[tuple[str, int], ...] = ()
     ssb_widths: tuple[int, ...] = _SSB10
     cw_widths: tuple[int, ...] = _CW10
-    #: DATA-L/DATA-U; empty where not known (the FTDX101 and FT-710 manuals were not checked).
-    data_widths: tuple[int, ...] = ()
-    #: RT/RC/RU/RD (the FT-710 has only CF, which the panel does not use).
-    rit: bool = True
+    #: RIT/XIT: RT/XT/RC/RU/RD, or the one command CF (FT-710, which has none of those).
+    clar_cf: bool = False
     antennas: int = 0
     #: SV only selects the other VFO: A<->B is done by hand (FTDX10, FT-710).
     swap_by_hand: bool = True
-    #: The FTDX10's EX menus (PROC/EQ/MONI/AMC): only on that model, the numbers mean something else elsewhere.
-    tx_audio: bool = False
-    #: The 4 m band.
-    four_m: bool = True
-    #: Starts (or stops) a tune with the internal tuner; the FT-710 uses AC003 (CAT manuals).
+    #: The EX menus of the TX audio: never sent to another model.
+    tx_menus: dict[str, Menu] = field(default_factory=lambda: _MENUS10)
+    #: The lowest PL: on the FT-710 000 is only an answer (processor off).
+    proc_low: int = 0
+    #: Starts a tune with the internal tuner (CAT manuals), and stops one that runs; "" = the same command.
     tune: str = "AC002;"
+    tune_stop: str = ""
+    #: The VDD meter as volts: taken from the 13.8 V radios, the FTDX101MP has a supply of its own.
+    volts: bool = True
+    refuses: dict[str, tuple[str, ...]] = field(default_factory=lambda: _DEAD_OTHERS)
 
     def dead(self, mode: str, data: bool) -> tuple[str, ...]:
-        """The controls the radio refuses in this mode (measured on the FTDX10 only)."""
-        if self.name != "FTDX10":
-            return ()
-        return _DEAD_FTDX10.get("DATA" if data and mode in ("LSB", "USB") else mode, ())
+        """The controls that do nothing in this mode."""
+        return self.refuses.get("DATA" if data and mode in ("LSB", "USB") else mode, ())
 
     def widths(self, mode: str, data: bool) -> tuple[int, ...]:
-        """The SH table of this mode; empty where the manual gives none (AM, FM) or it is not known."""
-        if mode in ("CW", "RTTY"):  # RTTY has the CW column of the SH table
+        """The SH table of this mode; empty where the width is fixed (AM, FM)."""
+        # RTTY and PSK have the CW column in all three manuals, and DATA-L/DATA-U use it too.
+        if mode in ("CW", "RTTY") or data and mode in ("LSB", "USB"):
             return self.cw_widths
-        if mode in ("LSB", "USB"):
-            return self.data_widths if data else self.ssb_widths
-        return ()
+        return self.ssb_widths if mode in ("LSB", "USB") else ()
 
     def info(self) -> dict:
         """For the page: what to show."""
         return {
             "name": self.name, "two_rx": self.two_rx, "max_power": self.max_power,
-            "roofings": [list(r) for r in self.roofings], "rit": self.rit, "antennas": self.antennas,
-            "tx_audio": self.tx_audio, "bands": [list(b) for b in BANDS if self.four_m or b[0] != "4m"],
-            "modes": list(MODE_KEYS), "tones": list(TONES),
-            "widths": {"ssb": list(self.ssb_widths), "cw": list(self.cw_widths), "data": list(self.data_widths)},
-            "dead": {k: list(v) for k, v in _DEAD_FTDX10.items()} if self.name == "FTDX10" else {},
-            "tx_menus": {k: [low, high] for k, (_m, low, high, _d) in TX_MENUS.items()} if self.tx_audio else {},
+            "roofings": [list(r) for r in self.roofings], "antennas": self.antennas,
+            "bands": [list(b) for b in BANDS], "modes": list(MODE_KEYS), "tones": list(TONES),
+            "widths": {"ssb": list(self.ssb_widths), "cw": list(self.cw_widths), "data": list(self.cw_widths)},
+            "dead": {k: list(v) for k, v in self.refuses.items()}, "proc_low": self.proc_low, "volts": self.volts,
+            "tx_menus": {k: [low, high] for k, (_m, low, high, _d) in self.tx_menus.items()},
         }
 
 
+_ROOFINGS101 = (("12 kHz", 1), ("3 kHz", 2), ("1.2 kHz", 3), ("600 Hz", 4), ("300 Hz", 5))
+
 MODELS = {
-    "FTDX10": Model("FTDX10", roofings=(("12 kHz", 1), ("3 kHz", 2), ("500 Hz", 4), ("300 Hz", 5)), tx_audio=True,
-                    data_widths=_DATA10),
+    "FTDX10": Model("FTDX10", roofings=(("12 kHz", 1), ("3 kHz", 2), ("500 Hz", 4), ("300 Hz", 5)), refuses=_DEAD_FTDX10),
     "FTDX101D": Model(
-        "FTDX101D", two_rx=True, roofings=(("12 kHz", 1), ("3 kHz", 2), ("1.2 kHz", 3), ("600 Hz", 4), ("300 Hz", 5)),
-        ssb_widths=_SSB101, cw_widths=_CW101, antennas=3, swap_by_hand=False,
+        "FTDX101D", two_rx=True, roofings=_ROOFINGS101, ssb_widths=_SSB101, cw_widths=_CW101, antennas=3,
+        swap_by_hand=False, tx_menus=_MENUS101,
     ),
     "FTDX101MP": Model(
-        "FTDX101MP", two_rx=True, max_power=200,
-        roofings=(("12 kHz", 1), ("3 kHz", 2), ("1.2 kHz", 3), ("600 Hz", 4), ("300 Hz", 5)),
-        ssb_widths=_SSB101, cw_widths=_CW101, antennas=3, swap_by_hand=False,
+        "FTDX101MP", two_rx=True, max_power=200, roofings=_ROOFINGS101, ssb_widths=_SSB101, cw_widths=_CW101,
+        antennas=3, swap_by_hand=False, tx_menus=_MENUS101, volts=False,
     ),
-    "FT-710": Model("FT-710", rit=False, four_m=False, tune="AC003;"),
+    "FT-710": Model("FT-710", clar_cf=True, tx_menus=_MENUS710, proc_low=1, tune="AC003;", tune_stop="AC000;"),
 }
 
 

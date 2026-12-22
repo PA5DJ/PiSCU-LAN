@@ -29,7 +29,7 @@ All planned parts are built. Tried in December 2026 on a Raspberry Pi 5 with an 
 | SD card image, wizard, updates | Work |
 | Rig control in the browser | Works: scope, tuning, bands, modes, filters, meters, the radio's sound and TUNE |
 
-And on a Raspberry Pi 3 B+ with an FTDX10: CAT, and the scope through its audio port. Bluetooth switches on.
+Rig control was also tried on a Raspberry Pi Zero 2 W, 3 and 4, all with an FTDX10.
 
 Still to be tried:
 
@@ -39,7 +39,8 @@ Still to be tried:
 - switching the radio off through CAT (`PS0;`)
 - how long a lost Bluetooth link takes to stop a transmission
 - FT-Control
-- the FTDX101D/MP and the FT-710
+- the FTDX101D/MP and the FT-710. Rig control has a panel for each, built from Yaesu's CAT manuals and tested with a
+  simulated radio only. If you have one, please report what works.
 
 The answers to Yaesu's software were compared with a capture of a real SCU-LAN10. See
 [docs/DESIGN.md](docs/DESIGN.md) for how the SCU-LAN10 works, the hardware, the software
@@ -69,9 +70,9 @@ and FTDX101:
 | Pi | Reads the scope with | Tried |
 |---|---|---|
 | **Pi 5**, Pi 500, CM5 | **PIO** in its RP1 chip: small programs that read the pins apart from Linux | Pi 5: everything |
-| **Pi 4**, Pi 400, CM4 | its **audio port** (PCM), which can follow the radio's clock | the scope, with a [separate test](tools/pi34-scope-test/README.md) |
-| **Pi 3**, CM3 | the same | Pi 3 B+: PiSCU-LAN with CAT and the scope |
-| **Zero 2 W** | the same | not yet |
+| **Pi 4**, Pi 400, CM4 | its **audio port** (PCM), which can follow the radio's clock | rig control; the scope also with a [separate test](tools/pi34-scope-test/README.md) |
+| **Pi 3**, CM3 | the same | rig control; Pi 3 B+: CAT and the scope |
+| **Zero 2 W** | the same | rig control |
 
 On every Pi the scope goes to pins 12 (clock), 38 (data) and 14 (GND); CS is not connected.
 PiSCU-LAN finds out which Pi it runs on and reads the scope in its way. The installer sets
@@ -79,8 +80,7 @@ up the audio port of a Pi 3, 4 or Zero 2 W (`deploy/piscu-scope-overlay.dts`); t
 HAT possible, and Pi pins 35 and 40 must stay free. The Pi 1, 2 and the first Zero cannot run the
 64-bit system and are not supported.
 
-On the Pi 4 and Zero 2 W, PiSCU-LAN as a whole has not been tried yet: only the scope test above. The
-Pi 3 and Zero 2 W are slower and have less memory than a Pi 5.
+The Pi 3 and Zero 2 W are slower and have less memory than a Pi 5.
 
 ## Install
 

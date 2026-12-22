@@ -188,6 +188,11 @@ first ask:
 Using an external tuner or an amplifier, set them for this first: bypass or switch off the amplifier, and check the
 antenna and the power. Switching off and stopping a tune never ask.
 
+**FTDX101 and FT-710.** The panel fits itself to the model chosen under **Configuration**. The FTDX101 has a VFO,
+S meter, gains and band keys for both receivers. **MAIN** and **SUB** choose which one the other keys, the scope and
+the filter window work on; **DUAL** lets you hear both. The FT-710 has no roofing filter to choose, and an **AUTO**
+input. Both panels follow Yaesu's CAT manuals and have not been tried on a real radio yet.
+
 On a phone the VFO stays at the top and the other groups are tabs.
 
 ### Status

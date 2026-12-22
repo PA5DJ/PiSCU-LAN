@@ -314,3 +314,54 @@ def test_audio_open():
     body = m.build_audio_open(0x22, 3, 8000, send_ms=300, receive_ms=100)
     assert body.hex() == "22000000000003024 01f0000 01000000 00000000 b80b e803 6464 0000".replace(" ", "")
     assert m.parse_tx_audio(body) == m.TxAudio(0x22, 0, 3, 2, 8000, 3000, 1000, b"")
+
+
+def test_both_receivers_of_a_real_ftdx101_frame():
+    """The capture: MAIN 14.09652 and SUB 14.07596 MHz, both 200 kHz CENTER, so the same signals in both."""
+    frame = (Path(__file__).parent / "data" / "ftdx101-frame.bin").read_bytes()
+    main, sub = m.SCOPE_LAYOUTS["FTDX101MP"]
+    assert (m.scope_vfo(frame, main), m.scope_vfo(frame, sub)) == (14_096_520, 14_075_960)
+    a, b = m.scope_range(frame, main), m.scope_range(frame, sub)
+    assert a == m.ScopeRange(13_996_520, 14_196_520, "CENTER", 14_096_415)
+    assert b == m.ScopeRange(13_975_960, 14_175_960, "CENTER", 14_075_855)
+    rows = [frame[x.row : x.row + 850][m.SCOPE_HIDDEN : -m.SCOPE_HIDDEN] for x in (main, sub)]
+
+    def alike(k):  # correlation of MAIN with SUB, k points further
+        x, y = rows[0][: 792 - k], rows[1][k:]
+        mx, my = sum(x) / len(x), sum(y) / len(y)
+        top = sum((p - mx) * (q - my) for p, q in zip(x, y, strict=True))
+        return top / (sum((p - mx) ** 2 for p in x) * sum((q - my) ** 2 for q in y)) ** 0.5
+
+    best = max(range(200), key=alike)
+    assert alike(best) > 0.7 and abs(best * 200_000 / 792 - (a.low - b.low)) < 253  # one point
+
+
+def test_the_audio_spectrum_of_the_ftdx101_follows_its_filter():
+    # Both receivers stand in RTTY-L, the filter 105 Hz below the VFO: 2125 + 105 Hz of audio.
+    frame = (Path(__file__).parent / "data" / "ftdx101-frame.bin").read_bytes()
+    for layout in m.SCOPE_LAYOUTS["FTDX101D"]:
+        af = m.scope_af(frame, layout)
+        passed = [i for i in range(2, 200) if af[i] < 115]
+        assert abs((passed[0] + passed[-1]) / 2 * 20 - 2230) < 30
+
+
+def test_scope_range_of_an_ft710_frame():
+    # No capture of this radio: the places are wfview's.
+    frame = bytearray(4096)
+    frame[2932], frame[2952] = 0x84, 0
+    for at, hz in ((3032, 14_075_500), (3036, 14_074_000), (3040, 14_075_500), (3044, 14_000_000)):
+        frame[at : at + 4] = hz.to_bytes(4, "big")
+    (layout,) = m.SCOPE_LAYOUTS["FT-710"]
+    assert m.scope_vfo(bytes(frame), layout) == 14_074_000
+    assert m.scope_range(bytes(frame), layout) == m.ScopeRange(14_065_500, 14_085_500, "CENTER", 14_075_500)
+    frame[2952] = 2
+    assert m.scope_range(bytes(frame), layout) == m.ScopeRange(14_000_000, 14_020_000, "FIX")
+    frame[2952] = 7
+    assert m.scope_range(bytes(frame), layout) is None
+
+
+def test_the_radios_own_scope_mode_and_span_win():
+    frame = (Path(__file__).parent / "data" / "ftdx101-frame.bin").read_bytes()
+    main, _sub = m.SCOPE_LAYOUTS["FTDX101D"]
+    assert m.scope_range(frame, main, "FIX").low == 14_080_000
+    assert m.scope_range(frame, main, "CENTER", 4) == m.ScopeRange(14_086_520, 14_106_520, "CENTER", 14_096_415)

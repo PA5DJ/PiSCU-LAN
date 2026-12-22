@@ -8,7 +8,7 @@ goes through the dead man's switch (docs/RIG-CONTROL-ONDERZOEK.md, chapter 7).
 
 from __future__ import annotations
 
-from .models import BANDS, DATA_CODES, MODE_CODES, MODE_KEYS, MODE_OF, TONES, TX_MENUS, Model
+from .models import BANDS, DATA_CODES, MODE_CODES, MODE_KEYS, MODE_OF, MOD_SOURCE_710, TONES, Model
 
 
 class Refused(ValueError):
@@ -43,11 +43,12 @@ def _vfo(model: Model, values: dict, request: dict, r: str) -> str:
 def reads(model: Model) -> list[str]:
     """Everything the panel shows, asked once (at the start, and now and then)."""
     rxs = "01" if model.two_rx else "0"
-    out = ["PS;", "ID;", "FA;", "FB;", "VS;", "IF;", "OI;", "ST;", "PC;", "MG;", "VX;", "VG;", "AV;", "AC;", "OS0;", "CT0;",
-           "CN00;", "TX;", "SS05;", "SS06;", "KP;"]
+    out = ["PS;", "ID;", "FA;", "FB;", "VS;", "IF;", "OI;", "ST;", "PC;", "MG;", "VX;", "VG;", "AV;", "AC;", "TX;", "KP;",
+           "PR0;", "PR1;", "PL;", "ML0;", "ML1;", "AO;"]
     for r in rxs:
         out += [f"MD{r};", f"AG{r};", f"RG{r};", f"SQ{r};", f"GT{r};", f"NB{r};", f"NR{r};", f"BC{r};",
-                f"RA{r};", f"PA{r};", f"SH{r};", f"IS{r};", f"BP{r}0;", f"BP{r}1;"]
+                f"RA{r};", f"PA{r};", f"SH{r};", f"IS{r};", f"BP{r}0;", f"BP{r}1;",
+                f"OS{r};", f"CT{r};", f"CN{r}0;", f"SS{r}5;", f"SS{r}6;"]
         if model.roofings:
             out.append(f"RF{r};")
     if not model.two_rx:
@@ -55,14 +56,14 @@ def reads(model: Model) -> list[str]:
     if model.two_rx:
         out.append("FR;")
     if model.antennas:
-        out.append("AN0;")
-    if model.tx_audio:
-        out += ["PR0;", "PR1;", "PL;", "ML0;", "ML1;", "AO;"] + [f"EX{menu};" for menu, *_rest in TX_MENUS.values()]
-    return out
+        out += [f"AN{r};" for r in rxs]
+    if model.clar_cf:
+        out += ["CF000;", "CF001;"]
+    return out + [f"EX{menu};" for menu, *_rest in model.tx_menus.values()]
 
 
-def _menu(key: str, value: object) -> str:
-    menu, low, high, digits = TX_MENUS[key]
+def _menu(model: Model, key: str, value: object) -> str:
+    menu, low, high, digits = model.tx_menus[key]
     v = _int(value, low, high)
     return f"EX{menu}{('-' if v < 0 else '+') + f'{abs(v):02d}' if digits == 0 else f'{v:0{digits}d}'};"
 
@@ -89,7 +90,7 @@ def command(model: Model, values: dict, request: dict) -> tuple[list[str], list[
             return [f"{vfo}{hz:09d};"], [f"{vfo};"]
         case "band":
             band = next((b for b in BANDS if b[0] == value), None)
-            if band is None or (value == "4m" and not model.four_m):
+            if band is None:
                 raise Refused("no such band")
             vfo = _vfo(model, values, request, r)
             return [f"{vfo}{band[1]:09d};"], [f"{vfo};", f"MD{r};"]
@@ -142,7 +143,7 @@ def command(model: Model, values: dict, request: dict) -> tuple[list[str], list[
         case "preamp":
             return [f"PA{r}{_int(value, 0, 2)};"], [f"PA{r};"]
         case "width":
-            return [f"SH{r}0{_int(value, 0, 23):02d};"], [f"SH{r};"]
+            return [f"SH{r}0{_int(value, 0, len(model.ssb_widths) - 1):02d};"], [f"SH{r};"]
         case "shift":
             hz = _int(value, -1200, 1200) // 20 * 20
             return [f"IS{r}0{'-' if hz < 0 else '+'}{abs(hz):04d};"], [f"IS{r};"]
@@ -172,32 +173,34 @@ def command(model: Model, values: dict, request: dict) -> tuple[list[str], list[
             return [f"AC00{_int(value, 0, 1)};"], ["AC;"]
         case "tune":
             # Starts a tune, or stops one that runs. The tuner transmits a few seconds and stops by itself.
-            return [model.tune], ["AC;"]
+            stop = model.tune_stop and values.get("tuner") == 2
+            return [model.tune_stop if stop else model.tune], ["AC;"]
         case "ant":
             if not model.antennas:
                 raise Refused("one antenna")
-            return [f"AN0{_int(value, 1, model.antennas)};"], ["AN0;"]
+            return [f"AN{r}{_int(value, 1, model.antennas)};"], [f"AN{r};"]
         case "rit" | "xit":
-            if name == "rit" and not model.rit:
-                raise Refused("no RIT on this radio")
+            if model.clar_cf:  # one command sets both
+                on = {"rit": values.get("rit", 0), "xit": values.get("xit", 0), name: _int(value, 0, 1)}
+                return [f"CF000{on['rit']}{on['xit']}000;"], ["CF000;"]
             return [f"{'RT' if name == 'rit' else 'XT'}{_int(value, 0, 1)};"], ["IF;"]
         case "clar":
-            if not model.rit:
-                raise Refused("no clarifier offset on this radio")
             hz = _int(value, -9990, 9990) // 10 * 10
+            if model.clar_cf:
+                return [f"CF001{'-' if hz < 0 else '+'}{abs(hz):04d};"], ["CF001;"]
             return ["RC;"] + ([f"{'RU' if hz > 0 else 'RD'}{abs(hz):04d};"] if hz else []), ["IF;"]
         case "duplex":
-            return [f"OS0{_int(value, 0, 2)};"], ["OS0;"]
+            return [f"OS{r}{_int(value, 0, 2)};"], [f"OS{r};"]
         case "tone_mode":
-            return [f"CT0{_int(value, 0, 2)};"], ["CT0;"]
+            return [f"CT{r}{_int(value, 0, 2)};"], [f"CT{r};"]
         case "tone":
-            return [f"CN00{_int(value, 0, len(TONES) - 1):03d};"], ["CN00;"]
-        case "proc" | "eq" | "proc_level" | "moni" | "moni_level" | "amc" | "menu" | "mod_input" if not model.tx_audio:
-            raise Refused("only on the FTDX10")
+            return [f"CN{r}0{_int(value, 0, len(TONES) - 1):03d};"], [f"CN{r}0;"]
         case "proc" | "eq":
+            # 0 off, 1 on. The manuals say 1 and 2, but the FTDX10 takes 0 and 1 (measured), and so do the
+            # FTDX101 and FT-710 according to Hamlib.
             return [f"PR{'0' if name == 'proc' else '1'}{_int(value, 0, 1)};"], ["PR0;" if name == "proc" else "PR1;"]
         case "proc_level":
-            return [f"PL{_int(value, 0, 100):03d};"], ["PL;"]
+            return [f"PL{_int(value, model.proc_low, 100):03d};"], ["PL;"]
         case "moni":
             # MONI on sets the level to 50 on the FTDX10: send the level that was shown again after it.
             on = _int(value, 0, 1)
@@ -211,26 +214,29 @@ def command(model: Model, values: dict, request: dict) -> tuple[list[str], list[
         case "amc":
             return [f"AO{_int(value, 1, 100):03d};"], ["AO;"]
         case "menu":
-            # One of the FTDX10's TX audio menus, by name: never a menu number from the page.
+            # One of the model's TX audio menus, by name: never a menu number from the page.
             key = request.get("key")
-            if key not in TX_MENUS:
+            if key not in model.tx_menus:
                 raise Refused("no such setting")
-            return [_menu(key, value)], [f"EX{TX_MENUS[key][0]};"]
+            return [_menu(model, key, value)], [f"EX{model.tx_menus[key][0]};"]
         case "mod_input":
-            # Where the modulation comes from: 0 MIC, 1 REAR (DATA jack), 2 USB; for SSB, or with "data" for DATA.
-            v = _int(value, 0, 2)
+            # Where the modulation comes from: 0 MIC, 1 REAR (DATA jack), 2 USB, 3 AUTO (FT-710); for SSB,
+            # or with "data" for DATA. The FT-710 has one menu for it, the others two.
             src, rear = ("data_src", "data_rear") if request.get("data") else ("mod_src", "mod_rear")
-            out = [_menu(src, min(v, 1))] + ([_menu(rear, v - 1)] if v else [])
-            return out, [f"EX{TX_MENUS[src][0]};", f"EX{TX_MENUS[rear][0]};"]
+            back = [f"EX{model.tx_menus[k][0]};" for k in (src, rear) if k in model.tx_menus]
+            if rear not in model.tx_menus:
+                return [_menu(model, src, MOD_SOURCE_710[_int(value, 0, 3)])], back
+            v = _int(value, 0, 2)
+            return [_menu(model, src, min(v, 1))] + ([_menu(model, rear, v - 1)] if v else []), back
         case "radio_power":
             # PS1 / PS0. Switching on sends PS1 twice (see web/rig.py): the first only wakes the CAT port.
             return [f"PS{_int(value, 0, 1)};"], ["PS;"]
         case "span":
-            return [f"SS05{_int(value, 0, 9)}0000;"], ["SS05;"]
+            return [f"SS{r}5{_int(value, 0, 9)}0000;"], [f"SS{r}5;"]
         case "scope_mode":
             # SS06 P3: 0..2 3DSS CENTER/CURSOR/FIX, 3..5 waterfall CENTER (L/N/S), 6..8 CURSOR, 9..B FIX.
             # Keep the radio's display (3DSS or waterfall, and its size), change only the mode.
-            mode, raw = _int(value, 0, 2), values.get("scope_raw", 3)
+            mode, raw = _int(value, 0, 2), values.get("scope_raw1" if r == "1" else "scope_raw", 3)
             raw = raw if isinstance(raw, int) else 3
-            return [f"SS06{mode if raw < 3 else 3 + mode * 3 + (raw - 3) % 3:X}0000;"], ["SS06;"]
+            return [f"SS{r}6{mode if raw < 3 else 3 + mode * 3 + (raw - 3) % 3:X}0000;"], [f"SS{r}6;"]
     raise Refused(f"unknown request {name!r}")

@@ -40,6 +40,7 @@ class RigLink:
         self._server = server
         self._model_name = model_name
         self.state = RigState()
+        self._shown = ""  # the model the state is of
         self.panels = 0  # open panels
         self._names: list[str] = []  # the web users of the open panels
         self._polling: asyncio.Task | None = None
@@ -95,6 +96,10 @@ class RigLink:
 
     def attach(self) -> None:
         """Listen to the radio of the server running now (a new one after each settings change)."""
+        if self.model.name != self._shown:  # chosen in the settings
+            self._shown = self.model.name
+            self.state.clear()
+            self.state.use(self.model.tx_menus)
         server = self._server()
         if server is self._attached:
             return

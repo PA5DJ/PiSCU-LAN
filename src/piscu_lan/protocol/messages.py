@@ -9,7 +9,7 @@ emulator (server) and test clients.
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .constants import (
     AUDIO_CHANNELS,
@@ -446,17 +446,22 @@ def scope_main_row(body: bytes) -> bytes:
     return bytes(body[:SCOPE_ROW_LEN])
 
 
-#: The FTDX10's spans in Hz, by SS05 index.
+#: The spans in Hz, by SS05 index (the same on all models).
 SCOPE_SPANS = (1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000, 200_000, 500_000, 1_000_000)
-#: Points at each end of a row that lie outside the span (measured by ShackAssistant).
+#: Points at each end of a row that lie outside the span: measured by ShackAssistant on the FTDX10. The
+#: FTDX101 capture has the same: there MAIN and SUB show the same signals 81 points apart, which is what
+#: their VFOs differ (20.56 kHz of 200 kHz) over 792 points. Taken for the FT-710 too.
 SCOPE_HIDDEN = 29
 #: Scope modes by the high nibble of the span byte.
 SCOPE_MODES = {0: "CENTER", 4: "CURSOR", 8: "FIX"}
+#: P3 of SS06: 0-2 3DSS, 3-5 waterfall CENTER, 6-8 CURSOR, 9-B FIX.
+_SS06_MODES = {n: ("CENTER", "CURSOR", "FIX")[n if n < 3 else (n - 3) // 3] for n in range(12)}
+
 
 
 @dataclass(frozen=True)
 class ScopeRange:
-    """What an FTDX10 frame shows: the span covers points SCOPE_HIDDEN .. 850 - SCOPE_HIDDEN."""
+    """What a frame shows: the span covers points SCOPE_HIDDEN .. 850 - SCOPE_HIDDEN."""
 
     low: int  # Hz at the first visible point
     high: int  # Hz at the last
@@ -464,40 +469,84 @@ class ScopeRange:
     filter: int = 0  # Hz at the middle of the receive filter, 0 if not known
 
 
-def scope_range(body: bytes) -> ScopeRange | None:
-    """The FTDX10 frame's own range; None if the block is missing or makes no sense.
+@dataclass(frozen=True)
+class ScopeLayout:
+    """Where the frame of one receiver has its fields. Frequencies are big-endian Hz."""
 
-    Byte 0x0BD6: span index (low nibble) and mode (high nibble). In CENTER the picture is
-    centred on the drawn centre at 0x0BE2 (the filter centre on receive, the carrier on
-    transmit); in CURSOR and FIX it starts at the left edge at 0x0BE6. The filter centre itself
-    is at 0x0BDA. Big-endian Hz.
-    """
-    if len(body) < 0x0BEA:
-        return None
-    span, mode = body[0x0BD6] & 0x0F, body[0x0BD6] >> 4
-    if span >= len(SCOPE_SPANS) or mode not in SCOPE_MODES:
-        return None
-    width = SCOPE_SPANS[span]
-    if mode == 0:
-        low = int.from_bytes(body[0x0BE2:0x0BE6], "big") - width // 2
+    span: int  # the span index, in the low nibble
+    filter: int
+    vfo: int
+    centre: int  # the middle of the picture in CENTER: the filter or, by the menu SCOPE CTR, the carrier
+    left: int  # the left edge in CURSOR and FIX
+    row: int = 0  # the first of the 850 points
+    af: int = 1700  # the first of the 200 points of the audio spectrum
+    mode: int = 0  # the byte with the mode; 0 = the high nibble of the span byte
+    modes: dict[int, str] = field(default_factory=lambda: SCOPE_MODES)
+    vfo_bcd: bool = False  # the VFO as five bytes of decimal digits
+
+
+FTDX10_SCOPE = ScopeLayout(span=0x0BD6, filter=0x0BDA, vfo=0x0BDE, centre=0x0BE2, left=0x0BE6)
+#: Per model, one layout per receiver. FTDX10: measured. FTDX101 MAIN and SUB: read from one capture
+#: (tests/data), with both in CENTER at 200 kHz and mode nibble 4; the other values are SS06's, not seen yet.
+#: SUB's block repeats MAIN's VFO, so SUB's own comes from the memory-like record before it.
+#: FT-710: from wfview, whose author reads that radio (span, mode, left edge and the three frequencies before it).
+_FTDX101_SCOPE = (
+    ScopeLayout(span=3062, filter=3064, vfo=3068, centre=3072, left=3076, modes=_SS06_MODES),
+    ScopeLayout(span=3084, filter=3086, vfo=3008, centre=3094, left=3098, row=850, af=2300, modes=_SS06_MODES, vfo_bcd=True),
+)
+SCOPE_LAYOUTS = {
+    "FTDX10": (FTDX10_SCOPE,),
+    "FTDX101D": _FTDX101_SCOPE,
+    "FTDX101MP": _FTDX101_SCOPE,
+    "FT-710": (ScopeLayout(span=2932, filter=3032, vfo=3036, centre=3040, left=3044, mode=2952,
+                           modes={0: "CENTER", 1: "CURSOR", 2: "FIX"}),),
+}
+
+
+def scope_vfo(body: bytes, layout: ScopeLayout = FTDX10_SCOPE) -> int:
+    """The receiver's VFO in Hz; 0 if the frame has none that makes sense."""
+    if layout.vfo_bcd:
+        digits = body[layout.vfo : layout.vfo + 5].hex()
+        hz = int(digits) if len(digits) == 10 and digits.isdigit() else 0
     else:
-        low = int.from_bytes(body[0x0BE6:0x0BEA], "big")
+        hz = int.from_bytes(body[layout.vfo : layout.vfo + 4], "big")
+    return hz if 30_000 <= hz <= 75_000_000 else 0  # the radios' tuning range
+
+
+def scope_range(body: bytes, layout: ScopeLayout = FTDX10_SCOPE, mode: str = "", span: int | None = None) -> ScopeRange | None:
+    """The frame's own range; None if the block is missing or makes no sense.
+
+    ``mode`` and ``span`` (the SS05 index): where they are known better than from the frame. In CENTER the picture is
+    centred on the drawn centre (on the FTDX10 the filter centre on receive, the carrier on
+    transmit); in CURSOR and FIX it starts at the left edge.
+    """
+    if len(body) < layout.left + 4:
+        return None
+    if span is None:
+        span = body[layout.span] & 0x0F
+    mode = mode or layout.modes.get(body[layout.mode] if layout.mode else body[layout.span] >> 4, "")
+    if span >= len(SCOPE_SPANS) or not mode:
+        return None
+
+    def hz(at: int) -> int:
+        return int.from_bytes(body[at : at + 4], "big")
+
+    width = SCOPE_SPANS[span]
+    low = hz(layout.centre) - width // 2 if mode == "CENTER" else hz(layout.left)
     if low < 0 or not 30_000 <= low + width // 2 <= 75_000_000:  # the radio's tuning range
         return None
-    middle = int.from_bytes(body[0x0BDA:0x0BDE], "big")
+    middle = hz(layout.filter)
     if not low - width <= middle <= low + 2 * width:  # far off the picture: not a filter centre
         middle = 0
-    return ScopeRange(low, low + width, SCOPE_MODES[mode], middle)
+    return ScopeRange(low, low + width, mode, middle)
 
 
-#: The main receiver's audio spectrum (AF-FFT) in the frame: 200 points, inverted like the row. On the
-#: FTDX10 they run from 0 to 4000 Hz, 20 Hz a point (a 1000 Hz tone peaks at point 49 in the capture);
-#: point 0 is the DC point.
-SCOPE_AF = slice(1700, 1900)
+def scope_af(body: bytes, layout: ScopeLayout = FTDX10_SCOPE) -> bytes:
+    """The receiver's audio spectrum (AF-FFT): 200 points, inverted like the row, from 0 to 4000 Hz, 20 Hz a
+    point; point 0 is the DC point. Seen in both captures: on the FTDX10 a 1000 Hz tone peaks at point 49, on
+    the FTDX101 the RTTY filter 105 Hz from the VFO passes around 2230 Hz (2125 + 105)."""
+    return bytes(body[layout.af : layout.af + 200]) if len(body) >= layout.af + 200 else b""
 
-
-def scope_af(body: bytes) -> bytes:
-    return bytes(body[SCOPE_AF]) if len(body) >= SCOPE_AF.stop else b""
 
 
 def scope_sub_row(body: bytes) -> bytes:

@@ -335,7 +335,7 @@ function drawAxis(low, high) {
 }
 
 // The passband window in the Filter frame, as on the radio: the audio spectrum the frame carries
-// (FTDX10: 200 points over 0..4000 Hz, point 0 is DC) and the filter over it in red, always whole. ``centre``: the
+// (200 points over 0..4000 Hz, point 0 is DC) and the filter over it in red, always whole. ``centre``: the
 // filter's audio frequency, from the radio's filter centre and VFO (it holds the shift); 0 if not known.
 const AUDIO_TOP = 4000;
 function drawAudio(af, centre) {
@@ -437,17 +437,16 @@ function rcFilterWidth() {
   return widths[rv("width", rcRx())] || (data ? 3000 : { LSB: 2400, USB: 2400, CW: 500, RTTY: 500 }[mode] || 0);
 }
 
-// RTTY as the passband window draws it, in Hz of the window where the VFO (the mark) lies at 2125 Hz:
-// the mark (M), the space (S) 170 Hz above it in RTTY-U and below it in RTTY-L, and the filter
-// between them, moved by the shift. The radio's default mark tone and shift are taken.
+// RTTY in audio Hz: the VFO is the mark (M) at 2125 Hz, the space (S) lies 170 Hz above it, and the filter
+// between them, moved by the shift. The same in RTTY-L and RTTY-U: RTTY-L turns the band around, so that
+// there the space lies below the mark on the band only. The radio's default mark tone and shift are taken.
 function rcRtty(width) {
-  const mark = 2125, space = String(rv("mode", rcRx())) === "6" ? mark - 170 : mark + 170;
-  const middle = (mark + space) / 2 + (rv("shift", rcRx()) || 0);
+  const mark = 2125, space = mark + 170, middle = (mark + space) / 2 + (rv("shift", rcRx()) || 0);
   return { mark, space, middle, filter: [middle - width / 2, middle + width / 2] };
 }
 
 // The receive filter: the radio's own filter centre, and the width set on the panel ("default":
-// the FTDX10's own default, which depends on the roofing filter: taken as 2400 Hz in SSB, 3000 Hz in
+// the radio's own default, which depends on the roofing filter: taken as 2400 Hz in SSB, 3000 Hz in
 // DATA and 500 Hz in CW). [from, to] in Hz, or null.
 // The CW pitch in Hz: the radio's KEY PITCH (KP), else ``guess``, else 700 Hz.
 function rcPitch(guess) {
@@ -461,7 +460,7 @@ function rcPassband(centre, vfo) {
   const [mode] = rcMode(), sideband = mode === "LSB" || mode === "USB";
   if (mode === "RTTY" && vfo) {
     const [lo, hi] = rcRtty(width).filter;
-    return [vfo + lo - 2125, vfo + hi - 2125];
+    return String(rv("mode", rcRx())) === "6" ? [vfo - (hi - 2125), vfo - (lo - 2125)] : [vfo + lo - 2125, vfo + hi - 2125];
   }
   if (mode === "CW" && vfo && Math.abs(centre - vfo) <= 5000) {
     // The filter around the pitch, as the passband window draws it. A signal on the VFO gives the pitch:
@@ -492,11 +491,13 @@ function rcFilterAudio(centre, width) {
 
 // In CENTER the radio centres its picture on the filter, shift included, so the picture moves when the
 // shift does. Keep it still: back to the picture without the shift, with blank points where the radio
-// sent none. Returns [row, low, high].
+// sent none. With the radio's menu SCOPE CTR on the carrier the picture stands still by itself.
+// Returns [row, low, high].
 function rcStillPicture(row, vfo, low, high, mode, filter) {
   const [rxMode] = rcMode();
   if (mode !== "CENTER" || !filter || !vfo || !row.length || high <= low || (rxMode !== "LSB" && rxMode !== "USB"))
     return [row, low, high];
+  if (Math.abs((low + high) / 2 - filter) > 200) return [row, low, high]; // centred on the carrier
   const shift = Math.abs(filter - vfo) - 1500;
   if (!shift || Math.abs(shift) > 2000) return [row, low, high];
   const moved = filter > vfo ? shift : -shift; // Hz the picture moved by
@@ -550,6 +551,7 @@ const SCOPE_HEAD = 24; // frame, VFO, low, high (4 bytes each, big-endian), mode
 // Stop control ends both.
 let scopeOn = false;
 const scopeShown = () => scopeOn && !$("radio").hidden;
+let scopeRx = 0; // whose waterfall is on the screen: MAIN or SUB
 let scopeRange = { low: 0, high: 0 }; // for tuning by a click on the spectrum
 
 function scopeRun(on) {
@@ -577,6 +579,10 @@ function scopeBlank() {
 }
 
 function showScope(row, frame, vfo, low, high, mode, filter, af) {
+  if (rig && scopeRx !== rcRx()) { // MAIN and SUB each have a picture of their own
+    scopeRx = rcRx();
+    $("waterfall").getContext("2d").clearRect(0, 0, $("waterfall").width, $("waterfall").height);
+  }
   [row, low, high] = rcStillPicture(row, vfo, low, high, mode, filter);
   scopeRange = { low, high };
   $("no-scope").hidden = row.length > 0;
@@ -699,6 +705,7 @@ function rcSend(request) {
 
 const rv = (name, rx) => rig.values[rx === undefined ? name : name + rx];
 const rcRx = () => (rig.model.two_rx ? (rig.values.vfo === 1 ? 1 : 0) : 0); // the receiver the keys act on
+const rcSub = () => (rcRx() ? 1 : undefined); // for settings with a "1" in their name for SUB only (span1, tone1)
 const rcMode = (rx = rcRx()) => RC_MODE_OF[rv("mode", rx)] || ["USB", 0];
 const rcBusy = () => !rig.control || rig.user !== ""; // the keys work only after "Start control"
 function rcDead(name) {
@@ -742,7 +749,7 @@ function rcToggle(label, name, rx, dead = name) {
 
 // A key that steps through ``labels``; it shows the radio's value.
 function rcCycle(prefix, name, labels, next, rx = "cur") {
-  const at = () => (rx === "cur" ? rcRx() : rx === "radio" ? undefined : rx);
+  const at = () => (rx === "cur" ? rcRx() : rx === "sub" ? rcSub() : rx);
   const b = rcKey(prefix, () => rcSend({ set: name, value: next(rv(name, at()) ?? 0), rx: at() ?? 0 }),
     () => (rv(name, at()) ?? 0) > 0, () => rcDead(name));
   rigViews.push(() => { b.textContent = `${prefix} ${labels[rv(name, at()) ?? 0] ?? ""}`.trim(); });
@@ -869,7 +876,7 @@ function rcMeters() {
     ["SWR", "swr", "#ebbe3c", 1 / 3, (v) => (v < 255 ? (1 + v / 255 * 4.5).toFixed(1) : "∞")],
     ["COMP", "comp", "#b478f0", 0.6, (v) => `${Math.round(v / 255 * 30)} dB`],
     ["ID", "id", "#f08c46", 0.8, (v) => `${Math.round(v / 255 * 25)} A`],
-    ["VD", "vd", "#5ac8d2", 1, (v) => `${(v / 255 * 17.5).toFixed(1)} V`],
+    ["VD", "vd", "#5ac8d2", 1, (v) => (rig.model.volts ? `${(v / 255 * 17.5).toFixed(1)} V` : `${Math.round(v / 255 * 100)} %`)],
   ];
   return rcFrame("Meters", ...rows.map(([label, key, colour, red, shown, scale = 255]) => {
     const bar = rcBar(colour, red), out = rcEl("output");
@@ -976,7 +983,7 @@ function rcRf() {
       rcSend({ set: "tune" });
     }, () => rv("tuner") === 2),
   ];
-  if (m.antennas) keys.push(rcCycle("ANT", "ant", ["", "1", "2", "3"], (v) => (v % m.antennas) + 1, "radio"));
+  if (m.antennas) keys.push(rcCycle("ANT", "ant", ["", "1", "2", "3"], (v) => (v % m.antennas) + 1, "sub"));
   const frame = rcFrame("RF", ...keys);
   frame.style.flex = "0 0 92px";
   return frame;
@@ -1032,7 +1039,7 @@ function rcViewBottom() {
 
 addEventListener("resize", () => { for (const box of document.querySelectorAll("#rc details.rc-pop[open]")) rcPlace(box); });
 
-// One of the FTDX10's TX audio menus as a slider.
+// One of the radio's TX audio menus as a slider.
 function rcMenuSlider(label, key, shown, off) {
   const [low, high] = rig.model.tx_menus[key];
   return rcSlider(label, key, undefined, low, high, { extra: { set: "menu", key }, shown, off });
@@ -1056,32 +1063,35 @@ function rcBpfKey() {
   return mode === "LSB" || mode === "USB" ? "bpf_ssb" : mode === "AM" ? "bpf_am" : null;
 }
 
-// MOD SOURCE and REAR SELECT as one choice: 0 MIC, 1 REAR (the DATA jack), 2 USB.
+// Where the modulation comes from as one choice: 0 MIC, 1 REAR (the DATA jack), 2 USB, 3 AUTO. The FT-710
+// has it in one menu (0 MIC, 1 USB, 2 REAR, 3 AUTO), the others in two: MOD SOURCE and REAR SELECT.
+const rcOneModMenu = () => !rig.model.tx_menus.mod_rear;
 function rcInput(data) {
   const src = rv(data ? "data_src" : "mod_src"), rear = rv(data ? "data_rear" : "mod_rear");
-  return src === undefined ? undefined : src === 0 ? 0 : (rear ?? 0) + 1;
+  if (src === undefined) return undefined;
+  return rcOneModMenu() ? [0, 2, 1, 3][src] : src === 0 ? 0 : (rear ?? 0) + 1;
 }
 
 function rcMicSet() {
-  const parts = [rcSlider("MIC gain", "mic", undefined, 0, 100, { shown: rcPct })];
-  if (rig.model.tx_audio) {
-    // The SSB settings act in LSB/USB, the DATA ones in DATA-L/U and PSK.
-    const notSsb = () => rcBpfKey() !== "bpf_ssb", notData = () => rcBpfKey() !== "bpf_data";
-    parts.unshift(
-      rcChoices("MOD", ["MIC", "REAR", "USB"], () => rcInput(false), (v) => rcSend({ set: "mod_input", value: v }), notSsb),
-      rcChoices("DATA MOD", ["MIC", "REAR", "USB"], () => rcInput(true), (v) => rcSend({ set: "mod_input", value: v, data: true }),
-        notData));
-    parts.push(
-      rcMenuSlider("SSB rear", "mod_gain", rcPct, notSsb),
-      rcMenuSlider("DATA rear", "data_gain", rcPct, notData),
-      rcChoices("TX BPF", RC_BPF, () => (rcBpfKey() ? rv(rcBpfKey()) : -1),
-        (v) => rcSend({ set: "menu", key: rcBpfKey(), value: v }), () => !rcBpfKey()),
-      rcSlider("AMC level", "amc", undefined, 1, 100, { shown: rcPct }),
-      rcChoices("AMC release", ["FAST", "MID", "SLOW"], () => rv("amc_release"), (v) => rcSend({ set: "menu", key: "amc_release", value: v }),
-        () => rcDead("amc")),
-      rcEl("p", { className: "rc-note", textContent: "TX BPF is the passband of the mode the radio is in (SSB, AM or DATA); none in CW, FM and RTTY." }));
-  }
-  return rcPop("MIC SET", ...parts);
+  // The SSB settings act in LSB/USB, the DATA ones in DATA-L/U and PSK.
+  const notSsb = () => rcBpfKey() !== "bpf_ssb", notData = () => rcBpfKey() !== "bpf_data";
+  const inputs = ["MIC", "REAR", "USB", ...(rcOneModMenu() ? ["AUTO"] : [])], menus = rig.model.tx_menus;
+  return rcPop("MIC SET",
+    rcChoices("MOD", inputs, () => rcInput(false), (v) => rcSend({ set: "mod_input", value: v }), notSsb),
+    rcChoices("DATA MOD", inputs, () => rcInput(true), (v) => rcSend({ set: "mod_input", value: v, data: true }), notData),
+    rcSlider("MIC gain", "mic", undefined, 0, 100, { shown: rcPct }),
+    rcMenuSlider("SSB rear", "mod_gain", rcPct, notSsb),
+    ...(menus.mod_usb_gain ? [rcMenuSlider("SSB USB", "mod_usb_gain", rcPct, notSsb)] : []),
+    rcMenuSlider("DATA rear", "data_gain", rcPct, notData),
+    ...(menus.data_usb_gain ? [rcMenuSlider("DATA USB", "data_usb_gain", rcPct, notData)] : []),
+    rcChoices("TX BPF", RC_BPF, () => (rcBpfKey() ? rv(rcBpfKey()) : -1),
+      (v) => rcSend({ set: "menu", key: rcBpfKey(), value: v }), () => !rcBpfKey()),
+    ...(menus.proc_type ? [rcChoices("PROC type", ["COMP", "AMC"], () => rv("proc_type"),
+      (v) => rcSend({ set: "menu", key: "proc_type", value: v }), () => rcDead("proc"))] : []),
+    rcSlider("AMC level", "amc", undefined, 1, 100, { shown: rcPct }),
+    rcChoices("AMC release", ["FAST", "MID", "SLOW"], () => rv("amc_release"), (v) => rcSend({ set: "menu", key: "amc_release", value: v }),
+      () => rcDead("amc")),
+    rcEl("p", { className: "rc-note", textContent: "TX BPF is the passband of the mode the radio is in (SSB, AM or DATA); none in CW, FM and RTTY." }));
 }
 
 function rcEqSet() {
@@ -1127,16 +1137,13 @@ function rcTransmit() {
   ];
   const keys = rcEl("div", { className: "rc-grid" });
   keys.style.gridTemplateColumns = "repeat(4, minmax(0, 1fr))";
-  keys.append(rcToggle("VOX", "vox"));
-  if (m.tx_audio) {
-    keys.append(rcToggle("PROC", "proc"), rcToggle("MONI", "moni"), rcToggle("EQ", "eq"));
-    parts.push(
-      rcSlider("PROC lvl", "proc_level", undefined, 0, 100, { shown: rcPct, off: () => !rv("proc") || rcDead("proc") }),
-      rcSlider("MONI lvl", "moni_level", undefined, 0, 100, { shown: rcPct, off: () => !rv("moni") }));
-  }
+  keys.append(rcToggle("VOX", "vox"), rcToggle("PROC", "proc"), rcToggle("MONI", "moni"), rcToggle("EQ", "eq"));
+  parts.push(
+    rcSlider("PROC lvl", "proc_level", undefined, m.proc_low, 100, { shown: rcPct, off: () => !rv("proc") || rcDead("proc") }),
+    rcSlider("MONI lvl", "moni_level", undefined, 0, 100, { shown: rcPct, off: () => !rv("moni") }));
   const sets = rcEl("div", { className: "rc-grid rc-sets" });
-  sets.style.gridTemplateColumns = `repeat(${m.tx_audio ? 3 : 2}, minmax(0, 1fr))`;
-  sets.append(rcMicSet(), ...(m.tx_audio ? [rcEqSet()] : []), rcVoxSet());
+  sets.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";
+  sets.append(rcMicSet(), rcEqSet(), rcVoxSet());
   const frame = rcFrame("Transmit", ...parts, keys, sets);
   frame.style.flex = "2 1 260px";
   return frame;
@@ -1185,20 +1192,15 @@ function rcFilter() {
 }
 
 function rcClarifier() {
-  const m = rig.model, keys = [];
-  if (m.rit) keys.push(rcToggle("RIT", "rit"));
-  keys.push(rcToggle("XIT", "xit"));
-  if (m.rit) {
-    const input = rcEl("input", { type: "number", min: -9990, max: 9990, step: 10, value: 0 });
-    input.setAttribute("aria-label", "Clarifier offset in Hz");
-    input.onchange = () => rcSend({ set: "clar", value: Number(input.value) || 0 });
-    rigViews.push(() => {
-      if (document.activeElement !== input && rv("clar") !== undefined) input.value = rv("clar");
-      input.disabled = rcBusy();
-    });
-    keys.push(rcKey("CLR", () => rcSend({ set: "clar", value: 0 })), rcEl("label", { className: "rc-number" }, input, "Hz"));
-  }
-  const frame = rcFrame(m.rit ? "RIT/XIT" : "XIT", ...keys);
+  const input = rcEl("input", { type: "number", min: -9990, max: 9990, step: 10, value: 0 });
+  input.setAttribute("aria-label", "Clarifier offset in Hz");
+  input.onchange = () => rcSend({ set: "clar", value: Number(input.value) || 0 });
+  rigViews.push(() => {
+    if (document.activeElement !== input && rv("clar") !== undefined) input.value = rv("clar");
+    input.disabled = rcBusy();
+  });
+  const frame = rcFrame("RIT/XIT", rcToggle("RIT", "rit"), rcToggle("XIT", "xit"),
+    rcKey("CLR", () => rcSend({ set: "clar", value: 0 })), rcEl("label", { className: "rc-number" }, input, "Hz"));
   frame.style.flex = "0 0 110px";
   return frame;
 }
@@ -1211,12 +1213,13 @@ function rcTone() {
     return g;
   };
   const choice = (label, name, value) =>
-    rcKey(label, () => rcSend({ set: name, value }), () => rv(name) === value, notFm);
+    rcKey(label, () => rcSend({ set: name, value, rx: rcRx() }), () => rv(name, rcSub()) === value, notFm);
   const select = rcEl("select", {}, ...rig.model.tones.map((t, i) => rcEl("option", { value: i, textContent: `${t.toFixed(1)} Hz` })));
   select.setAttribute("aria-label", "CTCSS tone");
-  select.onchange = () => rcSend({ set: "tone", value: Number(select.value) });
+  select.onchange = () => rcSend({ set: "tone", value: Number(select.value), rx: rcRx() });
   rigViews.push(() => {
-    if (rv("tone") !== undefined && document.activeElement !== select) select.value = rv("tone");
+    const tone = rv("tone", rcSub());
+    if (tone !== undefined && document.activeElement !== select) select.value = tone;
     select.disabled = rcBusy() || notFm();
   });
   const frame = rcFrame("Duplex / Tone",
@@ -1239,7 +1242,7 @@ function rcPtt() {
 }
 
 const RC_TABS = { band: "Band", rx: "RX", tx: "TX", meters: "Meters" };
-const RC_TAB_FRAMES = { band: ["Band", "Mode"], rx: ["RF", "Receive", "Filter", "RIT/XIT", "XIT"], tx: ["Transmit", "Duplex / Tone"], meters: ["Meters"] };
+const RC_TAB_FRAMES = { band: ["Band", "Mode"], rx: ["RF", "Receive", "Filter", "RIT/XIT"], tx: ["Transmit", "Duplex / Tone"], meters: ["Meters"] };
 let rcTabNow = "band";
 
 function rcTab(tab) {
@@ -1278,15 +1281,16 @@ function rcBuild() {
   // The bar above the scope: span, mode and the tuning step.
   const span = $("rc-span"), step = $("rc-step");
   span.replaceChildren(...RC_SPANS.map((hz, i) => rcEl("option", { value: i, textContent: spanName(hz) })));
-  span.onchange = () => rcSend({ set: "span", value: Number(span.value) });
+  span.onchange = () => rcSend({ set: "span", value: Number(span.value), rx: rcRx() });
   if (!step.options.length) {
     step.append(...RC_STEPS.map((hz) => rcEl("option", { value: hz, textContent: hz >= 1000 ? `${hz / 1000} kHz` : `${hz} Hz` })));
     step.value = 100;
   }
-  $("rc-smode").onclick = () => rcSend({ set: "scope_mode", value: ((rv("scope_mode") ?? 0) + 1) % 3 });
+  $("rc-smode").onclick = () => rcSend({ set: "scope_mode", value: ((rv("scope_mode", rcSub()) ?? 0) + 1) % 3, rx: rcRx() });
   rigViews.push(() => {
-    if (rv("span") !== undefined && document.activeElement !== span) span.value = rv("span");
-    $("rc-smode").textContent = ["CENTER", "CURSOR", "FIX"][rv("scope_mode") ?? 0];
+    const width = rv("span", rcSub());
+    if (width !== undefined && document.activeElement !== span) span.value = width;
+    $("rc-smode").textContent = ["CENTER", "CURSOR", "FIX"][rv("scope_mode", rcSub()) ?? 0];
     span.disabled = $("rc-smode").disabled = rcBusy();
   });
 }
@@ -1332,8 +1336,8 @@ for (const id of ["spectrum", "waterfall"]) {
     if ($("radio").hidden || !rig) return;
     // The range the scope packets give; without one, in CENTER: the VFO in the middle of the span.
     let { low, high } = scopeRange;
-    const span = RC_SPANS[rv("span")], f = rcFreq();
-    if (!high && !rv("scope_mode") && span && f) [low, high] = [f - span / 2, f + span / 2];
+    const span = RC_SPANS[rv("span", rcSub())], f = rcFreq();
+    if (!high && !rv("scope_mode", rcSub()) && span && f) [low, high] = [f - span / 2, f + span / 2];
     if (!high) return;
     const box = event.currentTarget.getBoundingClientRect();
     const hz = low + (event.clientX - box.left) / box.width * (high - low);

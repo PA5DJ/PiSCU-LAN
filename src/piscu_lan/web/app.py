@@ -31,7 +31,7 @@ from ..bluetooth import BluetoothError
 from ..config import Config, ConfigError, parse
 from ..hotspot import ADDRESS, INTERVAL, Hotspot
 from ..network import Network, NetworkError
-from ..protocol.messages import SCOPE_HIDDEN, ScopeRange, scope_af, scope_main_row, scope_range
+from ..protocol.messages import SCOPE_HIDDEN, SCOPE_LAYOUTS, SCOPE_ROW_LEN, ScopeRange, scope_af, scope_range, scope_vfo
 from ..probe import probe_radio
 from ..quietlog import NoRepeats
 from ..server.udp import ScuLanServer
@@ -63,8 +63,6 @@ UPDATE_START_TIME = 30
 #: How often an installed Pi asks GitHub for a newer version, in seconds; sooner again after a failure.
 UPDATE_CHECK_EVERY = 6 * 3600
 UPDATE_CHECK_RETRY = 1800
-#: Where a scope frame holds the VFO frequency, in Hz.
-VFO_OFFSETS = {"FTDX10": 3038, "FTDX101D": 3068, "FTDX101MP": 3068}
 #: Before each scope row on the web socket: frame number, VFO, low and high (Hz), mode.
 SCOPE_HEAD = struct.Struct(">IIIIBB2xI")
 SCOPE_MODE_CODES = {"CENTER": 1, "CURSOR": 2, "FIX": 3}
@@ -431,23 +429,28 @@ class WebApp:
         return {"ip": s.client_ip, "user": s.username} if s else None
 
     def _scope_view(self) -> tuple[int, bytes, int, ScopeRange | None, bytes]:
-        """Frame number, the main receiver's row (850 levels, 792 with a known range; 0 = strongest),
-        the VFO (0 = not known), the range, and the audio spectrum (FTDX10 only, else empty).
+        """Frame number, the row of the receiver the panel works on (850 levels, 792 with a known range; 0 =
+        strongest), its VFO (0 = not known), the range, and its audio spectrum (empty without a range).
         An empty row without a scope."""
         server = self.server
         frame = server.last_scope if server else b""
         if not frame:
             return 0, b"", 0, None, b""
-        at = VFO_OFFSETS.get(self.config.radio.model)
-        vfo = int.from_bytes(frame[at : at + 4], "big") if at else 0
-        if not 30_000 <= vfo <= 75_000_000:  # the radios' tuning range
-            vfo = 0
-        row = scope_main_row(frame)
-        # Only the FTDX10's frame is known to carry its range; then only the points on the span.
-        shown = scope_range(frame) if self.config.radio.model == "FTDX10" else None
-        if shown:
+        layouts, values = SCOPE_LAYOUTS[self.rig.model.name], self.rig.state.values
+        sub = len(layouts) > 1 and values.get("vfo") == 1
+        layout = layouts[sub]
+        # Only the FTDX10's span and mode in the frame were measured. On the others the radio's own answers
+        # to SS05 and SS06 win, which are there while the panel is in control.
+        mode, span = "", None
+        if self.rig.model.name != "FTDX10" and self.rig.in_control:
+            suffix = "1" if sub else ""
+            mode = {0: "CENTER", 1: "CURSOR", 2: "FIX"}.get(values.get("scope_mode" + suffix), "")
+            span = values.get("span" + suffix)
+        shown = scope_range(frame, layout, mode, span)
+        row = bytes(frame[layout.row : layout.row + SCOPE_ROW_LEN])
+        if shown:  # only the points on the span
             row = row[SCOPE_HIDDEN:-SCOPE_HIDDEN]
-        return server.scope_frames, row, vfo, shown, scope_af(frame) if shown else b""
+        return server.scope_frames, row, scope_vfo(frame, layout), shown, scope_af(frame, layout) if shown else b""
 
     async def scope(self, request: Request) -> Response:
         """The scope row, the rest in X- headers. Polled by older pages; the page uses scope_socket."""

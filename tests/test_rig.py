@@ -114,9 +114,9 @@ def test_swap_by_hand_where_sv_only_selects():
     (FTDX10, {"set": "af", "value": 1, "rx": 1}),  # one receiver
     (FTDX10, {"set": "roofing", "value": 3}),  # no 1.2 kHz filter
     (FT710, {"set": "roofing", "value": 1}),
-    (FT710, {"set": "rit", "value": 1}),
-    (FT710, {"set": "proc", "value": 1}),  # the FTDX10's EX menus mean something else elsewhere
-    (FT710, {"set": "band", "value": "4m"}),
+    (FT710, {"set": "proc_level", "value": 0}),  # PL000 is only an answer there
+    (FTDX101, {"set": "width", "value": 22}),  # its SH table stops at 21
+    (FTDX101, {"set": "ant", "value": 4}),
     (FTDX10, {"set": "mode", "value": "MD0;TX1"}),
     (FTDX10, {"set": "data", "value": 1}),  # CW, AM ... have no DATA: mode not read means USB -> fine, so use AM
     (FTDX10, {"set": "moni_level", "value": 50}),
@@ -149,8 +149,9 @@ def test_the_ftdx10s_tx_audio_menus():
     (FTDX10, {"set": "menu", "key": "eq1_l", "value": 11}),
     (FTDX10, {"set": "mod_input", "value": 3}),
     (FTDX10, {"set": "anti_vox", "value": 0}),
-    (FT710, {"set": "menu", "key": "eq1_l", "value": 0}),
-    (FTDX101, {"set": "mod_input", "value": 1}),
+    (FTDX10, {"set": "menu", "key": "proc_type", "value": 0}),  # only on the FTDX101
+    (FT710, {"set": "menu", "key": "mod_rear", "value": 0}),  # one MOD SOURCE menu
+    (FTDX101, {"set": "mod_input", "value": 3}),  # AUTO is the FT-710's
 ])
 def test_refused_tx_audio(m, req):
     with pytest.raises(control.Refused):
@@ -169,7 +170,12 @@ def test_menu_answers(frame, values):
 
 
 def test_reads_ask_only_what_the_model_has():
-    assert "RF0;" not in control.reads(FT710) and "PR0;" not in control.reads(FT710)
+    assert "RF0;" not in control.reads(FT710) and "CF000;" in control.reads(FT710) and "CF000;" not in control.reads(FTDX101)
+    assert {"SS15;", "SS16;", "AN1;", "CT1;"} <= set(control.reads(FTDX101)) and "SS15;" not in control.reads(FTDX10)
+    # The same setting is another menu on each model.
+    menus = {m.name: m.tx_menus["amc_release"][0] for m in (FTDX10, FTDX101, FT710)}
+    assert menus == {"FTDX10": "030301", "FTDX101MP": "030302", "FT-710": "030301"}
+    assert "EX030302;" in control.reads(FTDX101) and "EX010113;" in control.reads(FTDX101)
     assert "AG1;" in control.reads(FTDX101) and "FR;" in control.reads(FTDX101) and "AN0;" in control.reads(FTDX101)
     assert "AG1;" not in control.reads(FTDX10) and "MD1;" in control.reads(FTDX10)
     assert set(MODELS) == {"FTDX10", "FTDX101D", "FTDX101MP", "FT-710"}
@@ -181,9 +187,11 @@ def test_the_simulated_radio_answers_every_question(name):
     for q in control.reads(model(name)) + control.meters(model(name), True):
         assert radio.execute(q) not in (None, "?;"), q
     s = RigState()
+    s.use(model(name).tx_menus)
     for q in control.reads(model(name)):
         s.feed(radio.execute(q))
     assert s.values["af0"] == 128 and s.values["freq_a"] == 14074000
+    assert set(model(name).tx_menus) <= set(s.values)  # every menu understood
 
 
 def test_the_simulated_radio_takes_what_the_panel_sets():
@@ -265,20 +273,91 @@ def test_panel_over_the_web_socket(tmp_path, monkeypatch):
     with_app(tmp_path, test, "")
 
 
-def test_data_uses_the_psk_widths_on_the_ftdx10_only():
-    # CAT manual, table 3: the PSK column (50 Hz .. 3000 Hz), which DATA-L/DATA-U use.
-    from piscu_lan.rig.models import MODELS
-    data = MODELS["FTDX10"].widths("USB", True)
-    assert data[1] == 50 and data[16] == 2000 and data[-1] == 3000 and len(data) == 19
-    assert MODELS["FTDX10"].widths("USB", False)[16] == 2600
-    assert MODELS["FTDX101D"].widths("USB", True) == ()  # not checked: no table
-    assert MODELS["FTDX10"].widths("RTTY", False) == MODELS["FTDX10"].widths("CW", False)  # the same SH column
+def test_widths_per_model():
+    # CAT manuals, table 3. RTTY and PSK have the CW column, which DATA-L/DATA-U use too.
+    for name, ssb, cw in (("FTDX10", 4000, 4000), ("FTDX101D", 3200, 3000), ("FT-710", 4000, 4000)):
+        m = MODELS[name]
+        assert (m.widths("USB", False)[-1], m.widths("CW", False)[-1]) == (ssb, cw), name
+        assert m.widths("RTTY", False) == m.widths("USB", True) == m.widths("CW", False)
+        assert m.widths("AM", False) == m.widths("FM", True) == ()
+        assert m.info()["widths"]["data"] == list(m.widths("LSB", True))
+    assert MODELS["FTDX10"].widths("USB", False)[12:15] == (2250, 2400, 2450)
+    assert MODELS["FTDX101D"].widths("USB", False)[12:15] == (2200, 2300, 2400)
+    assert MODELS["FTDX10"].widths("USB", True)[16] == 2000
 
-    assert MODELS["FTDX10"].info()["widths"]["data"] == list(data)
+
+def test_the_ftdx101s_sub_receiver_has_settings_of_its_own():
+    def cmd(**req):
+        return control.command(FTDX101, {"scope_raw": 4, "scope_raw1": 0}, req)
+
+    assert cmd(set="span", value=7, rx=1) == (["SS1570000;"], ["SS15;"])
+    assert cmd(set="scope_mode", value=2, rx=0)[0] == ["SS06A0000;"]
+    assert cmd(set="scope_mode", value=2, rx=1)[0] == ["SS1620000;"]  # SUB shows 3DSS: kept
+    assert cmd(set="ant", value=2, rx=1) == (["AN12;"], ["AN1;"])
+    assert cmd(set="tone", value=8, rx=1) == (["CN10008;"], ["CN10;"])
+    v = fed("SS0540000;", "SS1570000;", "SS1670000;", "AN010;", "AN130;", "CN10008;", "CT12;", "OS11;")
+    assert v == {"span": 4, "span1": 7, "scope_raw1": 7, "scope_mode1": 1, "ant": 1, "ant1": 3, "tone1": 8,
+                 "tone_mode1": 2, "duplex1": 1}
+
+
+def test_the_ft710s_clarifier_is_one_command():
+    def cmd(values, **req):
+        return control.command(FT710, values, req)
+
+    assert cmd({}, set="rit", value=1) == (["CF00010000;"], ["CF000;"])
+    assert cmd({"rit": 1}, set="xit", value=1)[0] == ["CF00011000;"]  # RIT stays on
+    assert cmd({}, set="clar", value=-120) == (["CF001-0120;"], ["CF001;"])
+    assert cmd({}, set="clar", value=0)[0] == ["CF001+0000;"]
+    # CF is the VFO in use; IF always VFO A, so it does not count any more once CF was answered.
+    v = fed("CF00001000;", "CF001-0120;", "IF001014074000+005010200000;")
+    assert (v["rit"], v["xit"], v["clar"]) == (0, 1, -120)
+
+
+def test_the_ft710s_tune_and_inputs():
+    tuning = fed("AC003;")
+    assert tuning["tuner"] == 2  # as the others say it
+    assert control.command(FT710, tuning, {"set": "tune"})[0] == ["AC000;"]  # AC003 only starts
+    assert control.command(FTDX10, tuning, {"set": "tune"})[0] == ["AC002;"]
+    # MIC, REAR, USB, AUTO in its single MOD SOURCE menu.
+    got = [control.command(FT710, {}, {"set": "mod_input", "value": v})[0] for v in range(4)]
+    assert got == [["EX0101140;"], ["EX0101142;"], ["EX0101141;"], ["EX0101143;"]]
+
+
+def test_the_menus_of_another_model_are_not_understood():
+    s = RigState()
+    s.use(FTDX101.tx_menus)
+    s.feed("EX0101111;")  # MOD SOURCE of the FTDX101
+    s.feed("EX0101130;")  # RPORT GAIN there, with too few digits: MOD SOURCE of the FTDX10
+    s.feed("EX030304-05;")
+    assert s.values == {"mod_src": 1, "eq1_l": -5}
+
+
+@pytest.mark.parametrize("name", list(MODELS))
+def test_the_simulated_radio_takes_every_setting(name):
+    radio, m = SimulatedRadio(name), MODELS[name]
+    requests = [{"set": "menu", "key": k, "value": high} for k, (_menu, _low, high, _digits) in m.tx_menus.items()]
+    requests += [{"set": "rit", "value": 1}, {"set": "clar", "value": -50}, {"set": "proc", "value": 1},
+                 {"set": "proc_level", "value": 30}, {"set": "mod_input", "value": 2}, {"set": "tuner", "value": 1}]
+    for rx in range(1 + m.two_rx):
+        requests += [{"set": "span", "value": 5, "rx": rx}, {"set": "scope_mode", "value": 2, "rx": rx},
+                     {"set": "tone", "value": 3, "rx": rx}, {"set": "width", "value": 9, "rx": rx}]
+    s = RigState()
+    s.use(m.tx_menus)
+    for req in requests:
+        commands, again = control.command(m, s.values, req)
+        for c in commands:
+            assert radio.execute(c) is None, c
+        for q in again:
+            s.feed(radio.execute(q))
+    assert (s.values["rit"], s.values["clar"], s.values["proc"], s.values["peq3_f"]) == (1, -50, 1, 18)
+    assert (s.values["span"], s.values["scope_mode"], s.values.get("span1")) == (5, 2, 5 if m.two_rx else None)
 
 
 def test_what_the_ftdx10_refuses_per_mode():
     m = MODELS["FTDX10"]
     assert "vox" in m.dead("CW", False) and "vox" in m.dead("RTTY", False) and "vox" not in m.dead("USB", False)
     assert set(m.dead("PSK", False)) == {"eq", "proc"} and m.dead("USB", False) == ()
-    assert MODELS["FT-710"].dead("CW", False) == ()
+    # Not measured on the others: only what cannot work in the mode, or what Hamlib knows them to refuse.
+    for other in (MODELS["FT-710"], MODELS["FTDX101D"]):
+        assert set(other.dead("CW", False)) == {"mic", "eq", "proc", "proc_level", "amc"}
+        assert other.dead("AM", False) == other.dead("FM", False) == ("proc",) and other.dead("PSK", False) == ()

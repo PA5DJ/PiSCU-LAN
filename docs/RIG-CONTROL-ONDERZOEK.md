@@ -396,7 +396,20 @@ Pi, alles op poort 80 naar HTTPS).
   Aanzetten en TUNE vragen eerst een bevestiging, met een waarschuwing voor een externe tuner of eindversterker.
   Geen `MX` vanuit het paneel.
 
-Nog niet op een echte radio getest. De meterschalen buiten de S-meter en ALC zijn schattingen: SWR, COMP, ID en VD
+**FTDX101 en FT-710 (22 december 2026)**, uit de CAT-handleidingen en Hamlib, alleen met de gesimuleerde radio getest:
+
+- TX-audio-menu's per model in `models.py` (`_MENUS10`, `_MENUS101`, `_MENUS710`). De FT-710 heeft één menu MOD
+  SOURCE (MIC, USB, REAR, AUTO), de FTDX101 ook PROC TYPE (COMP of AMC).
+- `PR0`/`PR1` nemen volgens Hamlib ook op deze radio's 0/1, niet het 1/2 uit de handleiding.
+- FT-710: RIT, XIT en offset met `CF`; `AC003` start een tune, `AC000` stopt hem; ook de 4 m-band (`BS11`).
+- FTDX101: scope (`SS1x`), antenne, toon en shift ook voor SUB; de scope toont de gekozen ontvanger.
+- `SH`: RTTY, PSK en DATA hebben op alle drie de kolom van CW (FTDX10 en FT-710 tot 4000 Hz, FTDX101 tot 3000 Hz).
+
+Op een echte FTDX101 of FT-710 na te kijken: het scopebereik in CURSOR en FIX, de scope van de FT-710 als geheel,
+welke functies de radio per mode weigert (nu alleen MIC, EQ en PROC grijs), de meterschalen (de VDD van de FTDX101MP
+staat in procenten) en PROC/EQ aan en uit.
+
+De meterschalen buiten de S-meter en ALC zijn schattingen: SWR, COMP, ID en VD
 moeten op de FTDX10 nagemeten worden.
 
 | Stap | Inhoud | Klaar als | Schatting |
@@ -420,6 +433,7 @@ Totaal voor stap 1–8: grofweg 25–30 werkdagen.
    ongevraagde frames anders dan `RM0`? Deels bekend: na een VS-wissel meldt hij `MD`/`OI`/`VS`/`RF`/`SH` (hoofdstuk 3).
 2. Zet de Yaesu-software zelf `AI` aan of uit?
 3. Waar staan de VFO-velden in het scope-frame van de FTDX101, en heeft het FT4222-frame van de FT-710 ze?
+   Deels beantwoord op 22 december 2026, zie `DESIGN.md` hoofdstuk 8, vraag 2.
 4. Draagt het RX-audiokanaal op de FTDX101 de SUB-ontvanger op kanaal 1?
 5. Hoe laag kan `audio.tx_buffer_ms` voor het web zonder haperingen, op een Pi 3 en een Pi 5?
 6. Hoe lang duurt het voordat een verbroken WebSocket (wifi weg, laptop dicht) aan de Pi-kant gemerkt wordt, en is de

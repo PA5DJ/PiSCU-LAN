@@ -303,6 +303,7 @@ port, accounts. Passwords are stored as a SHA-256 hash, although they cross the 
 | RX audio | Yaesu's software, ShackAssistant | |
 | Scope from the ACC socket | 25 frames per second, none lost | FTDX101D/MP |
 | Scope from the FT4222 | | FT-710 |
+| Rig control in the browser | FTDX10; also on a Pi Zero 2 W, 3 and 4 | FTDX101D/MP, FT-710 (from their CAT manuals, simulated radio only) |
 | TX audio and PTT safety | Transmitting and TX audio over the network | The PTT safety limits; tested with the simulated radio only |
 | Radio on and off through CAT | On (`PS1;`) | Off (`PS0;`) |
 | CAT over Bluetooth | Pairing and CAT | Transmitting, a lost link |
@@ -430,9 +431,9 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
   says 38400, the menu line 115200bps. 38400 is the maximum on USB for all four radios,
   so that is the default and the highest choice.
 - **Scope in the browser**: spectrum and waterfall of the main receiver, about 10 frames per second,
-  also without a client connected. The VFO frequency is shown for the FTDX10 and FTDX101, whose
-  frames have it at a known place. On the FTDX10 also a frequency axis, the span and the scope mode,
-  from the frame itself (section 8, question 2).
+  also without a client connected. The VFO frequency, a frequency axis, the span and the
+  scope mode come from the frame itself (section 8, question 2). On the FTDX101 it shows the receiver the
+  panel works on, MAIN or SUB.
 - **Automatic tests** (`.github/workflows/test.yml`): the unit tests on Linux, and the installer on
   a 64-bit ARM machine with systemd, followed by the wizard, a client login, network changes with
   a real NetworkManager, a second install, a hanging daemon and the update button. The radio is simulated there, and the hardware (PIO, USB) is not covered.
@@ -463,7 +464,7 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
    network frames of a real SCU-LAN10: span and mode at byte 0x0BD6, picture centre at 0x0BDA, VFO
    at 0x0BDE, drawn centre at 0x0BE2 and left edge at 0x0BE6 (big-endian Hz). The ACC capture in
    `tests/data` has the same fields at the same places (864.5 kHz, 863 kHz, 863 kHz, 860 kHz). On
-   the FTDX101 these fields sit elsewhere. During TX the drawn centre moves to the carrier.
+   the FTDX101 and FT-710 these fields sit elsewhere (below). During TX the drawn centre moves to the carrier.
    Decoded by ShackAssistant (`ScuRemote.RangeOf`) and checked against that capture:
    - Byte 0x0BD6: low nibble the span index as in `SS05` (0–9: 1, 2, 5, 10, 20, 50, 100, 200,
      500 kHz, 1 MHz), high nibble the mode (0 CENTER, 4 CURSOR, 8 FIX).
@@ -473,7 +474,18 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
    - Only bins 29–820 of the 850 (792 points) cover the span; 29 at each side lie outside it.
    - In the capture: 0x0BD6 = `04` is 20 kHz CENTER, so 853–873 kHz, and the carrier at bin 464.5
      comes out at 864.01 kHz (real: 864 kHz). The web scope uses this (`scope_range` in
-     `protocol/messages.py`) for a frequency axis; for the other radios it draws all 850 points.
+     `protocol/messages.py`) for a frequency axis.
+   - FTDX101, from the one capture in `tests/data` (both receivers 200 kHz CENTER). MAIN: span 3062 (low
+     nibble, 7 = 200 kHz), filter centre 3064, VFO 3068, drawn centre 3072, left edge 3076. SUB: span 3084,
+     filter 3086, MAIN's VFO again at 3090, drawn centre 3094, left edge 3098; its own VFO as five BCD bytes
+     at 3008. Check: MAIN and SUB show the same signals 81 points apart, which is their 20.56 kHz at 792
+     points for 200 kHz. The mode nibble is 4 in CENTER, as P3 of `SS06`, so not the FTDX10's code; CURSOR
+     and FIX were not seen. The AF-FFT has the FTDX10's scale: the RTTY filter at 105 Hz below the VFO
+     passes around 2230 Hz (2125 + 105).
+   - FT-710, from wfview (not checked here): span 2932 (low nibble), mode 2952 (0 CENTER, 1 CURSOR, 2 FIX),
+     left edge 3044, and three frequencies before it (3032, 3036, 3040), taken as filter, VFO and drawn
+     centre because the FTDX10 and FTDX101 have them in that order.
+   - On these two the radio's answers to `SS05` and `SS06` win over the frame while the panel has control.
 3. **Unexplained bytes in the handshake** (`01 25 01 3F 51` in the auth reply; the FTDX10 gave
    `…EA`, and `…0B` was seen too; `51 C3 96` in the follow-up step). PiSCU-LAN always sends the first
    value, and Yaesu's software accepts that.

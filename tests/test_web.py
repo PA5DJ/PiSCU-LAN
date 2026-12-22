@@ -224,6 +224,13 @@ def test_scope_in_the_browser(tmp_path):
         before = app.config
         app.config = replace(before, radio=replace(before.radio, model="FTDX101MP"))
         assert await browser("/api/scope") == (200, bytes(frame[:850]))  # its range sits elsewhere
+        real = (Path(__file__).parent / "data" / "ftdx101-frame.bin").read_bytes()
+        app.server._on_scope_frame(real)  # MAIN, and SUB while the keys work on that
+        assert await browser("/api/scope") == (200, real[29:821])
+        app.rig.state.feed("VS1;")
+        _, head, _ = await browser.raw(f"GET /api/scope HTTP/1.1\r\nCookie: {browser.cookie}\r\n\r\n".encode())
+        assert await browser("/api/scope") == (200, real[879:1671])
+        assert "X-VFO: 14075960" in head and "X-Low: 13975960" in head
         app.config = before
         app.server._on_scope_frame(b"\xe9" * 4096)  # no believable frequency
         _, head, _ = await browser.raw(f"GET /api/scope HTTP/1.1\r\nCookie: {browser.cookie}\r\n\r\n".encode())
