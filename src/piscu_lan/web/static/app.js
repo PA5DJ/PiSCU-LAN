@@ -364,13 +364,18 @@ function drawAudio(af, centre) {
   const level = (v) => Math.max(0, Math.min(255, (255 - v - noise + 12) * 1.6));
   g.clearRect(0, 0, w, h);
   // The roofing filter in grey, behind the rest, around the middle without the shift (the shift
-  // moves only the DSP filter). A 12 kHz roofing filter is wider than the window.
+  // moves only the DSP filter): a trapezium with its named width halfway up, its sides less steep than
+  // the DSP filter's. A 12 kHz roofing filter is wider than the window.
   const roofing = rcRoofingHz();
   if (roofing && centre) {
-    const middle = mid;
-    const a = Math.max(0, x(middle - roofing / 2)), b = Math.min(w, x(middle + roofing / 2));
+    const a = x(mid - roofing / 2), b = x(mid + roofing / 2), half = Math.min(8, (b - a) / 6);
+    g.beginPath();
+    g.moveTo(a - half, h - 16);
+    g.lineTo(a + half, 2);
+    g.lineTo(b - half, 2);
+    g.lineTo(b + half, h - 16);
     g.fillStyle = "#ffffff26";
-    if (b > a) g.fillRect(a, 0, b - a, h);
+    g.fill();
   }
   g.beginPath();
   g.moveTo(x(20), h - 16);

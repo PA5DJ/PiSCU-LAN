@@ -173,7 +173,7 @@ peaks around −6 dBFS. Browsers give the microphone only to a secure page, so o
 - **Transmit**: power, mic gain, processor, monitor, VOX and EQ. **MIC SET**, **EQ SET** and **VOX SET** open the
   radio's menus for them.
 - **Filter**: width, shift, notch, auto notch (AN, the radio's DNF), manual notch (MN) and the roofing filter. The little window shows
-  the sound as the radio hears it: the red line is the receive filter, the grey band the roofing filter.
+  the sound as the radio hears it: the red line is the receive filter, the grey shape the roofing filter.
 - **RIT/XIT**, and for FM **Duplex/Tone**.
 - **PTT**: hold it, or the space bar, to transmit with the browser's microphone. Release it and the radio receives
   again; so does it when the page loses the focus or the link is lost, and after the longest transmission set under
