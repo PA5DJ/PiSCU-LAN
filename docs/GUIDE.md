@@ -182,6 +182,12 @@ peaks around −6 dBFS. Browsers give the microphone only to a secure page, so o
   again; so does it when the page loses the focus or the link is lost, and after the longest transmission set under
   **Configuration**. PTT works only with **Allow transmit audio** on.
 
+**High SWR.** Transmitting with an SWR of 3 or more shows a warning over the page. While you hold the page's PTT, a
+bar runs down in 10 seconds; when it is empty and the SWR is still too high, the Pi stops the transmission. Release the
+key and press it again to transmit once more. A tune by the internal tuner gives no warning. A transmission keyed at the
+radio itself (its microphone, VOX or a key) gets the warning only: the Pi cannot stop that one. The guard works while
+you have control on this page, not for the Yaesu software or a program over Bluetooth.
+
 **Tuner.** **TUNER** switches the radio's internal tuner on and off, **TUNE** starts a tune: the radio transmits a
 carrier for a few seconds and stops by itself; a second press stops it sooner. Switching the tuner on and **TUNE**
 first ask:

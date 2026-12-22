@@ -69,8 +69,8 @@ def _menu(model: Model, key: str, value: object) -> str:
 
 
 def meters(model: Model, slow: bool) -> list[str]:
-    """Asked several times a second: S, power, ALC and SWR; ``slow`` adds COMP, current and voltage."""
-    out = ["SM0;"] + (["SM1;"] if model.two_rx else []) + ["RM5;", "RM4;", "RM6;", "TX;"]
+    """Asked several times a second: S, power, ALC, SWR and whether the tuner tunes; ``slow`` adds COMP, current and voltage."""
+    out = ["SM0;"] + (["SM1;"] if model.two_rx else []) + ["AC;", "RM5;", "RM4;", "RM6;", "TX;"]
     if slow:
         out += ["RM3;", "RM7;", "RM8;", "FA;", "FB;"]
     return out

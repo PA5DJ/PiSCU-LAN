@@ -5,17 +5,23 @@ questions, so an open panel shows what another client does. It changes nothing u
 chooses "Start control": that ends the network session (the Yaesu software) or Bluetooth link that
 has the radio, and refuses new ones until "Stop control" or until the last panel closes. In control
 the panel reads everything now and then and the meters several times a second.
+
+In control it also guards the SWR (rig/swr.py): too high while transmitting gives a warning on the
+panel, and a transmission the panel keyed is stopped after a countdown. A tune is left alone. What is
+keyed at the radio itself (its microphone, VOX, a key) CAT cannot stop: that gets the warning only.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from collections.abc import Callable
 
 from ..rig import control
 from ..rig.models import Model, model
 from ..rig.state import RigState
+from ..rig.swr import STOP_AFTER, SwrWatch
 from ..server.udp import ScuLanServer
 
 log = logging.getLogger(__name__)
@@ -47,6 +53,9 @@ class RigLink:
         self._attached: ScuLanServer | None = None
         self._claimed: ScuLanServer | None = None  # the server whose radio the panel has
         self.controller = ""  # the web user who started control; "" = the panel only shows
+        self._swr = SwrWatch()
+        self._swr_stop: asyncio.TimerHandle | None = None  # the countdown
+        self._swr_stopped = False  # the last transmission was stopped for its SWR
 
     @property
     def model(self) -> Model:
@@ -77,6 +86,8 @@ class RigLink:
 
     def stop(self) -> None:
         """Stop control: the radio is free for other clients again."""
+        self._swr_clear()
+        self._swr_stopped = False
         self.controller = ""
         if self._claimed is not None:
             self._claimed.web_release()
@@ -94,6 +105,53 @@ class RigLink:
         server = self._server()
         return bool(self.controller) and server is not None and server is self._claimed
 
+    # ------------------------------------------------------------------- SWR
+
+    @property
+    def swr(self) -> dict | None:
+        """The SWR warning for the page, None without one. ``left``: seconds until the Pi stops the
+        transmission, None when it cannot; ``stopped``: it did, and nothing was transmitted since."""
+        if not self._swr.high and not self._swr_stopped:
+            return None
+        timer, left = self._swr_stop, None
+        if timer is not None:
+            left = max(0, math.ceil(timer.when() - asyncio.get_running_loop().time()))
+        return {"value": self._swr.worst, "left": left, "of": STOP_AFTER, "stopped": not self._swr.high}
+
+    def _swr_feed(self, frame: str) -> None:
+        """Judge each SWR reading, after ``state`` took it in."""
+        if frame[:3] != "RM6":
+            return
+        v, server = self.state.values, self._server()
+        keyed = server is not None and server.sessions.ptt.keyed
+        # TX1 without our PTT is one that was just stopped; TX2 is keyed at the radio itself.
+        on_air = self.in_control and (v.get("tx") == 2 or v.get("tx") == 1 and keyed)
+        if not on_air or v.get("tuner") == 2:
+            self._swr_clear()
+            return
+        self._swr_stopped = False
+        if not self._swr.reading(v.get("swr", 0), v.get("po", 0)) or not keyed:
+            self._swr_halt()
+        elif self._swr_stop is None:
+            log.warning("high SWR: the transmission stops in %d s", STOP_AFTER)
+            self._swr_stop = asyncio.get_running_loop().call_later(STOP_AFTER, self._swr_trip)
+
+    def _swr_halt(self) -> None:
+        if self._swr_stop is not None:
+            self._swr_stop.cancel()
+            self._swr_stop = None
+
+    def _swr_clear(self) -> None:
+        self._swr_halt()
+        self._swr.reset()
+
+    def _swr_trip(self) -> None:
+        self._swr_clear()
+        server = self._server()
+        if self.in_control and server is not None and server.sessions.ptt.keyed:
+            self._swr_stopped = True
+            server.web_stop(f"high SWR for {STOP_AFTER} s")
+
     def attach(self) -> None:
         """Listen to the radio of the server running now (a new one after each settings change)."""
         if self.model.name != self._shown:  # chosen in the settings
@@ -105,9 +163,11 @@ class RigLink:
             return
         if self._attached is not None and self.state.feed in self._attached.cat_listeners:
             self._attached.cat_listeners.remove(self.state.feed)
+            self._attached.cat_listeners.remove(self._swr_feed)
+        self._swr_clear()
         self._attached = server
         if server is not None:
-            server.cat_listeners.append(self.state.feed)
+            server.cat_listeners += [self.state.feed, self._swr_feed]  # in this order
 
     def open(self, name: str = "") -> None:
         self.panels += 1

@@ -122,6 +122,12 @@ _DEAD_OTHERS = {
 }
 
 
+#: The SWR meter (RM6, 0-255) as SWR: the calibration Hamlib has for the FTDX10, FTDX101 and FT-710.
+SWR_POINTS = ((0, 1.0), (26, 1.2), (52, 1.5), (89, 2.0), (126, 3.0), (173, 4.0), (236, 5.0))
+#: From here on the SWR is too high: 3.0.
+SWR_LIMIT = 126
+
+
 @dataclass(frozen=True, slots=True)
 class Model:
     name: str
@@ -167,6 +173,7 @@ class Model:
             "bands": [list(b) for b in BANDS], "modes": list(MODE_KEYS), "tones": list(TONES),
             "widths": {"ssb": list(self.ssb_widths), "cw": list(self.cw_widths), "data": list(self.cw_widths)},
             "dead": {k: list(v) for k, v in self.refuses.items()}, "proc_low": self.proc_low, "volts": self.volts,
+            "swr_points": [list(p) for p in SWR_POINTS], "swr_limit": SWR_LIMIT,
             "tx_menus": {k: [low, high] for k, (_m, low, high, _d) in self.tx_menus.items()},
         }
 

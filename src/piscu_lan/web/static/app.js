@@ -753,13 +753,14 @@ function rigConnect() {
   ws.onmessage = (event) => {
     const m = JSON.parse(event.data);
     if (m.type === "hello") {
-      rig = { model: m.model, values: m.values, user: m.user, refused: m.refused, control: m.control };
+      rig = { model: m.model, values: m.values, user: m.user, refused: m.refused, control: m.control, swr: m.swr };
       rcBuild();
     } else if (m.type === "state" && rig) {
       Object.assign(rig.values, m.values);
       rig.user = m.user;
       rig.refused = m.refused;
       rig.control = m.control;
+      rig.swr = m.swr;
     } else if (m.type === "error") {
       showError(new Error(m.text));
       clearTimeout(rcErrorTimer);
@@ -952,11 +953,50 @@ function rcSMeter(rx) {
   return rcEl("div", { className: "rc-meter" }, rcEl("b", { textContent: "S" }), bar, out);
 }
 
+// The SWR meter's reading as SWR, between the points of the model's calibration.
+function rcSwr(v) {
+  const points = rig.model.swr_points, i = points.findIndex(([at]) => at >= v);
+  if (i < 0) return `>${points.at(-1)[1].toFixed(0)}`;
+  if (!i) return points[0][1].toFixed(1);
+  const [[v0, s0], [v1, s1]] = [points[i - 1], points[i]];
+  return (s0 + (v - v0) / (v1 - v0) * (s1 - s0)).toFixed(1);
+}
+
+// The SWR warning. Not a modal dialog: that would take the PTT key out of the operator's hand.
+let swrRead = false; // OK pressed on "stopped"
+function rcSwrShow() {
+  const box = $("rc-swr"), w = rig.swr, bar = $("rc-swr-bar");
+  if (!w || !w.stopped) swrRead = false;
+  const show = Boolean(w) && !(w.stopped && swrRead);
+  const counting = show && w.left !== null;
+  if (counting) {
+    if (bar.hidden) { // full first, then it runs down
+      bar.hidden = false;
+      bar.firstElementChild.style.width = `${w.left / w.of * 100}%`;
+      void bar.offsetWidth;
+    }
+    bar.firstElementChild.style.width = `${Math.max(0, w.left - 1) / w.of * 100}%`; // a second ahead: the transition takes one
+  } else bar.hidden = true;
+  $("rc-swr-left").hidden = !counting;
+  $("rc-swr-ok").hidden = !(show && w.stopped);
+  if (show) {
+    const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+    set("rc-swr-title", w.stopped ? "⚠ Transmission stopped: high SWR" : "⚠ High SWR");
+    set("rc-swr-value", rcSwr(w.value));
+    set("rc-swr-left", counting ? `${w.left} s` : "");
+    set("rc-swr-text", w.stopped ? `The SWR stayed too high for ${w.of} seconds. Check the antenna, the tuner and the band before you transmit again.` :
+      counting ? "Release PTT. If you keep it pressed, the transmission is stopped when the bar is empty." :
+      "Stop transmitting now. The radio is keyed at the radio itself, so it cannot be stopped from here.");
+  }
+  box.hidden = !show;
+}
+$("rc-swr-ok").onclick = () => { swrRead = true; rcSwrShow(); };
+
 function rcMeters() {
   const rows = [
     ["PWR", "po", "#4696f5", 1, (v) => `${Math.round(v / 255 * rig.model.max_power)} W`],
     ["ALC", "alc", "#3ccd6e", 120 / 255, (v) => `${Math.round(v / RC_ALC_TOP * 100)} %`, 255 / 120 * RC_ALC_TOP],
-    ["SWR", "swr", "#ebbe3c", 1 / 3, (v) => (v < 255 ? (1 + v / 255 * 4.5).toFixed(1) : "∞")],
+    ["SWR", "swr", "#ebbe3c", rig.model.swr_limit / 255, rcSwr],
     ["COMP", "comp", "#b478f0", 0.6, (v) => `${Math.round(v / 255 * 30)} dB`],
     ["ID", "id", "#f08c46", 0.8, (v) => `${Math.round(v / 255 * 25)} A`],
     ["VD", "vd", "#5ac8d2", 1, (v) => (rig.model.volts ? `${(v / 255 * 17.5).toFixed(1)} V` : `${Math.round(v / 255 * 100)} %`)],
@@ -1389,6 +1429,7 @@ function rcShow() {
     rig.user ? `In use by ${rig.user}. Start control to take over; this ends that connection.` :
     "View only. Start control to operate the radio.";
   for (const view of rigViews) view();
+  rcSwrShow();
 }
 
 $("rc-start").onclick = () => {

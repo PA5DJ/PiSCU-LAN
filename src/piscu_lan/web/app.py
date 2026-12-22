@@ -561,9 +561,10 @@ class WebApp:
 
     async def rig_socket(self, request: Request) -> Upgrade:
         """The radio panel. Sends {"type": "hello", "model": ..., "values": ..., "user": ..., "refused": ...,
-        "control": ...} once, then {"type": "state", "values": what changed, "user": who else has the radio,
+        "control": ..., "swr": ...} once, then {"type": "state", "values": what changed, "user": who else has the radio,
         "refused": the client last turned away because the panel has the radio, "control": the web user who
-        started control, "" when the panel only shows} when something changed.
+        started control, "" when the panel only shows, "swr": the SWR warning (RigLink.swr) or null} when
+        something changed.
         Takes {"set": "control", "value": 1/0} to start and stop control.
         Takes {"set": name, "value": v, "rx": 0/1}; a refused one is answered {"type": "error", "text": ...}."""
         if not request.same_origin():
@@ -591,9 +592,9 @@ class WebApp:
             listening = asyncio.create_task(listen(ws), name="rig-listen")
             try:
                 sent = dict(self.rig.state.values)
-                user, refused, control = self.rig.user, self.rig.refused, self.rig.controller
+                user, refused, control, swr = self.rig.user, self.rig.refused, self.rig.controller, self.rig.swr
                 await ws.send(json.dumps({"type": "hello", "model": self.rig.model.info(), "values": sent,
-                                          "user": user, "refused": refused, "control": control}))
+                                          "user": user, "refused": refused, "control": control, "swr": swr}))
                 while self._logged_in(request) and not listening.done():
                     try:
                         await asyncio.wait_for(ws.closed.wait(), RIG_PUSH)
@@ -602,12 +603,12 @@ class WebApp:
                         pass
                     now = self.rig.state.values
                     changed = {k: v for k, v in now.items() if sent.get(k) != v}
-                    who = (self.rig.user, self.rig.refused, self.rig.controller)
-                    if changed or who != (user, refused, control):
+                    who = (self.rig.user, self.rig.refused, self.rig.controller, self.rig.swr)
+                    if changed or who != (user, refused, control, swr):
                         sent |= changed
-                        user, refused, control = who
+                        user, refused, control, swr = who
                         await ws.send(json.dumps({"type": "state", "values": changed, "user": user,
-                                                  "refused": refused, "control": control}))
+                                                  "refused": refused, "control": control, "swr": swr}))
                 if not ws.closed.is_set():
                     await ws.close(4001, "log in first")
             finally:

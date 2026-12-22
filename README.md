@@ -38,10 +38,12 @@ All planned parts are built. This is what has been tested up to 22 December 2026
 | The radio's sound | ✅ | ❌ | ❌ |
 | Internal tuner and TUNE | ✅ | 🧪 | 🧪 |
 | Scopes of MAIN and SUB together | – | 🧪 | – |
-| Transmitting with the browser's microphone and PTT | 🧪 | 🧪 | 🧪 |
+| PTT from the browser | ✅ | 🧪 | 🧪 |
+| The browser's microphone on the air | 🧪 | 🧪 | 🧪 |
 | **Switching and safety** | | | |
 | Switching the radio on | ✅ | 🧪 | 🧪 |
 | Switching the radio off (`PS0;`) | 🧪 | 🧪 | 🧪 |
+| High SWR: warning, and PTT off after 10 seconds | ✅ | 🧪 | 🧪 |
 | PTT safety: longest transmission, unkeying when the link is lost | 🧪 | 🧪 | 🧪 |
 | **CAT over Bluetooth** | | | |
 | Pairing and CAT | ✅ | ❌ | ❌ |
@@ -162,7 +164,8 @@ After that the same address has:
   The panel fits itself to the FTDX10,
   FTDX101 or FT-710; on an FTDX101 it can show the scopes of MAIN and SUB together.
   **⛶ Full screen** fills the screen with it. Switching the internal tuner on and TUNE ask first, for an
-  external tuner or amplifier.
+  external tuner or amplifier. An SWR of 3 or more while transmitting gives a warning, and after 10 seconds
+  the Pi ends a transmission keyed in the browser.
 - **Status:** the connections, the sound and scope streams, and the log.
 - **Configuration:** radio and ports, network, Bluetooth, users and updates.
 
@@ -310,6 +313,7 @@ The parts:
 - **PTT safety:** a maximum transmit time, unkeying when the link is lost, and a stop that is repeated
   until the radio confirms it. A program or Pi that hangs is restarted and then unkeys the radio. Also set
   the radio's own TX TIME OUT TIMER.
+- **SWR guard** for the browser's PTT: a warning from SWR 3, and the transmission ends after 10 seconds.
 - **Web interface, installer and SD card image**, tested automatically on 64-bit ARM Linux.
 
 At the first transmission, check that the log says "transmitting". If it does not, the PTT safety does

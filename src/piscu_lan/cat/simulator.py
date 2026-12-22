@@ -40,6 +40,7 @@ class SimulatedRadio:
         self.power = True
         self.tx = False
         self.mox = False
+        self.swr = 40  # the SWR meter while transmitting, 0-255
         self.auto_info = False
         self.received: list[str] = []
         self._rng = random.Random(seed)
@@ -130,6 +131,8 @@ class SimulatedRadio:
         elif name == "RM" and len(arg) == 1 and arg.isdigit():
             if arg in "3456" and not (self.tx or self.mox):  # COMP, ALC, power and SWR only while transmitting
                 return f"RM{arg}000000;"
+            if arg == "6":
+                return f"RM6{max(0, min(255, self.swr + self._rng.randint(-4, 4))):03d}000;"
             value = {"7": self._rng.randint(18, 24), "8": self._rng.randint(194, 198)}.get(arg, self._rng.randint(0, 255))
             return f"RM{arg}{value:03d}000;"
         elif name in ("IF", "OI") and arg == "":
