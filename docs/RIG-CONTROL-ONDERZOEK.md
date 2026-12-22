@@ -411,7 +411,7 @@ staat in procenten) en PROC/EQ aan en uit.
 
 De meterschalen buiten de S-meter en ALC zijn schattingen: COMP, ID en VD
 moeten op de FTDX10 nagemeten worden. De SWR-schaal komt uit de kalibratie van Hamlib (126 = SWR 3,0; de
-SWR-bewaking gebruikt die grens) en is niet op een echte radio nagemeten.
+SWR-bewaking gebruikt die grens) en komt op de FTDX10 overeen met de meter van de radio.
 
 | Stap | Inhoud | Klaar als | Schatting |
 |---|---|---|---|

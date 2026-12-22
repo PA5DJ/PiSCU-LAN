@@ -303,7 +303,7 @@ port, accounts. Passwords are stored as a SHA-256 hash, although they cross the 
 | RX audio | Yaesu's software, ShackAssistant | |
 | Scope from the ACC socket | 25 frames per second, none lost | FTDX101D/MP |
 | Scope from the FT4222 | | FT-710 |
-| Rig control in the browser | Yes, without transmitting by PTT; also on a Pi Zero 2 W, 3 and 4 | Microphone and PTT; FTDX101D/MP and FT-710 (from their CAT manuals, simulated radio only) |
+| Rig control in the browser | Yes, with PTT and the SWR guard; also on a Pi Zero 2 W, 3 and 4 | The browser's microphone on the air; FTDX101D/MP and FT-710 (from their CAT manuals, simulated radio only) |
 | TX audio and PTT safety | Transmitting and TX audio over the network | The PTT safety limits; tested with the simulated radio only |
 | Radio on and off through CAT | On (`PS1;`) | Off (`PS0;`) |
 | CAT over Bluetooth | Pairing and CAT | Transmitting, a lost link |
