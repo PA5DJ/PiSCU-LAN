@@ -82,7 +82,7 @@ PARTS = {
          {"1": "VIN_P", "2": "VIN"}, {"MPN": "Fair-Rite 2744555577 (SM bead, 10x5x5 mm)"}),
  "C1": ("Device:C_Polarized", "47u 35V", "Capacitor_SMD:CP_Elec_6.3x7.7",
         {"1": "VIN", "2": "GND"}, {"MPN": "Panasonic EEE-FK1V470P"}),
- # TPS54340 buck, 13.8 V -> 5.1 V, about 620 kHz. Passives 0603, the five output capacitors 0805.
+ # TPS54340 buck, 13.8 V -> 5.1 V, about 640 kHz. Passives 0603, the five output capacitors 0805.
  "C2": ("Device:C", "2u2/50V X5R", "Capacitor_SMD:C_0805_2012Metric", {"1": "VIN", "2": "GND"}, {"MPN": "Murata GRM188R61H225KE11"}),
  "C3": ("Device:C", "2u2/50V X5R", "Capacitor_SMD:C_0805_2012Metric", {"1": "VIN", "2": "GND"}, {"MPN": "Murata GRM188R61H225KE11"}),
  "C4": ("Device:C", "100n/50V", "Capacitor_SMD:C_0805_2012Metric", {"1": "VIN", "2": "GND"}, {}),
@@ -93,7 +93,7 @@ PARTS = {
  # EN divider (E12): starts at about 8.9 V, stops below about 8.0 V
  "R5": ("Device:R", "220k", "Resistor_SMD:R_0805_2012Metric", {"1": "VIN", "2": "EN"}, {}),
  "R6": ("Device:R", "33k", "Resistor_SMD:R_0805_2012Metric", {"1": "EN", "2": "GND"}, {}),
- "R10": ("Device:R", "162k", "Resistor_SMD:R_0805_2012Metric", {"1": "RT", "2": "GND"}, {}),
+ "R10": ("Device:R", "150k", "Resistor_SMD:R_0805_2012Metric", {"1": "RT", "2": "GND"}, {}),
  "C5": ("Device:C", "100n", "Capacitor_SMD:C_0805_2012Metric", {"1": "BOOT", "2": "SW"}, {}),
  "D7": ("Device:D_Schottky", "MBRS340 (B34)", "Diode_SMD:D_SMC", {"1": "SW", "2": "GND"},
         {"MPN": "onsemi MBRS340T3G"}),
@@ -109,7 +109,7 @@ PARTS = {
  "R8": ("Device:R", "22k", "Resistor_SMD:R_0805_2012Metric", {"1": "FB", "2": "GND"}, {}),
  "C11": ("Device:C", "DNP (Cff)", "Capacitor_SMD:C_0805_2012Metric", {"1": "+5V", "2": "FB"}, {}),
  # Compensation, crossover about 25 kHz
- "R11": ("Device:R", "12k1", "Resistor_SMD:R_0805_2012Metric", {"1": "COMP", "2": "COMP_RC"}, {}),
+ "R11": ("Device:R", "12k", "Resistor_SMD:R_0805_2012Metric", {"1": "COMP", "2": "COMP_RC"}, {}),
  "C16": ("Device:C", "6n8", "Capacitor_SMD:C_0805_2012Metric", {"1": "COMP_RC", "2": "GND"}, {}),
  "C17": ("Device:C", "47p", "Capacitor_SMD:C_0805_2012Metric", {"1": "COMP", "2": "GND"}, {}),
  "R9": ("Device:R", "1k", "Resistor_SMD:R_0805_2012Metric", {"1": "+5V", "2": "LED_A"}, {}),

@@ -107,10 +107,10 @@ Het signaal van de radio is ongeveer 2 MHz. Het filter maakt de flanken iets tra
 | Onderdeel | Waarde | Waarom |
 |---|---|---|
 | U1 | TPS54340DDA (HSOP-8, PowerPAD) | 42 V, 3,5 A; PowerPAD met thermische vias naar het GND-vlak boven (het enige kopervlak) |
-| R10 (RT) | 162k | schakelfrequentie ongeveer 620 kHz |
+| R10 (RT) | 150k (E12) | schakelfrequentie ongeveer 640 kHz |
 | R5 / R6 (EN) | 220k / 33k (E12, 1 %) | start boven ongeveer 9 V (8,9 V), stopt onder ongeveer 8 V (8,0 V); de EN-drempel van 1,1–1,3 V spreidt dat tot 8,0–9,9 V en 7,1–8,9 V |
 | R7 / R8 (FB) | 120k / 22k (E12, 1 %) | 0,8 V × (1 + 120/22) = 5,16 V; met de spreiding van de referentie (0,792–0,808 V) 5,03–5,30 V |
-| R11 / C16 / C17 | 12k1 / 6n8 / 47p | compensatie, kantelfrequentie ongeveer 25 kHz |
+| R11 / C16 / C17 | 12k / 6n8 / 47p | compensatie, kantelfrequentie ongeveer 25 kHz |
 | C5 | 100 nF | bootstrap |
 | L1 | 4,7 µH, PISM afgeschermd, 12,7 × 10 mm | rimpelstroom ongeveer 1,1 A bij 13,8 V; kies een spoel met minstens 4,5 A verzadigingsstroom |
 | D7 | MBRS340 (B34), SMC | vrijloopdiode, 40 V 3 A |
@@ -121,7 +121,7 @@ De waarden zijn berekend volgens de datasheet, niet afgelezen van het voorbeeldb
 
 - **Gebruik niet tegelijk de USB-C-voeding van de Pi:** via GPIO is er geen beveiliging tegen terugvoeden.
 - De converter levert maximaal ongeveer 3,5 A (v1.1: 4 A). Een Pi 5 die via de GPIO gevoed wordt, beperkt de USB-poorten tot 600 mA samen; voor de USB-kabel naar de radio is dat genoeg.
-- De buck schakelt op ongeveer 620 kHz. De harmonischen kunnen op HF hoorbaar zijn; de ingangsfilter en het compacte schakelgebied helpen, maar controleer het op je eigen ontvanger.
+- De buck schakelt op ongeveer 640 kHz. De harmonischen kunnen op HF hoorbaar zijn; de ingangsfilter en het compacte schakelgebied helpen, maar controleer het op je eigen ontvanger.
 
 ## Fan (afbreekdeel)
 

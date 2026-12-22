@@ -22,7 +22,7 @@ Aantal;Referenties;Waarde;Footprint;Onderdeel / MPN;Opmerking
 1;U1;TPS54340DDA;Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias;TI TPS54340DDAR;
 1;R5;220k;R_0805_2012Metric;;
 1;R6;33k;R_0805_2012Metric;;
-1;R10;162k;R_0805_2012Metric;;
+1;R10;150k;R_0805_2012Metric;;
 1;C5;100n;C_0805_2012Metric;;
 1;D7;MBRS340 (B34);D_SMC;onsemi MBRS340T3G;
 1;L1;4.7u;L_12.7x10mm;PISM 4.7 uH, afgeschermd, footprint 12.7x10 mm;
@@ -30,7 +30,7 @@ Aantal;Referenties;Waarde;Footprint;Onderdeel / MPN;Opmerking
 1;R7;120k;R_0805_2012Metric;;
 1;R8;22k;R_0805_2012Metric;;
 1;C11;DNP (Cff);C_0805_2012Metric;;DNP
-1;R11;12k1;R_0805_2012Metric;;
+1;R11;12k;R_0805_2012Metric;;
 1;C16;6n8;C_0805_2012Metric;;
 1;C17;47p;C_0805_2012Metric;;
 2;R9 R18;1k;R_0805_2012Metric;;
