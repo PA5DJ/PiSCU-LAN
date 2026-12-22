@@ -1673,7 +1673,7 @@ function showFixed(place) {
 
 // Shows a profile's settings. With DHCP the fields get the address it has now, ready to make it fixed.
 function fillIp(place, profile, type) {
-  const now = net.devices.find((d) => d.type === type && d.address);
+  const now = net.devices.find((d) => d.type === type && d.address && !d.hotspot);
   const source = profile.address ? profile : now ? { ...now, dns: now.gateway } : { netmask: "255.255.255.0" };
   for (const name of ["address", "netmask", "gateway", "dns"]) place.querySelector(`[name=${name}]`).value = source[name] || "";
   place.querySelector("[name=method]").value = profile.method || "auto";
@@ -1786,13 +1786,15 @@ async function network() {
   net = await api("network");
   $("net-missing").hidden = net.available;
   $("net-ok").hidden = !net.available;
+  $("joining").hidden = true;
+  showHotspot();
   if (!net.available) return;
   list($("net-devices"), net.devices.map((d) => {
     const state = STATES[d.state.split(" ")[0]] || d.state;
-    return [d.type === "wifi" ? "Wi-Fi" : `Cable (${d.name})`, d.address ? `${state}, ${d.address}` : state, d.address ? "good" : ""];
+    return [d.hotspot ? "Wi-Fi hotspot" : d.type === "wifi" ? "Wi-Fi" : `Cable (${d.name})`, d.address ? `${state}, ${d.address}` : state, d.address ? "good" : ""];
   }));
   fillIp($("wired").querySelector(".ip"), net.wired, "ethernet");
-  const hasWifi = net.devices.some((d) => d.type === "wifi"), onWifi = net.devices.some((d) => d.type === "wifi" && d.address);
+  const hasWifi = net.devices.some((d) => d.type === "wifi"), onWifi = net.devices.some((d) => d.type === "wifi" && d.address && !d.hotspot);
   $("country").replaceChildren(new Option("Choose…", ""), ...net.countries.map(([code, name]) => new Option(name, code)));
   $("country").value = net.country;
   $("no-wifi").hidden = net.wifi.length > 0;
@@ -1803,6 +1805,42 @@ async function network() {
   fillIp($("wifi-add").querySelector(".ip"), {}, "wifi");
   showNetworks();
   if (net.confirm) showConfirm(net.confirm);
+}
+
+function showHotspot() {
+  const spot = net.hotspot;
+  $("on-hotspot").hidden = !spot.active;
+  $("dhcp-fine").hidden = spot.active;
+  $("hotspot-now").textContent = $("hotspot-name").textContent = spot.ssid;
+  $("hotspot-error").textContent = spot.error;
+  $("hotspot-error").hidden = !spot.error;
+  $("hotspot-on").checked = spot.on;
+  $("hotspot-url").textContent = `http://${spot.address}`;
+}
+
+$("hotspot-on").addEventListener("change", () => run($("hotspot-on"), async () => {
+  const on = $("hotspot-on").checked;
+  try {
+    if (!on && net.hotspot.active && !confirm("The hotspot goes away now. Without another network this page stops working. Go on?"))
+      throw new Error("The hotspot stays on.");
+    await api("hotspot", { on });
+    net.hotspot.on = on;
+  } catch (error) {
+    $("hotspot-on").checked = !on;
+    throw error;
+  }
+}));
+
+// The hotspot goes away, and this page with it.
+function showJoining(ssid) {
+  const port = location.port ? ":" + location.port : "";
+  $("joining-ssid").textContent = $("joining-ssid2").textContent = ssid;
+  $("joining-link").href = $("joining-link").textContent = `${location.protocol}//${net.hostname}.local${port}/`;
+  $("joining-back").textContent = `If it does not work, the hotspot ${net.hotspot.ssid} comes back within two minutes. ` +
+    "Join it again and open this page: it says what went wrong.";
+  $("on-hotspot").hidden = $("net-ok").hidden = true;
+  $("joining").hidden = false;
+  $("joining").scrollIntoView({ block: "nearest" });
 }
 
 function showNetworks() {
@@ -1842,11 +1880,12 @@ onSubmit($("wifi-add"), async () => {
   $("wifi-done").textContent = $("wifi-connect").checked ? "Connecting…" : "";
   try {
     const ssid = other ? $("ssid").value : known.ssid;
-    await api("wifi/add", {
+    const answer = await api("wifi/add", {
       ssid, security: other ? "" : known.security, password: form.elements.password.value,
       hidden: other && form.elements.hidden.checked, connect: $("wifi-connect").checked, ...readIp(form.querySelector(".ip")),
     });
     form.reset();
+    if (answer.joining) return showJoining(ssid);
     await network();
     $("wifi-done").textContent = `Saved ${ssid}.`;
   } catch (error) {
@@ -2166,6 +2205,7 @@ async function start() {
   if (!state.login) {
     for (const element of document.querySelectorAll("#code .with-code")) element.hidden = state.setup !== "code";
     $("setup-code").required = state.setup === "code";
+    $("code-hotspot").hidden = !state.hotspot || state.setup === "closed";
     $("setup-closed").hidden = state.setup !== "closed";
     $("code").querySelector("form").hidden = state.setup === "closed";
     show(state.new ? "code" : "login");

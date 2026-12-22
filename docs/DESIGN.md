@@ -414,7 +414,15 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
   connection in use is made under a NetworkManager checkpoint of 180 s: NetworkManager itself goes
   back if nobody confirms, also when this program has stopped. The Wi-Fi country needs root, so a
   systemd unit sets it on request. Wi-Fi passwords are on `nmcli`'s command line for a moment,
-  visible to other programs on the Pi. No 802.1X, no IPv6 settings, no own access point.
+  visible to other programs on the Pi. No 802.1X, no IPv6 settings.
+- **Wi-Fi hotspot** (`hotspot.py`): without a network for 60 s (180 s with saved Wi-Fi networks) the Pi makes an
+  access point with NetworkManager's `shared` mode, in memory only. The image is the same for everybody, so the
+  standard password is public; a file on the boot partition can replace it, and if that file is wrong there is no
+  hotspot at all. A dispatcher script (`deploy/piscu-lan-hotspot.sh`) lets only DHCP, DNS and the web interface
+  through. A new Pi makes no hotspot after the 30 minutes for the setup. There is one radio: networks are searched
+  before the hotspot starts, joining one ends it, and a failure brings it back with the reason. Wi-Fi is blocked
+  until the country is set, so a systemd unit unblocks it on request; the hotspot uses channel 6 in the 2.4 GHz
+  band. With HTTPS on, that port is let through as well. Tried on a real Pi (December 2026).
 - **Users**: limits of 4 to 32 and 10 to 32 characters as in Yaesu's setting tool, which allows two
   accounts; here ten. The last one cannot be removed, where the SCU-LAN10 returns to its factory login.
 - **Defaults from Yaesu's installation manual** (2310-C): UDP 50000, PCM 16 kHz, buffers 200/100 ms

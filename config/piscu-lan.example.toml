@@ -88,6 +88,12 @@ transform = "passthrough"
 # at a time: the network or Bluetooth. Pair devices in the web interface.
 enabled = false
 
+[hotspot]
+# Without a network for a while, the Pi makes a Wi-Fi network of its own, only for the
+# web interface: PiSCU-LAN-xxxx, password "pisculan", then http://10.42.0.1. Another password:
+# in the file piscu-lan-hotspot.txt on the SD card's boot partition.
+enabled = true
+
 [hat]
 # The PiSCU-LAN HAT (v1.2). Status LEDs: SCOPE (GPIO 22) on with good frames,
 # blinking with bad data; LAN/WIFI (GPIO 27) on with a cable, blinking on Wi-Fi;

@@ -29,6 +29,8 @@ REGDOM = Path("/sys/module/cfg80211/parameters/ieee80211_regdom")
 CMDLINE = Path("/boot/firmware/cmdline.txt")
 #: systemd (piscu-lan-country.path) sets the Wi-Fi country when this file appears.
 COUNTRY_REQUEST = Path("/run/piscu-lan/wifi-country")
+#: The name of the connection for the Pi's own Wi-Fi network (hotspot.py). Those of saved networks have a space.
+HOTSPOT = "PiSCU-LAN-hotspot"
 TYPES = {"802-3-ethernet": "ethernet", "802-11-wireless": "wifi"}
 NM = ("org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager")
 
@@ -109,6 +111,11 @@ def wifi_security(form: dict) -> list[str]:
     return ["wifi-sec.key-mgmt", "sae" if only_wpa3 else "wpa-psk", "wifi-sec.psk", password]
 
 
+def check_wifi(form: dict) -> tuple[str, list[str]]:
+    """The name and the nmcli properties of a network to add. Raises NetworkError."""
+    return check_ssid(form.get("ssid")), [*wifi_security(form), *ip_settings(form)]
+
+
 class Network:
     """Blocking; the web interface calls it in a thread."""
 
@@ -169,7 +176,7 @@ class Network:
 
     def devices(self) -> list[dict]:
         found = []
-        for name, kind, state in self._table("DEVICE,TYPE,STATE", "device", "status"):
+        for name, kind, state, connection in self._table("DEVICE,TYPE,STATE,CONNECTION", "device", "status"):
             if kind not in ("ethernet", "wifi"):
                 continue
             values = self._values("IP4.ADDRESS,IP4.GATEWAY", "device", "show", name)
@@ -179,6 +186,7 @@ class Network:
                     "name": name,
                     "type": kind,
                     "state": state,
+                    "hotspot": connection == HOTSPOT,
                     "address": address,
                     "netmask": netmask(prefix),
                     "gateway": values.get("IP4.GATEWAY", ""),
@@ -199,6 +207,14 @@ class Network:
             "country": self.country(),
             "confirm": self.confirm_seconds(),
         }
+
+    def exists(self, name: str) -> bool:
+        return [name] in self._table("NAME", "connection", "show")
+
+    def has_wifi(self) -> bool:
+        """Whether there are saved Wi-Fi networks, apart from the Pi's own."""
+        rows = self._table("NAME,TYPE", "connection", "show")
+        return any(TYPES.get(kind) == "wifi" and name != HOTSPOT for name, kind in rows)
 
     def scan(self) -> list[dict]:
         """The networks in range, the strongest first, each name once."""
@@ -307,8 +323,7 @@ class Network:
 
     def add_wifi(self, form: dict) -> None:
         """Saves a network; with ``connect`` also joins it, and forgets it again if that fails."""
-        ssid = check_ssid(form.get("ssid"))
-        settings = [*wifi_security(form), *ip_settings(form)]
+        ssid, settings = check_wifi(form)
         if form.get("hidden") is True:
             settings += ["wifi.hidden", "yes"]
         old = [p for p in self.profiles() if p["type"] == "wifi"]
