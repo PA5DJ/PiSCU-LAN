@@ -432,8 +432,8 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
   so that is the default and the highest choice.
 - **Scope in the browser**: spectrum and waterfall of the main receiver, about 10 frames per second,
   also without a client connected. The VFO frequency, a frequency axis, the span and the
-  scope mode come from the frame itself (section 8, question 2). On the FTDX101 it shows the receiver the
-  panel works on, MAIN or SUB.
+  scope mode come from the frame itself (section 8, question 2). On the FTDX101 it shows MAIN, SUB or
+  both: the web socket sends one message per receiver.
 - **Automatic tests** (`.github/workflows/test.yml`): the unit tests on Linux, and the installer on
   a 64-bit ARM machine with systemd, followed by the wizard, a client login, network changes with
   a real NetworkManager, a second install, a hanging daemon and the update button. The radio is simulated there, and the hardware (PIO, USB) is not covered.

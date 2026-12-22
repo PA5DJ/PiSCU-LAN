@@ -310,15 +310,18 @@ const COLOURS = Array.from({ length: 256 }, (_, level) => {
   const at = level / 255 * (stops.length - 1), i = Math.min(Math.floor(at), stops.length - 2);
   return stops[i].map((c, k) => c + (stops[i + 1][k] - c) * (at - i));
 });
-let lastFrame = "";
-let lastAxis = "";
+// The scopes: MAIN (or the only receiver) and SUB, each with its canvases and what it shows now.
+const scopePanes = ["", "-sub"].map((id, rx) => ({
+  rx, frame: $("scope-frame" + id), spectrum: $("spectrum" + id), axis: $("axis" + id), waterfall: $("waterfall" + id),
+  range: { low: 0, high: 0 }, lastFrame: "", lastAxis: "", // range: for tuning by a click on the spectrum
+}));
 
 // Labels under the spectrum, in MHz: the smallest step of 1, 2 or 5 that gives at most 8.
-function drawAxis(low, high) {
-  const axis = $("axis"), key = `${low}-${high}`;
+function drawAxis(pane, low, high) {
+  const axis = pane.axis, key = `${low}-${high}`;
   axis.hidden = !high;
-  if (!high || key === lastAxis) return;
-  lastAxis = key;
+  if (!high || key === pane.lastAxis) return;
+  pane.lastAxis = key;
   const span = high - low;
   let i = 0, step = 100;
   while (span / step > 8) step = [1, 2, 5][++i % 3] * 10 ** (2 + Math.floor(i / 3));
@@ -507,11 +510,11 @@ function rcStillPicture(row, vfo, low, high, mode, filter) {
   return [still, low - moved, high - moved];
 }
 
-function drawScope(row, vfo, low, high, passband) {
+function drawScope(pane, row, vfo, low, high, passband) {
   // The radio's levels are upside down. Spread what is above the noise over the full range.
   const noise = 255 - [...row].sort((a, b) => a - b)[row.length >> 1];
   const levels = [...row].map((v) => Math.max(0, Math.min(255, (255 - v - noise + 12) * 1.6)));
-  const top = $("spectrum"), g = top.getContext("2d"), fall = $("waterfall");
+  const top = pane.spectrum, g = top.getContext("2d"), fall = pane.waterfall;
   if (top.width !== row.length) top.width = fall.width = row.length; // 792 with a known range, else 850
   g.clearRect(0, 0, top.width, top.height);
   if (high && passband && passband[1] > low && passband[0] < high) { // the receive filter, in grey
@@ -545,14 +548,12 @@ function drawScope(row, vfo, low, high, passband) {
 const spanName = (hz) => (hz >= 1e6 ? `${hz / 1e6} MHz` : `${hz / 1e3} kHz`);
 
 const SCOPE_MODES = ["", "CENTER", "CURSOR", "FIX"];
-const SCOPE_HEAD = 24; // frame, VFO, low, high (4 bytes each, big-endian), mode, audio points, 2 spare, filter centre
+const SCOPE_HEAD = 24; // frame, VFO, low, high (4 bytes each, big-endian), mode, audio points, receiver, 1 spare, filter centre
 
 // The scope streams only while the panel has control: Start control starts it (and the sound),
 // Stop control ends both.
 let scopeOn = false;
 const scopeShown = () => scopeOn && !$("radio").hidden;
-let scopeRx = 0; // whose waterfall is on the screen: MAIN or SUB
-let scopeRange = { low: 0, high: 0 }; // for tuning by a click on the spectrum
 
 function scopeRun(on) {
   if (on === scopeOn) return;
@@ -569,29 +570,98 @@ function scopeRun(on) {
 }
 
 function scopeBlank() {
-  lastFrame = "";
   if ($("rc-passband")) $("rc-passband").hidden = true;
-  scopeRange = { low: 0, high: 0 };
-  drawAxis(0, 0);
-  for (const canvas of [$("spectrum"), $("waterfall")]) canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+  for (const pane of scopePanes) {
+    pane.lastFrame = "";
+    pane.range = { low: 0, high: 0 };
+    drawAxis(pane, 0, 0);
+    for (const canvas of [pane.spectrum, pane.waterfall]) canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+  }
   $("no-scope").textContent = "Start control to show the scope.";
   $("no-scope").hidden = false;
 }
 
-function showScope(row, frame, vfo, low, high, mode, filter, af) {
-  if (rig && scopeRx !== rcRx()) { // MAIN and SUB each have a picture of their own
-    scopeRx = rcRx();
-    $("waterfall").getContext("2d").clearRect(0, 0, $("waterfall").width, $("waterfall").height);
-  }
-  [row, low, high] = rcStillPicture(row, vfo, low, high, mode, filter);
-  scopeRange = { low, high };
+function showScope(row, frame, vfo, low, high, mode, filter, af, rx = 0) {
+  const pane = scopePanes[rx], fresh = row.length > 0 && frame !== pane.lastFrame;
+  pane.lastFrame = frame;
   $("no-scope").hidden = row.length > 0;
-  drawAxis(low, high);
-  if (row.length && frame !== lastFrame) {
-    drawScope(row, vfo, low, high, rcPassband(filter, vfo));
-    drawAudio(af, filter && vfo ? Math.abs(filter - vfo) : 0);
+  // The filter window shows the receiver the keys act on, whichever scopes are shown.
+  if (fresh && rx === rcRx()) drawAudio(af, filter && vfo ? Math.abs(filter - vfo) : 0);
+  rcFor(rx, () => {
+    [row, low, high] = rcStillPicture(row, vfo, low, high, mode, filter);
+    pane.range = { low, high };
+    if (pane.frame.hidden) return;
+    drawAxis(pane, low, high);
+    if (fresh) drawScope(pane, row, vfo, low, high, rcPassband(filter, vfo));
+  });
+}
+
+// Which scopes of an FTDX101 are shown: "main", "sub" or "dual"; kept in this browser.
+let rcScopes = "dual";
+try { rcScopes = localStorage.getItem("rc-scopes") || "dual"; } catch { /* no storage: both */ }
+
+function rcScopeView(view) {
+  rcScopes = view;
+  try { localStorage.setItem("rc-scopes", view); } catch { /* not kept */ }
+  rcScopeLayout();
+  rcShow();
+}
+
+function rcScopeLayout() {
+  const two = rig.model.two_rx, shown = !two ? [true, false] : [rcScopes !== "sub", rcScopes !== "main"];
+  scopePanes.forEach((pane, rx) => {
+    if (pane.frame.hidden && shown[rx]) pane.waterfall.getContext("2d").clearRect(0, 0, pane.waterfall.width, pane.waterfall.height);
+    pane.frame.hidden = !shown[rx];
+  });
+  $("scopes").classList.toggle("dual", shown[0] && shown[1]);
+}
+
+// The span and mode of one scope; ``rx`` undefined for a radio with one receiver.
+function rcScopeKeys(span, mode, rx) {
+  const at = rx ? 1 : undefined; // MAIN's settings have no number in their name
+  span.replaceChildren(...RC_SPANS.map((hz, i) => rcEl("option", { value: i, textContent: spanName(hz) })));
+  span.onchange = () => rcSend({ set: "span", value: Number(span.value), rx: rx ?? 0 });
+  mode.onclick = () => rcSend({ set: "scope_mode", value: ((rv("scope_mode", at) ?? 0) + 1) % 3, rx: rx ?? 0 });
+  rigViews.push(() => {
+    const width = rv("span", at);
+    if (width !== undefined && document.activeElement !== span) span.value = width;
+    mode.textContent = ["CENTER", "CURSOR", "FIX"][rv("scope_mode", at) ?? 0];
+    span.disabled = mode.disabled = rcBusy();
+  });
+}
+
+// The bar above the scope; on an FTDX101 each scope has a head of its own: the receiver (press it to
+// work on that one), its span, its mode and its frequency.
+function rcScopeBar() {
+  const two = rig.model.two_rx;
+  $("rc-span-label").hidden = $("rc-smode").hidden = two;
+  $("rc-view").hidden = !two;
+  $("rc-view").replaceChildren();
+  for (const { frame } of scopePanes) {
+    frame.querySelector(".scope-head").hidden = !two;
+    frame.querySelector(".scope-head").replaceChildren();
   }
-  lastFrame = frame;
+  if (!two) {
+    rcScopeKeys($("rc-span"), $("rc-smode"));
+  } else {
+    for (const view of ["main", "sub", "dual"]) {
+      const key = rcEl("button", { type: "button", className: "rc-key", textContent: view === "dual" ? "BOTH" : view.toUpperCase() });
+      key.onclick = () => rcScopeView(view);
+      rigViews.push(() => { key.classList.toggle("on", rcScopes === view); key.setAttribute("aria-pressed", rcScopes === view); });
+      $("rc-view").append(key);
+    }
+    $("rc-view").prepend(rcEl("span", { textContent: "Scope" }));
+    for (const { rx, frame } of scopePanes) {
+      const name = rx ? "SUB" : "MAIN", span = rcEl("select"), hz = rcEl("output");
+      const mode = rcEl("button", { type: "button", className: "rc-key" });
+      span.setAttribute("aria-label", `Span of ${name}`);
+      rcScopeKeys(span, mode, rx);
+      rigViews.push(() => { hz.textContent = rcHz(rcFreq(rx)); });
+      frame.querySelector(".scope-head").append(
+        rcKey(name, () => rcSend({ set: "vfo", value: rx }), () => (rig.values.vfo === 1 ? 1 : 0) === rx), span, mode, hz);
+    }
+  }
+  rcScopeLayout();
 }
 
 // The Pi pushes each new frame over a web socket; without one the page asks ten times a second.
@@ -603,7 +673,8 @@ function scopeSocket() {
     const v = new DataView(event.data), audio = v.byteLength >= SCOPE_HEAD ? v.getUint8(17) : 0;
     const row = new Uint8Array(event.data, SCOPE_HEAD, Math.max(0, v.byteLength - SCOPE_HEAD - audio));
     const af = new Uint8Array(event.data, v.byteLength - audio, audio);
-    showScope(row, String(v.getUint32(0)), v.getUint32(4), v.getUint32(8), v.getUint32(12), SCOPE_MODES[v.getUint8(16)] || "", v.byteLength >= SCOPE_HEAD ? v.getUint32(20) : 0, af);
+    showScope(row, String(v.getUint32(0)), v.getUint32(4), v.getUint32(8), v.getUint32(12), SCOPE_MODES[v.getUint8(16)] || "", v.byteLength >= SCOPE_HEAD ? v.getUint32(20) : 0, af,
+      v.byteLength >= SCOPE_HEAD ? v.getUint8(18) : 0);
   };
   ws.onclose = (event) => {
     socket = null;
@@ -631,7 +702,7 @@ async function scope() {
       const header = (name) => Number(response.headers.get(name)) || 0;
       const frame = response.headers.get("X-Frame"), vfo = header("X-VFO");
       const low = header("X-Low"), high = header("X-High"), mode = response.headers.get("X-Mode");
-      showScope(row, frame, vfo, low, high, mode, header("X-Filter"));
+      showScope(row, frame, vfo, low, high, mode, header("X-Filter"), null, header("X-RX"));
       if (!row.length) wait = 1000;
       showError(null);
     }
@@ -704,7 +775,12 @@ function rcSend(request) {
 }
 
 const rv = (name, rx) => rig.values[rx === undefined ? name : name + rx];
-const rcRx = () => (rig.model.two_rx ? (rig.values.vfo === 1 ? 1 : 0) : 0); // the receiver the keys act on
+let rcAs = null; // drawing the scope of this receiver, whichever the keys act on
+const rcRx = () => (rig.model.two_rx ? rcAs ?? (rig.values.vfo === 1 ? 1 : 0) : 0); // the receiver the keys act on
+function rcFor(rx, draw) {
+  rcAs = rx;
+  try { draw(); } finally { rcAs = null; }
+}
 const rcSub = () => (rcRx() ? 1 : undefined); // for settings with a "1" in their name for SUB only (span1, tone1)
 const rcMode = (rx = rcRx()) => RC_MODE_OF[rv("mode", rx)] || ["USB", 0];
 const rcBusy = () => !rig.control || rig.user !== ""; // the keys work only after "Start control"
@@ -1278,21 +1354,12 @@ function rcBuild() {
     frame.dataset.tab = Object.keys(RC_TABS).find((tab) => RC_TAB_FRAMES[tab].includes(title)) ?? "";
   }
   rcTab(rcTabNow);
-  // The bar above the scope: span, mode and the tuning step.
-  const span = $("rc-span"), step = $("rc-step");
-  span.replaceChildren(...RC_SPANS.map((hz, i) => rcEl("option", { value: i, textContent: spanName(hz) })));
-  span.onchange = () => rcSend({ set: "span", value: Number(span.value), rx: rcRx() });
+  rcScopeBar();
+  const step = $("rc-step");
   if (!step.options.length) {
     step.append(...RC_STEPS.map((hz) => rcEl("option", { value: hz, textContent: hz >= 1000 ? `${hz / 1000} kHz` : `${hz} Hz` })));
     step.value = 100;
   }
-  $("rc-smode").onclick = () => rcSend({ set: "scope_mode", value: ((rv("scope_mode", rcSub()) ?? 0) + 1) % 3, rx: rcRx() });
-  rigViews.push(() => {
-    const width = rv("span", rcSub());
-    if (width !== undefined && document.activeElement !== span) span.value = width;
-    $("rc-smode").textContent = ["CENTER", "CURSOR", "FIX"][rv("scope_mode", rcSub()) ?? 0];
-    span.disabled = $("rc-smode").disabled = rcBusy();
-  });
 }
 
 function rcShow() {
@@ -1300,7 +1367,8 @@ function rcShow() {
   const control = rig.control, off = rig.user === "off";
   $("rc").classList.toggle("busy", !control);
   scopeRun(Boolean(control));
-  for (const canvas of [$("spectrum"), $("waterfall")]) canvas.title = control ? "Click to tune, scroll to step" : "";
+  for (const canvas of scopePanes.flatMap((pane) => [pane.spectrum, pane.waterfall]))
+    canvas.title = control ? "Click to tune, scroll to step" : "";
   const start = $("rc-start"), power = $("rc-power"), status = $("rc-status");
   start.textContent = control ? "Stop control" : "Start control";
   start.classList.toggle("on", Boolean(control));
@@ -1330,22 +1398,22 @@ $("rc-power").onclick = () => {
   rcSend({ set: "radio_power", value: on ? 0 : 1 });
 };
 
-// Click the spectrum or waterfall to tune there, turn the wheel over it to step.
-for (const id of ["spectrum", "waterfall"]) {
-  $(id).addEventListener("click", (event) => {
+// Click the spectrum or waterfall to tune that receiver there, turn the wheel over it to step.
+for (const pane of scopePanes) for (const canvas of [pane.spectrum, pane.waterfall]) {
+  canvas.addEventListener("click", (event) => {
     if ($("radio").hidden || !rig) return;
     // The range the scope packets give; without one, in CENTER: the VFO in the middle of the span.
-    let { low, high } = scopeRange;
-    const span = RC_SPANS[rv("span", rcSub())], f = rcFreq();
-    if (!high && !rv("scope_mode", rcSub()) && span && f) [low, high] = [f - span / 2, f + span / 2];
+    let { low, high } = pane.range;
+    const at = pane.rx ? 1 : undefined, span = RC_SPANS[rv("span", at)], f = rcFreq(pane.rx);
+    if (!high && !rv("scope_mode", at) && span && f) [low, high] = [f - span / 2, f + span / 2];
     if (!high) return;
     const box = event.currentTarget.getBoundingClientRect();
     const hz = low + (event.clientX - box.left) / box.width * (high - low);
-    rcTune(Math.round(hz / rcStep()) * rcStep());
+    rcTune(Math.round(hz / rcStep()) * rcStep(), undefined, pane.rx);
   });
-  $(id).addEventListener("wheel", (event) => {
+  canvas.addEventListener("wheel", (event) => {
     if ($("radio").hidden || !rig) return;
-    rcWheelTune(event, `scope${rcRx()}`, rcFreq());
+    rcWheelTune(event, `scope${pane.rx}`, rcFreq(pane.rx), undefined, pane.rx);
   }, { passive: false });
 }
 

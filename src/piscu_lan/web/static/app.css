@@ -39,7 +39,7 @@
   --line: #3d1611; --brand: #4a120b; --warn: #ff7a4d; --good: #d8794a; --focus: #ff4a2e; --accent: #c4452f;
 }
 :root[data-theme="night"] #radio { --on: #6b2216; --key: #1c0807; --keyline: #4a1a14; }
-:root[data-theme="night"] :is(canvas, #axis, .rc-bar, .rc-rxtx .on, #rc-start.on, #rc-ptt-key, .pinout svg) {
+:root[data-theme="night"] :is(canvas, .axis, .rc-bar, .rc-rxtx .on, #rc-start.on, #rc-ptt-key, .pinout svg) {
   filter: grayscale(1) sepia(1) saturate(6) hue-rotate(-38deg) brightness(.75);
 }
 :root[data-theme="night"] .rc-vfo .name { color: var(--ink); }
@@ -142,11 +142,11 @@ dd { font-weight: 600; overflow-wrap: anywhere; }
 pre { margin: 0; height: 280px; overflow: auto; padding: 12px; border: 1px solid var(--line); border-radius: 6px; font: 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 progress { display: block; width: 100%; max-width: 560px; height: 14px; margin: 16px 0; accent-color: var(--brand); }
 canvas { display: block; width: 100%; background: #04141a; }
-#spectrum { height: 180px; }
-#waterfall { height: 280px; }
-#axis { position: relative; height: 22px; background: #04141a; border-top: 1px solid #1d3a42; color: #9fc3cb; font: 12px/22px ui-monospace, Consolas, monospace; overflow: hidden; }
-#axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
-#axis span::before { content: ""; position: absolute; left: 50%; top: -1px; height: 5px; border-left: 1px solid #9fc3cb; }
+.spectrum { height: 180px; }
+.waterfall { height: 280px; }
+.axis { position: relative; height: 22px; background: #04141a; border-top: 1px solid #1d3a42; color: #9fc3cb; font: 12px/22px ui-monospace, Consolas, monospace; overflow: hidden; }
+.axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.axis span::before { content: ""; position: absolute; left: 50%; top: -1px; height: 5px; border-left: 1px solid #9fc3cb; }
 code { overflow-wrap: anywhere; }
 #update-list { max-width: 720px; margin: 0; padding-left: 20px; }
 #update-list li + li { margin-top: 6px; }
@@ -158,9 +158,9 @@ code { overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------- radio panel (ShackAssistant's Radio Control layout) */
 main:has(> #radio:not([hidden])) { max-width: 1600px; }
-#radio #scope-frame { padding: 0; border-radius: 0; }
-#radio #spectrum { height: 140px; cursor: crosshair; }
-#radio #waterfall { height: 180px; cursor: crosshair; }
+#radio .scope-frame { padding: 0; border-radius: 0; }
+#radio .spectrum { height: 140px; cursor: crosshair; }
+#radio .waterfall { height: 180px; cursor: crosshair; }
 /* The passband window in the Filter frame: the audio spectrum, the filter in red, its width under it. */
 #rc-passband { margin-bottom: 6px; }
 #rc-passband canvas { height: 80px; border: 1px solid var(--keyline); }
@@ -169,6 +169,20 @@ main:has(> #radio:not([hidden])) { max-width: 1600px; }
 .rc-scopebar label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; font-size: 14px; }
 .rc-scopebar select { display: inline-block; width: auto; min-height: 32px; margin: 0; padding: 2px 6px; font-size: 14px; }
 .rc-scopebar #rc-full { margin-left: auto; }
+/* The FTDX101: MAIN and SUB, one of them or both; side by side where there is room. */
+.rc-view { display: flex; gap: 4px; }
+.rc-view[hidden] { display: none; }
+.rc-view .rc-key { min-width: 58px; }
+.scope-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px; }
+.scope-head[hidden] { display: none; }
+.scope-head .rc-key { min-width: 58px; }
+.scope-head output { margin-left: auto; font: 15px ui-monospace, Consolas, monospace; }
+.scope-head select { display: inline-block; width: auto; min-height: 32px; margin: 0; padding: 2px 6px; font-size: 14px; }
+.scopes.dual .scope-frame + .scope-frame { margin-top: 6px; }
+@media (min-width: 1100px) {
+  .scopes.dual { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .scopes.dual .scope-frame + .scope-frame { margin-top: 0; }
+}
 /* The warning before the tuner transmits. */
 #rc-warn { max-width: min(480px, 92vw); padding: 20px 22px; color: var(--ink); background: var(--panel);
   border: 3px solid var(--warn); border-radius: 10px; box-shadow: 0 10px 40px #000a; }
@@ -184,10 +198,13 @@ main:has(> #radio:not([hidden])) { max-width: 1600px; }
 #radio:fullscreen { display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; overflow-y: auto;
   padding: 10px 14px; background: var(--bg); color: var(--ink); }
 #radio:fullscreen > * { flex: 0 0 auto; }
-#radio:fullscreen > #scope-frame { flex: 1 1 0; min-height: 260px; display: flex; flex-direction: column; }
-#radio:fullscreen #spectrum { flex: 2 1 0; min-height: 90px; height: auto; }
-#radio:fullscreen #waterfall { flex: 3 1 0; min-height: 120px; height: auto; }
-#radio:fullscreen #axis { flex: 0 0 auto; }
+#radio:fullscreen > .scopes { flex: 1 1 0; min-height: 260px; display: flex; flex-direction: column; gap: 6px; }
+#radio:fullscreen .scope-frame:not([hidden]) { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+#radio:fullscreen > .scopes.dual { min-height: 480px; }
+@media (min-width: 1100px) { #radio:fullscreen > .scopes.dual { min-height: 260px; flex-direction: row; } }
+#radio:fullscreen .spectrum { flex: 2 1 0; min-height: 90px; height: auto; }
+#radio:fullscreen .waterfall { flex: 3 1 0; min-height: 120px; height: auto; }
+#radio:fullscreen .axis { flex: 0 0 auto; }
 #radio { --on: light-dark(#96dc96, #3f8f4f); --key: light-dark(#f0f0f0, #2a3a3f); --keyline: light-dark(#a0a0a0, #56686d); }
 .rc { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; font: 13px/1.3 Arial, system-ui, sans-serif; }
 .rc-row { display: flex; gap: 6px; align-items: stretch; }
@@ -314,8 +331,8 @@ main:has(> #radio:not([hidden])) { max-width: 1600px; }
   #radio .rc-volume input { flex: 1; width: auto; }
   #rc-status { flex-basis: 100%; font-size: 13px; }
   .rc-scopebar { gap: 4px 8px; }
-  #radio #spectrum { height: 90px; }
-  #radio #waterfall { height: 110px; }
+  #radio .spectrum { height: 90px; }
+  #radio .waterfall { height: 110px; }
   .rc { font-size: 14px; }
   .rc-row { display: contents; }
   .rc fieldset { order: 3; flex: none !important; }

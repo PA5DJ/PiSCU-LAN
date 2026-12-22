@@ -402,7 +402,7 @@ Pi, alles op poort 80 naar HTTPS).
   SOURCE (MIC, USB, REAR, AUTO), de FTDX101 ook PROC TYPE (COMP of AMC).
 - `PR0`/`PR1` nemen volgens Hamlib ook op deze radio's 0/1, niet het 1/2 uit de handleiding.
 - FT-710: RIT, XIT en offset met `CF`; `AC003` start een tune, `AC000` stopt hem; ook de 4 m-band (`BS11`).
-- FTDX101: scope (`SS1x`), antenne, toon en shift ook voor SUB; de scope toont de gekozen ontvanger.
+- FTDX101: scope (`SS1x`), antenne, toon en shift ook voor SUB; de scope toont MAIN, SUB of beide.
 - `SH`: RTTY, PSK en DATA hebben op alle drie de kolom van CW (FTDX10 en FT-710 tot 4000 Hz, FTDX101 tot 3000 Hz).
 
 Op een echte FTDX101 of FT-710 na te kijken: het scopebereik in CURSOR en FIX, de scope van de FT-710 als geheel,

@@ -227,16 +227,26 @@
         own MIC gain, processor and EQ are under TX. TEST opens the microphone without transmitting.</p>
     </div>
     <div class="rc-scopebar">
-      <label>Span <select id="rc-span"></select></label>
+      <div id="rc-view" class="rc-view" role="group" aria-label="Scopes shown" hidden></div>
+      <label id="rc-span-label">Span <select id="rc-span"></select></label>
       <button type="button" id="rc-smode" class="rc-key">CENTER</button>
       <label>Step <select id="rc-step"></select></label>
       <button type="button" id="rc-full" class="rc-key" title="Full screen (Esc to leave)" hidden>⛶ Full screen</button>
     </div>
     <p id="no-scope" class="hint">Waiting for scope data…</p>
-    <div class="frame" id="scope-frame">
-      <canvas id="spectrum" width="850" height="200" role="img" aria-label="Spectrum"></canvas>
-      <div id="axis" aria-hidden="true" hidden></div>
-      <canvas id="waterfall" width="850" height="300" role="img" aria-label="Waterfall, newest at the top"></canvas>
+    <div id="scopes" class="scopes">
+      <div class="frame scope-frame" id="scope-frame">
+        <div class="scope-head" hidden></div>
+        <canvas id="spectrum" class="spectrum" width="850" height="200" role="img" aria-label="Spectrum"></canvas>
+        <div id="axis" class="axis" aria-hidden="true" hidden></div>
+        <canvas id="waterfall" class="waterfall" width="850" height="300" role="img" aria-label="Waterfall, newest at the top"></canvas>
+      </div>
+      <div class="frame scope-frame" id="scope-frame-sub" hidden>
+        <div class="scope-head" hidden></div>
+        <canvas id="spectrum-sub" class="spectrum" width="850" height="200" role="img" aria-label="Spectrum of SUB"></canvas>
+        <div id="axis-sub" class="axis" aria-hidden="true" hidden></div>
+        <canvas id="waterfall-sub" class="waterfall" width="850" height="300" role="img" aria-label="Waterfall of SUB, newest at the top"></canvas>
+      </div>
     </div>
     <div id="rc" class="rc"></div>
     <dialog id="rc-warn" aria-labelledby="rc-warn-title">
