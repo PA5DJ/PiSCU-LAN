@@ -1,7 +1,7 @@
 # PiSCU-LAN: design of an open SCU-LAN10 replacement
 
-Status: built, and in use on a Raspberry Pi 5 with an FTDX10 (December 2026). Section 7 says what is
-still to be confirmed on a radio.
+Status: built, and in use with an FTDX10 on a Raspberry Pi 5; rig control also on a Pi Zero 2 W, 3 and 4
+(December 2026). Section 7 says what is still to be confirmed on a radio.
 
 ## 1. Goal
 
@@ -303,11 +303,11 @@ port, accounts. Passwords are stored as a SHA-256 hash, although they cross the 
 | RX audio | Yaesu's software, ShackAssistant | |
 | Scope from the ACC socket | 25 frames per second, none lost | FTDX101D/MP |
 | Scope from the FT4222 | | FT-710 |
-| Rig control in the browser | FTDX10; also on a Pi Zero 2 W, 3 and 4 | FTDX101D/MP, FT-710 (from their CAT manuals, simulated radio only) |
+| Rig control in the browser | Yes, without transmitting by PTT; also on a Pi Zero 2 W, 3 and 4 | Microphone and PTT; FTDX101D/MP and FT-710 (from their CAT manuals, simulated radio only) |
 | TX audio and PTT safety | Transmitting and TX audio over the network | The PTT safety limits; tested with the simulated radio only |
 | Radio on and off through CAT | On (`PS1;`) | Off (`PS0;`) |
 | CAT over Bluetooth | Pairing and CAT | Transmitting, a lost link |
-| SD card image, wizard, update | Yes | |
+| SD card image, wizard, update, Wi-Fi hotspot | Yes | |
 
 ### Server
 

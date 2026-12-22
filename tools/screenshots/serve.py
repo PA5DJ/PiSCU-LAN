@@ -3,7 +3,10 @@
 Runs on any computer: the parts that need a Raspberry Pi (the Pi model, the network, Bluetooth,
 SSH, updates) answer with fixed example values. Started by shoot.py; by hand:
 
-    .venv/bin/python tools/screenshots/serve.py WORKDIR
+    .venv/bin/python tools/screenshots/serve.py WORKDIR [MODEL]
+
+With a MODEL, such as FTDX101MP, it is already set up for that radio: no wizard, and a login of its own
+(ACCOUNT below), for this example server only.
 """
 
 import asyncio
@@ -16,6 +19,7 @@ from types import SimpleNamespace
 from piscu_lan import detect, settings, ssh
 from piscu_lan.audio import SimulatedAudio
 from piscu_lan.cat import SimulatedRadio
+from piscu_lan.protocol.messages import SCOPE_LAYOUTS
 from piscu_lan.scope import SimulatedScope
 from piscu_lan.server.udp import ScuLanServer
 from piscu_lan.web import app as web_app
@@ -30,6 +34,8 @@ port = {PORT}
 bind = "127.0.0.1"
 setup_minutes = 30
 """
+
+ACCOUNT = ("operator", "a long password")
 
 log = logging.getLogger("piscu_lan")
 
@@ -80,23 +86,33 @@ FOUND = {"port": "/dev/ttyUSB0", "baudrate": 38400, "id": "0761", "model": "FTDX
 
 
 class ExampleScope(SimulatedScope):
-    """The simulated picture with what an FTDX10 frame tells besides: the range (20 kHz CENTER around
-    the simulated radio's 14.074 MHz, USB) and an audio spectrum with a 1000 Hz tone."""
+    """The simulated picture with what a radio's frame tells besides: the range (20 kHz CENTER around
+    the filter, USB) and an audio spectrum with a 1000 Hz tone, for each receiver."""
 
-    VFO = 14_074_000
-    FILTER = VFO + 1_500  # USB, no IF shift
+    VFO = (14_074_000, 7_074_000)  # the simulated radio's
+
+    def __init__(self, model: str, **kw) -> None:
+        super().__init__(**kw)
+        self.layouts = SCOPE_LAYOUTS[model]
 
     def next_frame(self) -> bytes:
         frame = bytearray(super().next_frame())
-        frame[0x0BD6] = 0x04  # span 20 kHz, CENTER
-        frame[0x0BDA:0x0BDE] = self.FILTER.to_bytes(4, "big")
-        frame[0x0BDE:0x0BE2] = self.VFO.to_bytes(4, "big")
-        frame[0x0BE2:0x0BE6] = self.FILTER.to_bytes(4, "big")  # CENTER draws around the filter
-        frame[0x0BE6:0x0BEA] = (self.FILTER - 10_000).to_bytes(4, "big")
-        rng = self._rng  # inverted like the row: 0 is the strongest
-        af = [255] + [max(0, min(255, 140 + rng.randint(-12, 12) - (60 if 15 <= i <= 120 else 0))) for i in range(1, 200)]
-        af[47:52] = [30, 12, 5, 12, 30]
-        frame[1700:1900] = bytes(af)
+        rng = self._rng
+        for layout, vfo in zip(self.layouts, self.VFO):
+            if layout.row:  # SUB: the same signals the other way round
+                frame[layout.row : layout.row + 850] = bytes(reversed(frame[:850]))
+            middle = vfo + 1_500  # USB, no IF shift; CENTER draws around the filter
+            frame[layout.span] = 0x04  # 20 kHz, CENTER
+            for at, hz in ((layout.filter, middle), (layout.centre, middle), (layout.left, middle - 10_000)):
+                frame[at : at + 4] = hz.to_bytes(4, "big")
+            if layout.vfo_bcd:
+                frame[layout.vfo : layout.vfo + 5] = bytes.fromhex(f"{vfo:010d}")
+            else:
+                frame[layout.vfo : layout.vfo + 4] = vfo.to_bytes(4, "big")
+            # Inverted like the row: 0 is the strongest.
+            af = [255] + [max(0, min(255, 140 + rng.randint(-12, 12) - (60 if 15 <= i <= 120 else 0))) for i in range(1, 200)]
+            af[47:52] = [30, 12, 5, 12, 30]
+            frame[layout.af : layout.af + 200] = bytes(af)
         return bytes(frame)
 
 
@@ -104,7 +120,7 @@ def build(cfg):
     # What a Pi logs; the radio, audio and scope are simulated all the same.
     log.info("RX audio: %s, TX audio: %s, scope: %s", cfg.audio.source, cfg.audio.tx, cfg.scope.source)
     return ScuLanServer(cfg.server, SimulatedRadio(cfg.radio.model), audio=SimulatedAudio(),
-                        scope=ExampleScope(fps=cfg.scope.max_fps))
+                        scope=ExampleScope(cfg.radio.model, fps=cfg.scope.max_fps))
 
 
 class ExampleApp(WebApp):
@@ -152,10 +168,11 @@ class ExampleApp(WebApp):
         return Response.json({})
 
 
-async def main(workdir: Path) -> None:
+async def main(workdir: Path, model: str = "") -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
     path = workdir / "piscu-lan.toml"
-    path.write_text(CONFIG)
+    account = '\n[radio]\nmodel = "%s"\n\n[[account]]\nusername = "%s"\npassword = "%s"\n' % (model, *ACCOUNT)
+    path.write_text(CONFIG + (account if model else ""))
     app = ExampleApp(path, build, probe=lambda: FOUND)
     await app.start()
     try:
@@ -165,4 +182,4 @@ async def main(workdir: Path) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main(Path(sys.argv[1])))
+    asyncio.run(main(Path(sys.argv[1]), *sys.argv[2:3]))

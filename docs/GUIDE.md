@@ -27,7 +27,7 @@ The pictures were made with a simulated radio and example addresses. Yours will 
 
 - **USB cable:** CAT and sound, both ways. Always needed.
 - **ACC cable:** the spectrum scope of the FTDX10 and FTDX101 only. You can leave it out and add it later.
-  The FT-710 sends its scope over USB.
+  The FT-710 sends its scope over USB; for that, FTDI's libft4222 must be installed on the Pi.
 - The drawing shows which pin goes where, not where the pins sit in the round plug. Use the numbers
   moulded in the plug or the drawing in the radio's manual. The solder side is the mirror image of the front.
 - Before connecting the Pi, check with a multimeter that none of the three wires carries 13.8 V.
@@ -126,7 +126,7 @@ Enter the values of the last step in Yaesu's SCU-LAN10 software, ShackAssistant 
 | Send / receive buffer | 200 ms / 100 ms |
 
 One client can be connected at a time, and none while someone has the radio under **Rig control** in the browser.
-[What has been tried](../README.md#status) is in the README.
+The README has a table of [what has been tested](../README.md#status).
 
 **Do the first transmission into a dummy load,** and check that the log on the Status page says
 "transmitting". Also set the radio's own TX TIME OUT TIMER.
@@ -166,14 +166,17 @@ peaks around −6 dBFS. Browsers give the microphone only to a secure page, so o
 
 **Controls.** Under the scope, as on the radio:
 
-- **Band**, **Mode** and **VFO**: A/B, A=B, A⇄B and SPLIT. **Meters**: power, ALC, SWR, compression, drain current
+- **Band**, and **Mode** with the radio's own modes, such as CW-L and CW-U, RTTY-L and RTTY-U.
+- **VFO**: A/B, A=B, A⇄B and SPLIT. **Meters**: power, ALC, SWR, compression, drain current
   and supply voltage.
 - **RF**: preamp (off, AMP1, AMP2), attenuator, IP+, and the internal tuner (below). The FTDX101 also has **ANT**.
 - **Receive**: AF and RF gain, squelch, AGC, noise blanker and noise reduction.
 - **Transmit**: power, mic gain, processor, monitor, VOX and EQ. **MIC SET**, **EQ SET** and **VOX SET** open the
   radio's menus for them.
-- **Filter**: width, shift, notch, auto notch (AN, the radio's DNF), manual notch (MN) and the roofing filter. The little window shows
-  the sound as the radio hears it: the red line is the receive filter, the grey shape the roofing filter.
+- **Filter**: width, shift, notch, auto notch (AN, the radio's DNF), manual notch (MN) and the
+  roofing filter. **Pitch** is the CW pitch. **↺** beside a slider puts it back to its standard value. The little window
+  shows the sound as the radio hears it: the red line is the receive filter, the grey shape the roofing filter. The
+  orange lines mark the pitch (P) in CW, and mark and space (M and S) in RTTY.
 - **RIT/XIT**, and for FM **Duplex/Tone**.
 - **PTT**: hold it, or the space bar, to transmit with the browser's microphone. Release it and the radio receives
   again; so does it when the page loses the focus or the link is lost, and after the longest transmission set under
@@ -188,11 +191,20 @@ first ask:
 Using an external tuner or an amplifier, set them for this first: bypass or switch off the amplifier, and check the
 antenna and the power. Switching off and stopping a tune never ask.
 
-**FTDX101 and FT-710.** The panel fits itself to the model chosen under **Configuration**. The FTDX101 has a VFO,
-S meter, gains and band keys for both receivers. **MAIN** and **SUB** choose which one the other keys and the
-filter window work on; **DUAL** lets you hear both. **Scope** above the picture shows the scope of MAIN, of SUB or of
-**BOTH**, side by side on a wide screen. Each has its own span and mode, and a click tunes that receiver. The FT-710 has no roofing filter to choose, and an **AUTO**
-input. Both panels follow Yaesu's CAT manuals and have not been tried on a real radio yet.
+Keys and sliders that do nothing in the chosen mode are grey.
+
+**FTDX101.** The panel fits itself to the model chosen under **Configuration**. For the FTDX101 it has a VFO, S meter,
+gains and band keys for both receivers. **MAIN** and **SUB** choose which one the other keys and the filter window work
+on; **DUAL** lets you hear both.
+
+**Scope** above the picture shows the scope of **MAIN**, of **SUB** or of **BOTH**: side by side on a wide screen, else
+one above the other. Each has its own span and mode, and a click tunes that receiver.
+
+![Rig control for an FTDX101: the scopes of MAIN and SUB side by side](images/radio-ftdx101.png)
+
+**FT-710.** It has no roofing filter to choose, and **MIC SET** has an **AUTO** input.
+
+The panels for the FTDX101 and FT-710 follow Yaesu's CAT manuals and have not been tried on a real radio yet.
 
 On a phone the VFO stays at the top and the other groups are tabs.
 
@@ -281,6 +293,7 @@ from `main` again.
 | The setup is closed | Unplug the Pi, plug it in again and open the page within 30 minutes |
 | The radio is not found | Switch the radio on. Try another USB cable: some only charge. Check CAT-1 RATE in the radio's menu |
 | No scope | Check the link between ACC pins 11 and 12: without it the radio sends nothing. Then the wires to CLOCK, DATA 2 and GND |
+| No scope on an FT-710 | Set SCU-LAN10 to ON in the radio's menu, and install FTDI's libft4222 on the Pi. The log says so when it is missing |
 | The sound stutters | Use a network cable instead of Wi-Fi. The log on the Status page says on which side it stuttered |
 | Bluetooth cannot be switched on | Update PiSCU-LAN. Or, on the Pi: `sudo rfkill unblock bluetooth` |
 | No login on the Pi itself | Switch on SSH under Network and log in as `pi` with `pisculan` |

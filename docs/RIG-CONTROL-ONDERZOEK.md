@@ -1,7 +1,7 @@
 # Onderzoek: volledige rig control en audio in de webinterface
 
-Status: onderzoek, december 2026 (bijgewerkt 20 december met nieuwe metingen uit ShackAssistant). Er is nog niets van
-gebouwd. Dit verslag beschrijft hoe PiSCU-LAN naast het
+Status: onderzoek van december 2026, inmiddels gebouwd (zie de statusteksten per stap). Wat op een echte radio getest
+is, staat in de tabel in `README.md`. Dit verslag beschrijft hoe PiSCU-LAN naast het
 scope-venster volledige bediening van de radio in de browser kan krijgen, zoals ShackAssistant die heeft, en hoe RX- en
 TX-audio via de browser kunnen lopen.
 

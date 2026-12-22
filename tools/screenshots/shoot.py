@@ -7,6 +7,7 @@ Needs Playwright (pip install playwright) and Microsoft Edge or Chrome. From the
 
     python tools/screenshots/shoot.py                 # Edge
     python tools/screenshots/shoot.py --browser chrome
+    python tools/screenshots/shoot.py --only rig      # only the pictures of rig control
 """
 
 import argparse
@@ -23,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs" / "images"
 HERE = Path(__file__).resolve().parent
 HOSTNAME, PORT = "piscu-lan", 8090  # as in serve.py
+ACCOUNT = ("operator", "a long password")  # as in serve.py
 URL = f"http://{HOSTNAME}.local:{PORT}/"
 PYTHON = ROOT / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 
@@ -40,19 +42,26 @@ def wait_for_server() -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--browser", default="msedge", help="msedge or chrome")
+    ap.add_argument("--only", choices=["rig"], help="only the pictures of rig control")
     args = ap.parse_args()
+    if args.only != "rig":
+        run(args.browser, shoot_all)
+    run(args.browser, shoot_rig, "FTDX10")
+    run(args.browser, shoot_two_scopes, "FTDX101MP")
 
+
+def run(channel: str, shoot, *model: str) -> None:
     with tempfile.TemporaryDirectory() as work:
-        server = subprocess.Popen([str(PYTHON), str(HERE / "serve.py"), work], cwd=ROOT)
+        server = subprocess.Popen([str(PYTHON), str(HERE / "serve.py"), work, *model], cwd=ROOT)
         try:
             wait_for_server()
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(
-                    channel=args.browser,
+                    channel=channel,
                     args=[f"--host-resolver-rules=MAP {HOSTNAME}.local 127.0.0.1"],
                 )
                 page = browser.new_page(viewport={"width": 1080, "height": 600}, color_scheme="light")
-                shoot_all(page)
+                shoot(page)
                 browser.close()
         finally:
             server.terminate()
@@ -67,6 +76,37 @@ def shot(page, name: str, full: bool = True) -> None:
 
 def submit(page, step: int) -> None:
     page.locator(f'form[data-step="{step}"] footer button:not([data-back])').click()
+
+
+def start_control(page, width: int, height: int) -> None:
+    """Log in on a server started with a model and take the radio, on a computer screen."""
+    page.set_viewport_size({"width": width, "height": height})
+    page.goto(URL)
+    login = {"username": ACCOUNT[0], "password": ACCOUNT[1]}
+    assert page.evaluate("""async (login) => (await fetch("/api/login", {method: "POST",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify(login)})).ok""", login)
+    page.goto(URL + "#radio")
+    page.reload()
+    page.locator("#rc-start").click()
+    page.get_by_role("button", name="Stop control").wait_for()
+    page.locator("#rc-passband canvas").wait_for()
+    page.wait_for_timeout(22000)  # the waterfall fills to the bottom
+
+
+def shoot_rig(page) -> None:
+    start_control(page, 1280, 800)
+    shot(page, "radio.png")
+
+    # The question before the tuner transmits.
+    page.locator("#rc .rc-key", has_text="TUNE").filter(has_not_text="TUNER").click()
+    page.locator("#rc-warn").wait_for()
+    page.evaluate("document.activeElement.blur()")
+    shot(page, "radio-tune.png", full=False)
+
+
+def shoot_two_scopes(page) -> None:
+    start_control(page, 1400, 800)
+    shot(page, "radio-ftdx101.png")
 
 
 def shoot_all(page) -> None:
@@ -108,24 +148,6 @@ def shoot_all(page) -> None:
     page.goto(URL + "#home")
     page.locator("#home-radio", has_text="FTDX10").wait_for()
     shot(page, "home.png")
-
-    # Rig control, wider: the panel as on a computer screen.
-    page.set_viewport_size({"width": 1280, "height": 800})
-    page.goto(URL + "#radio")
-    page.locator("#rc-start").click()
-    page.get_by_role("button", name="Stop control").wait_for()
-    page.locator("#rc-passband canvas").wait_for()
-    page.wait_for_timeout(22000)  # the waterfall fills to the bottom
-    shot(page, "radio.png")
-
-    # The question before the tuner transmits.
-    page.locator("#rc .rc-key", has_text="TUNE").filter(has_not_text="TUNER").click()
-    page.locator("#rc-warn").wait_for()
-    page.evaluate("document.activeElement.blur()")
-    shot(page, "radio-tune.png", full=False)
-    page.get_by_role("button", name="Cancel").click()
-    page.locator("#rc-start").click()  # stop control
-    page.set_viewport_size({"width": 1080, "height": 600})
 
     page.goto(URL + "#settings")
     page.locator("#s-header svg").wait_for()
