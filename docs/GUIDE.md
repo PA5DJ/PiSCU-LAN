@@ -43,7 +43,8 @@ A table of all 13 pins is in the [README](../README.md#wiring-the-13-pin-acc-soc
 write it to the card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (**Use custom**), put
 the card in the Pi and connect the network cable. Switch on the radio and the Pi, and wait two minutes. One
 image serves every Pi. Imager offers no OS customisation for it, and you need none: SSH can be switched on
-later under [Network](#network).
+later under [Network](#network). Without a network cable, as on a Zero 2 W, the Pi makes a
+[Wi-Fi hotspot](../README.md#without-a-network-cable) after a few minutes.
 
 **On an existing 64-bit Raspberry Pi OS:** log in on the Pi and run
 
@@ -157,6 +158,11 @@ where the radio is tuned. The FTDX101 and FT-710 show the picture without freque
 
 Set a fixed address for the cable or for each Wi-Fi network, and save several Wi-Fi networks in order of
 preference. Choose the Wi-Fi country first.
+
+When the Pi has no network for some minutes, it makes a Wi-Fi hotspot, `PiSCU-LAN-xxxx`, on which only this web
+interface can be reached, at <http://10.42.0.1>. The password is `pisculan`, unless the file
+`piscu-lan-hotspot.txt` on the SD card's `bootfs` partition gives another one. It goes away when there is a network
+again. With saved Wi-Fi networks, and nobody on the hotspot, it goes away for a moment every few minutes to try them.
 
 After a change of address this question stays in view until you answer it:
 

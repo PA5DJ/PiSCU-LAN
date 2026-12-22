@@ -91,7 +91,7 @@ You need a [Raspberry Pi 3, 4, 5 or Zero 2 W](#which-raspberry-pi). There are tw
 2. Write it to an SD card (8 GB or larger) with [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
    choose **Use custom** as the operating system. One image serves every Pi.
 3. Put the card in the Pi, connect it to your router **with a cable**, connect the radio and switch
-   both on. Wait two minutes.
+   both on. Wait two minutes. No cable, or a Zero 2 W? See [Without a network cable](#without-a-network-cable).
 4. Open <http://piscu-lan.local> in a browser, or the Pi's address from your router's device list.
 
 The image has no setup code, so do this within 30 minutes after switching the Pi on. After that the
@@ -101,6 +101,20 @@ Imager offers no OS customisation (user, SSH, Wi-Fi) for a custom image, and PiS
 it. For a terminal on the Pi, switch on SSH in the web interface under **Network**, then log in with
 `ssh pi@piscu-lan.local`, password `pisculan`, which you must change at the first login. A screen on the
 Pi may ask for a new user; you can ignore it.
+
+#### Without a network cable
+
+A few minutes after it starts without a network, the Pi makes a Wi-Fi network of its own.
+
+1. Join `PiSCU-LAN-xxxx` with a phone or computer, password `pisculan`. If the phone says that this network
+   has no internet, stay connected.
+2. Open <http://10.42.0.1> and go through the wizard. In step 4, set the country and add your own Wi-Fi network.
+3. The hotspot goes away. Join your own Wi-Fi again and open <http://piscu-lan.local>. If the Pi could not join,
+   for example because of a wrong password, the hotspot comes back and the page says why.
+
+The password is the same for everybody, so somebody nearby could get to the wizard before you. To prevent that,
+make a text file `piscu-lan-hotspot.txt` on the SD card's `bootfs` partition with a password of your own (8 to 63
+characters) before the first start.
 
 ### On an existing Raspberry Pi OS
 
@@ -122,6 +136,8 @@ updates.
   and for each Wi-Fi network. Several Wi-Fi networks can be saved, in order of preference. A changed
   address must be confirmed within 3 minutes, otherwise the old settings come back, so a mistake does
   not lock you out. A cable is better for the radio's sound than Wi-Fi.
+- **Wi-Fi hotspot:** comes back whenever the Pi has no network for some minutes, for example after a change
+  of router. It gives access to this web interface only, not to the radio. It can be switched off under **Network**.
 - **Users:** up to 10, each with a username of 4 to 32 and a password of 10 to 32 characters. One can be
   connected at a time, and each can change all settings.
 - **Radio menu:** the wizard lists the settings from Yaesu's SCU-LAN10 manual, such as CAT-1 RATE
@@ -198,7 +214,7 @@ pin that is high switches its LED on. The PiSCU-LAN HAT has these LEDs on board.
 | Pi pin | GPIO | LED | Shows |
 |---|---|---|---|
 | 15 | 22 | SCOPE | on: scope frames come in well; blinks: bits come in but the frames go wrong |
-| 13 | 27 | LAN/WIFI | on: network cable; blinks: Wi-Fi only; off: no network |
+| 13 | 27 | LAN/WIFI | on: network cable; blinks: Wi-Fi only, or the hotspot; off: no network |
 | 11 | 17 | BT | on: a device is connected over Bluetooth |
 | 9 | | GND | the cathodes of all three LEDs |
 

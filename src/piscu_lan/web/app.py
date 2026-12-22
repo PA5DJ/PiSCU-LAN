@@ -25,6 +25,7 @@ from pathlib import Path
 from .. import __version__, detect, settings, ssh
 from ..bluetooth import BluetoothError
 from ..config import Config, ConfigError, parse
+from ..hotspot import ADDRESS, INTERVAL, Hotspot
 from ..network import Network, NetworkError
 from ..protocol.messages import SCOPE_HIDDEN, scope_main_row, scope_range
 from ..probe import probe_radio
@@ -117,6 +118,7 @@ class WebApp:
         self.build = build
         self.probe = probe
         self.network = network or Network()
+        self.hotspot = Hotspot(self.network)
         self.data = settings.load_raw(path)
         self.config = parse(self.data)
         self.server: ScuLanServer | None = None
@@ -128,6 +130,8 @@ class WebApp:
         self._update_asked = 0.0  # time.time(); 0 = not since this program started
         self.newest = ""  # the newest commit on GitHub, as last seen
         self._watching: asyncio.Task | None = None
+        self._hotspotting: asyncio.Task | None = None
+        self._joining: asyncio.Task | None = None
         self._changing = asyncio.Lock()
         self._checking = asyncio.Lock()
         self._networking = asyncio.Lock()
@@ -167,11 +171,13 @@ class WebApp:
         else:
             await self._start_server()
         self._watching = asyncio.create_task(self._watch_updates(), name="update-check")
+        self._hotspotting = asyncio.create_task(self._watch_network(), name="hotspot")
 
     async def stop(self) -> None:
-        if self._watching is not None:
-            self._watching.cancel()
-            await asyncio.gather(self._watching, return_exceptions=True)
+        for task in (self._watching, self._hotspotting):
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
         if self._http is not None:
             self._http.close()
         await self._stop_server()
@@ -240,6 +246,7 @@ class WebApp:
     async def state(self, request: Request) -> Response:
         login = self._logged_in(request)
         state = {"new": self.new, "login": login, "version": __version__, "update": login and self.update_waits()}
+        state["hotspot"] = self.hotspot.active
         return Response.json(state | ({"setup": self.setup} if self.new else {}))
 
     def update_waits(self) -> bool:
@@ -434,7 +441,11 @@ class WebApp:
 
     async def get_network(self, request: Request) -> Response:
         def look() -> dict:
-            return self.network.overview() | {"countries": self.network.countries(), "hostname": socket.gethostname()}
+            hotspot = {"on": self.config.hotspot.enabled, "active": self.hotspot.active, "ssid": self.hotspot.ssid,
+                       "address": ADDRESS, "error": self.hotspot.error}
+            return self.network.overview() | {
+                "countries": self.network.countries(), "hostname": socket.gethostname(), "hotspot": hotspot,
+            }
 
         return Response.json(await self._net(look))
 
@@ -474,6 +485,8 @@ class WebApp:
         return Response.json({"confirm": seconds})
 
     async def wifi_scan(self, request: Request) -> Response:
+        if self.hotspot.active:  # the radio cannot search meanwhile
+            return Response.json({"networks": self.hotspot.seen})
         return Response.json({"networks": await self._net(self.network.scan)})
 
     async def _wifi(self, do: Callable, *args: object) -> Response:
@@ -482,7 +495,24 @@ class WebApp:
         return Response.json({})
 
     async def wifi_add(self, request: Request) -> Response:
-        return await self._wifi(self.network.add_wifi, request.json())
+        form = request.json()
+        if self.hotspot.active and form.get("connect") is True:
+            # This browser is on the hotspot, which has to go first: answer now, the result comes later.
+            await self._net(self.hotspot.check, form)
+            if self._joining is not None and not self._joining.done():
+                raise HttpError(409, "already joining a network")
+
+            async def later() -> None:
+                await asyncio.sleep(1.0)  # first let the answer reach the browser
+                async with self._networking:
+                    try:
+                        await asyncio.to_thread(self.hotspot.join, form)
+                    except NetworkError as exc:
+                        log.warning("Wi-Fi hotspot: %s", exc)
+
+            self._joining = asyncio.create_task(later(), name="wifi-join")
+            return Response.json({"joining": True})
+        return await self._wifi(self.network.add_wifi, form)
 
     async def wifi_order(self, request: Request) -> Response:
         return await self._wifi(self.network.order_wifi, request.json().get("uuids"))
@@ -492,6 +522,37 @@ class WebApp:
 
     async def wifi_country(self, request: Request) -> Response:
         return await self._wifi(self.network.set_country, request.json().get("country"))
+
+    async def set_hotspot(self, request: Request) -> Response:
+        on = request.json().get("on")
+        if not isinstance(on, bool):
+            raise HttpError(400, "say on or off")
+        async with self._changing:
+            try:
+                await self._save(self.data | {"hotspot": {"enabled": on}})
+            except OSError as exc:
+                raise HttpError(500, f"cannot save: {exc}") from None
+        return Response.json({})
+
+    def _hotspot_allowed(self) -> bool:
+        if not self.config.hotspot.enabled:
+            return False
+        if not self.new or self.setup != "closed":
+            return True
+        now = time.monotonic()  # the time for the setup is over, but somebody is still busy with it
+        return any(until > now for until, _ in self.logins.values())
+
+    async def _watch_network(self) -> None:
+        """Makes the hotspot when the Pi has no network, and removes it when it has."""
+        while True:
+            try:
+                async with self._networking:
+                    await asyncio.to_thread(self.hotspot.tick, self._hotspot_allowed())
+            except NetworkError as exc:
+                log.warning("Wi-Fi hotspot: %s", exc)
+            except Exception:  # noqa: BLE001  (it must keep watching)
+                log.exception("Wi-Fi hotspot")
+            await asyncio.sleep(INTERVAL)
 
     # ------------------------------------------------------------------- SSH
 
@@ -636,6 +697,7 @@ class WebApp:
         ("POST", "/api/wifi/order"): ("wifi_order", False),
         ("POST", "/api/wifi/forget"): ("wifi_forget", False),
         ("POST", "/api/wifi/country"): ("wifi_country", False),
+        ("POST", "/api/hotspot"): ("set_hotspot", False),
         ("GET", "/api/ssh"): ("get_ssh", False),
         ("POST", "/api/ssh"): ("set_ssh", False),
         ("GET", "/api/bluetooth"): ("get_bluetooth", False),

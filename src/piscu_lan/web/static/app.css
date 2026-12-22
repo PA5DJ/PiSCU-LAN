@@ -96,3 +96,6 @@ code { overflow-wrap: anywhere; }
 #update-list li + li { margin-top: 6px; }
 #update-list time { color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; margin-right: 6px; }
 #update-new + button { margin-top: 20px; }
+
+/* The hotspot messages stand above the other frames. */
+#on-hotspot, #joining { margin-bottom: 1.25rem; }

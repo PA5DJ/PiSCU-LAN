@@ -33,7 +33,7 @@ class FakeNmcli:
             ssid = "Home: 2\\4 GHz" if args[-1] == HOME else "Club"
             return f"ipv4.method:auto\nipv4.addresses:\nipv4.gateway:\nipv4.dns:\n802-11-wireless.ssid:{ssid}\n"
         if "device status" in text:
-            return "eth0:ethernet:connected\nwlan0:wifi:connected\nlo:loopback:connected (externally)\n"
+            return "eth0:ethernet:connected:cable\nwlan0:wifi:connected:Club\nlo:loopback:connected (externally):lo\n"
         if "device show" in text:
             return "IP4.ADDRESS[1]:192.168.1.9/24\nIP4.ADDRESS[2]:10.0.0.1/8\nIP4.GATEWAY:192.168.1.1\n"
         if "wifi list" in text:

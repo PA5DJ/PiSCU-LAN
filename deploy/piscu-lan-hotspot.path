@@ -1,0 +1,8 @@
+[Unit]
+Description=Switches Wi-Fi on when PiSCU-LAN wants to make a hotspot
+
+[Path]
+PathExists=/run/piscu-lan/hotspot
+
+[Install]
+WantedBy=multi-user.target

@@ -42,6 +42,7 @@
   <section id="code" hidden>
     <h1>Set up PiSCU-LAN</h1>
     <p>Connect the radio to the Pi with its USB cable and switch it on.<span class="with-code"> Then enter the setup code that the installer showed.</span></p>
+    <p id="code-hotspot" class="hint" hidden>You are on the Wi-Fi hotspot of the Pi. In step 4 you choose the Wi-Fi network it must use.</p>
     <p id="setup-closed" class="warning">For safety the setup works only in the first half hour after the Pi starts. Unplug the Pi, plug it in again and reload this page after a minute.</p>
     <form class="frame narrow">
       <h2>Start the setup</h2>
@@ -126,7 +127,7 @@
 
     <div data-step="3" hidden>
       <h1>Network</h1>
-      <p>The router gives the Pi an address by itself (DHCP). If that is fine, choose Next.</p>
+      <p id="dhcp-fine">The router gives the Pi an address by itself (DHCP). If that is fine, choose Next.</p>
       <div id="network-wizard"></div>
       <footer><button type="button" id="network-next">Next</button></footer>
     </div>
@@ -223,6 +224,18 @@
     <div id="network-page">
       <div id="network-panel">
         <p id="net-missing" class="warning">The network of this computer is not managed by NetworkManager, so it cannot be set here.</p>
+        <div id="on-hotspot" class="frame" hidden>
+          <h2>The Pi is a Wi-Fi hotspot now</h2>
+          <p id="hotspot-error" class="warning" hidden></p>
+          <p>It found no network, so it made its own: <b id="hotspot-now"></b>. Set the country below and add your Wi-Fi network,
+            with <b>Connect now</b>. The hotspot then goes away. Only this web interface works through it, not the radio.</p>
+        </div>
+        <div id="joining" class="frame" role="status" hidden>
+          <h2>The Pi is joining <span id="joining-ssid"></span></h2>
+          <p>The hotspot is gone now. Connect this phone or computer to <b id="joining-ssid2"></b> as well, wait a minute and open
+            <a id="joining-link"></a>. If that name does not work, look up the Pi's address in your router.</p>
+          <p id="joining-back" class="hint"></p>
+        </div>
         <div id="net-ok" class="frames">
           <div class="frame">
             <h2>Connections now</h2>
@@ -262,6 +275,12 @@
       </div>
     </div>
     <div class="frames ssh">
+      <div class="frame wide">
+        <h2>Wi-Fi hotspot</h2>
+        <label class="check"><input type="checkbox" id="hotspot-on"> Make a Wi-Fi hotspot when the Pi has no network</label>
+        <p class="hint">Join <b id="hotspot-name"></b> then, and open <b id="hotspot-url"></b>. The password is <b>pisculan</b>, unless the
+          file piscu-lan-hotspot.txt on the SD card gives another one. Only this web interface can be reached through it.</p>
+      </div>
       <div class="frame wide">
         <h2>Log in with SSH</h2>
         <p id="ssh-state" role="status"></p>

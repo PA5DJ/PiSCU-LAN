@@ -63,6 +63,7 @@ NETWORK = {
     "country": "NL",
     "countries": [["BE", "Belgium"], ["DE", "Germany"], ["NL", "Netherlands"], ["GB", "United Kingdom"]],
     "hostname": HOSTNAME,
+    "hotspot": {"on": True, "active": False, "ssid": "PiSCU-LAN-4f2a", "address": "10.42.0.1", "error": ""},
 }
 SCAN = [{"ssid": "Shack", "signal": 82, "security": "WPA2"}, {"ssid": "Neighbours", "signal": 40, "security": "WPA2"}]
 BLUETOOTH = {

@@ -82,6 +82,12 @@ class BluetoothConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class HotspotConfig:
+    #: Make a Wi-Fi network of the Pi's own when it has no other network (hotspot.py).
+    enabled: bool = True
+
+
+@dataclass(frozen=True, slots=True)
 class HatConfig:
     """The PiSCU-LAN HAT (v1.2): status LEDs and the fan on the break-off part."""
 
@@ -105,6 +111,7 @@ class Config:
     scope: ScopeConfig = field(default_factory=ScopeConfig)
     web: WebConfig = field(default_factory=WebConfig)
     bluetooth: BluetoothConfig = field(default_factory=BluetoothConfig)
+    hotspot: HotspotConfig = field(default_factory=HotspotConfig)
     hat: HatConfig = field(default_factory=HatConfig)
 
 
@@ -221,6 +228,7 @@ def parse(data: dict) -> Config:
             setup_minutes=_get(web, "setup_minutes", int, 0),
         ),
         bluetooth=BluetoothConfig(enabled=_get(data.get("bluetooth", {}), "enabled", bool, False)),
+        hotspot=HotspotConfig(enabled=_get(data.get("hotspot", {}), "enabled", bool, True)),
         hat=_parse_hat(data.get("hat", {})),
     )
 
