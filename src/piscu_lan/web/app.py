@@ -808,7 +808,7 @@ class WebApp:
             return False
         if not self.new or self.setup != "closed":
             return True
-        now = time.monotonic()  # the time for the setup is over, but somebody is still busy with it
+        now = time.time()  # the time for the setup is over, but somebody is still busy with it
         return any(until > now for until, _ in self.logins.values())
 
     async def _watch_network(self) -> None:

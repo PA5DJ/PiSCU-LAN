@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -263,6 +264,8 @@ def test_no_hotspot_when_the_time_for_the_setup_is_over(tmp_path, monkeypatch):
         assert not app._hotspot_allowed()
         app._log_in()  # somebody who is still in the wizard
         assert app._hotspot_allowed()
+        app.logins = {key: (time.time() - 1, user) for key, (_, user) in app.logins.items()}  # that login ended
+        assert not app._hotspot_allowed()
 
     with_app(tmp_path, test, "[web]\nsetup_minutes = 30\n")
 
