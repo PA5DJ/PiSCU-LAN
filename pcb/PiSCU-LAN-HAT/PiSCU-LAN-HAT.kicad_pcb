@@ -5373,7 +5373,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "162k"
+		(property "Value" "150k"
 			(at 0 -1.65 180)
 			(layer "B.Fab")
 			(uuid "67e7c10d-a5f6-4c39-8203-e1d0bbcbb7a4")
@@ -13239,7 +13239,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "12k1"
+		(property "Value" "12k"
 			(at 0 -1.65 0)
 			(layer "B.Fab")
 			(uuid "0e68ad22-3eb8-4914-968c-564d8bb51289")
