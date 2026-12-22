@@ -299,3 +299,34 @@ def test_audio_stops_when_session_ends():
     full_setup(sm, sid)
     sm.close()
     assert sm.audio_chunk(bytes(640)) == [] and sm.scope_frame(bytes(4096)) == []
+
+
+# ------------------------------------------------------------------ web panel
+
+
+def test_the_web_panel_keeps_other_clients_off_the_radio():
+    sm = mgr()
+    assert sm.web_take("dev", 0.0) == [] and sm.web == "dev"
+    assert sm.handle(Channel.CTRL, CLIENT, auth(), 1.0) == [] and sm.session is None
+    assert sm.refused == ("op from 10.0.0.5", 1.0)
+    assert not sm.serial_open("WSJT-X", 2.0) and sm.serial == ""
+    assert sm.refused == ("WSJT-X (Bluetooth)", 2.0)
+    sm.web_release()
+    assert login(sm, 3.0) and sm.session is not None
+
+
+def test_start_control_ends_the_client_that_has_the_radio():
+    sm = mgr()
+    sid = login(sm)
+    ended = [a for a in sm.web_take("dev", 1.0) if isinstance(a, SessionEnded)]
+    assert ended == [SessionEnded(sid, "taken over by the web panel")] and sm.session is None
+    sm2 = mgr()
+    assert sm2.serial_open("WSJT-X")
+    sm2.web_take("dev", 1.0)
+    assert sm2.serial == "" and sm2.web == "dev"
+
+
+def test_a_web_user_without_a_name_still_has_the_radio():
+    sm = mgr()
+    sm.web_take("", 0.0)
+    assert sm.web and sm.handle(Channel.CTRL, CLIENT, auth(), 1.0) == []

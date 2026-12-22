@@ -23,12 +23,15 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q systemd-container parted xz-utils
       - name: Make the image
-        run: sudo PISCU_COMMIT="$GITHUB_SHA" deploy/image.sh piscu-lan.img
+        # The Pi follows the branch the image is made of.
+        run: sudo PISCU_COMMIT="$GITHUB_SHA" PISCU_BRANCH="$GITHUB_REF_NAME" deploy/image.sh piscu-lan.img
       - name: Start it
         run: sudo deploy/image.sh --test piscu-lan.img
       - name: Compress
         run: |
+          branch=${GITHUB_REF_NAME//\//-}
           name=piscu-lan-$(date +%Y-%m-%d)-${GITHUB_SHA::7}.img
+          [ "$branch" = main ] || name=piscu-lan-$branch-$(date +%Y-%m-%d)-${GITHUB_SHA::7}.img
           sudo mv piscu-lan.img "$name"
           mkdir out
           xz -T0 -6 -c "$name" > "out/$name.xz"

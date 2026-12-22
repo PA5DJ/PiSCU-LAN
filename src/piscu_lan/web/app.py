@@ -8,11 +8,15 @@ printed by the installer, so nobody else on the network can claim the Pi.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import os
+from urllib.parse import urlsplit
 import logging
 import re
 import secrets
 import socket
+import struct
 import time
 import tomllib
 import urllib.request
@@ -25,20 +29,31 @@ from pathlib import Path
 from .. import __version__, detect, settings, ssh
 from ..bluetooth import BluetoothError
 from ..config import Config, ConfigError, parse
+from ..hotspot import ADDRESS, INTERVAL, Hotspot
 from ..network import Network, NetworkError
-from ..protocol.messages import SCOPE_HIDDEN, scope_main_row, scope_range
+from ..protocol.messages import SCOPE_HIDDEN, SCOPE_LAYOUTS, SCOPE_ROW_LEN, ScopeRange, scope_af, scope_range, scope_vfo
 from ..probe import probe_radio
 from ..quietlog import NoRepeats
 from ..server.udp import ScuLanServer
-from .http import HttpError, Request, Response, serve
+from ..rig.control import Refused
+from . import tls
+from .http import HttpError, Request, Response, Upgrade, WebSocket, serve
+from .audio import AudioHub
+from .audio import Refused as PttRefused
+from .rig import RigLink
 
 log = logging.getLogger(__name__)
 
 COOKIE = "piscu"
-LOGIN_HOURS = 12
+#: A login lasts this long, also over restarts and updates.
+LOGIN_DAYS = 30
+#: Where the logins are kept, next to the settings: a hash of each cookie, until when, and who.
+LOGINS_FILE = "logins.json"
 REPO = "PA5DJ/PiSCU-LAN"
 #: The installer writes the commit it installed here.
 COMMIT_FILE = Path("/opt/piscu-lan/COMMIT")
+#: The branch on GitHub this Pi follows, written by the installer; main when it is missing.
+BRANCH_FILE = Path("/opt/piscu-lan/BRANCH")
 #: systemd (piscu-lan-update.path) starts the installer when this file appears.
 UPDATE_REQUEST = Path("/run/piscu-lan/update")
 #: The installer's progress: "<percent> <step>", or "failed". Gone after a restart of the Pi.
@@ -48,12 +63,21 @@ UPDATE_START_TIME = 30
 #: How often an installed Pi asks GitHub for a newer version, in seconds; sooner again after a failure.
 UPDATE_CHECK_EVERY = 6 * 3600
 UPDATE_CHECK_RETRY = 1800
-#: Where a scope frame holds the VFO frequency, in Hz.
-VFO_OFFSETS = {"FTDX10": 3038, "FTDX101D": 3068, "FTDX101MP": 3068}
+#: Before each scope row on the web socket: frame number, VFO, low and high (Hz), mode.
+SCOPE_HEAD = struct.Struct(">IIIIBBBxI")
+SCOPE_MODE_CODES = {"CENTER": 1, "CURSOR": 2, "FIX": 3}
+#: How often the socket looks for a new scope frame (s).
+SCOPE_PUSH_WAIT = 0.02
+#: Web sockets open at once, from all browsers together (the radio page opens three: scope, panel, sound).
+MAX_SOCKETS = 12
+#: The radio panel is told what changed this often (s).
+RIG_PUSH = 0.1
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/microphone.js": ("microphone.js", "text/javascript; charset=utf-8"),
+    "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
 }
 
 
@@ -70,13 +94,32 @@ class RecentLog(logging.Handler):
         self.lines.append(self.format(record))
 
 
+def followed_branch() -> str:
+    """The branch this Pi follows (install.sh writes it): main unless it was installed from another."""
+    try:
+        branch = BRANCH_FILE.read_text().strip()
+    except OSError:
+        return "main"
+    return branch if re.fullmatch(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*", branch) else "main"
+
+
 def newest_commit() -> str:
-    """Asks as git does: GitHub's API only answers 60 times an hour for a whole home network."""
+    """The newest commit of the followed branch, or of main once that branch is gone (as install.sh does).
+    Asks as git does: GitHub's API only answers 60 times an hour for a whole home network."""
     request = urllib.request.Request(
         f"https://github.com/{REPO}/info/refs?service=git-upload-pack", headers={"User-Agent": "PiSCU-LAN"}
     )
     with urllib.request.urlopen(request, timeout=10) as r:
-        return commit_of_main(r.read(1_000_000))
+        refs = r.read(1_000_000)
+    try:
+        return commit_of(refs, followed_branch())
+    except ValueError:
+        return commit_of(refs, "main")
+
+
+def login_key(token: str) -> str:
+    """What the logins file keeps of a cookie: its hash, so the file alone logs nobody in."""
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def _fetch(url: str, limit: int = 2_000_000) -> bytes:
@@ -104,8 +147,8 @@ def changes_between(installed: str, newest: str) -> dict:
     return {"commits": commits, "more": max(0, int(data["total_commits"]) - len(data["commits"]))}
 
 
-def commit_of_main(refs: bytes) -> str:
-    found = re.search(rb"([0-9a-f]{40}) refs/heads/main\n", refs)
+def commit_of(refs: bytes, branch: str = "main") -> str:
+    found = re.search(rb"([0-9a-f]{40}) refs/heads/" + re.escape(branch.encode()) + rb"\n", refs)
     if not found:
         raise ValueError("it gave no version")
     return found[1].decode()
@@ -117,23 +160,31 @@ class WebApp:
         self.build = build
         self.probe = probe
         self.network = network or Network()
+        self.hotspot = Hotspot(self.network)
         self.data = settings.load_raw(path)
         self.config = parse(self.data)
         self.server: ScuLanServer | None = None
         self.panel = None  # the HAT's LEDs and fan, set by the daemon
         self.problem = ""
         self.log = RecentLog()
-        self.logins: dict[str, tuple[float, str]] = {}  # until when, and who
+        self.logins: dict[str, tuple[float, str]] = self._load_logins()  # cookie hash: until when (time.time), who
         self.code = self.config.web.setup_code or f"{secrets.randbelow(10**6):06d}"
         self._update_asked = 0.0  # time.time(); 0 = not since this program started
         self.newest = ""  # the newest commit on GitHub, as last seen
         self._watching: asyncio.Task | None = None
+        self._hotspotting: asyncio.Task | None = None
+        self._joining: asyncio.Task | None = None
         self._changing = asyncio.Lock()
         self._checking = asyncio.Lock()
         self._networking = asyncio.Lock()
         self._applying: asyncio.Task | None = None
         self._undoing: asyncio.Task | None = None
         self._http: asyncio.Server | None = None
+        self.https: asyncio.Server | None = None
+        self.fingerprint = ""  # SHA-256 of the HTTPS certificate, shown on the status page
+        self.sockets: set[WebSocket] = set()
+        self.rig = RigLink(lambda: self.server, lambda: self.config.radio.model)
+        self.audio = AudioHub(lambda: self.server, self._may_transmit)
 
     @property
     def new(self) -> bool:
@@ -157,7 +208,8 @@ class WebApp:
     async def start(self) -> None:
         logging.getLogger().addHandler(self.log)
         web = self.config.web
-        self._http = await serve(self.handle, web.bind, web.port)
+        self.https = await self._start_https(web)
+        self._http = await serve(self.handle if self.https is None else self._to_https, web.bind, web.port)
         log.info("web interface on port %d", self.port)
         if self.new:
             if self.setup == "code":
@@ -167,13 +219,47 @@ class WebApp:
         else:
             await self._start_server()
         self._watching = asyncio.create_task(self._watch_updates(), name="update-check")
+        self._hotspotting = asyncio.create_task(self._watch_network(), name="hotspot")
+
+    async def _start_https(self, web) -> asyncio.Server | None:
+        """HTTPS on web.https_port with this Pi's certificate, made now if missing. None: HTTP only."""
+        self.fingerprint = ""
+        if not web.https_port:
+            return None
+        paths = await asyncio.to_thread(tls.ensure_certificate, self.path.parent)
+        if paths is None:
+            return None
+        try:
+            server = await serve(self.handle, web.bind, web.https_port, tls.context(*paths))
+        except (OSError, ValueError) as exc:
+            log.warning("no HTTPS on port %d: %s", web.https_port, exc)
+            return None
+        self.fingerprint = tls.fingerprint(paths[0])
+        log.info("HTTPS on port %d, certificate SHA-256 %s", web.https_port, self.fingerprint)
+        return server
+
+    async def _to_https(self, request: Request) -> Response | Upgrade:
+        """Plain HTTP while HTTPS runs: browsers go to HTTPS, except on the Pi itself (an SSH tunnel to
+        localhost, which the browser already trusts)."""
+        if request.client in ("127.0.0.1", "::1") or request.client.startswith("::ffff:127."):
+            return await self.handle(request)
+        host = urlsplit("//" + request.headers.get("host", "")).hostname or "piscu-lan.local"
+        host = f"[{host}]" if ":" in host else host
+        port = self.config.web.https_port
+        target = f"https://{host}{'' if port == 443 else f':{port}'}{request.path}"
+        return Response(b"", 307, "text/plain", {"Location": target})
 
     async def stop(self) -> None:
-        if self._watching is not None:
-            self._watching.cancel()
-            await asyncio.gather(self._watching, return_exceptions=True)
+        for task in (self._watching, self._hotspotting):
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+        if self.https is not None:
+            self.https.close()
         if self._http is not None:
             self._http.close()
+        for ws in list(self.sockets):
+            await ws.close(1001)
         await self._stop_server()
         logging.getLogger().removeHandler(self.log)
 
@@ -224,22 +310,46 @@ class WebApp:
         return await getattr(self, name)(request)
 
     def _logged_in(self, request: Request) -> bool:
-        return self.logins.get(request.cookie(COOKIE), (0.0, ""))[0] > time.monotonic()
+        return self.logins.get(login_key(request.cookie(COOKIE)), (0.0, ""))[0] > time.time()
 
     def _user(self, request: Request) -> str:
-        return self.logins.get(request.cookie(COOKIE), (0.0, ""))[1]
+        return self.logins.get(login_key(request.cookie(COOKIE)), (0.0, ""))[1]
 
-    def _log_in(self, user: str = "") -> Response:
-        now = time.monotonic()
+    def _load_logins(self) -> dict[str, tuple[float, str]]:
+        try:
+            data = json.loads((self.path.parent / LOGINS_FILE).read_text())
+            now = time.time()
+            return {str(k): (float(v[0]), str(v[1])) for k, v in data.items() if float(v[0]) > now}
+        except (OSError, ValueError, TypeError, AttributeError, IndexError, KeyError):
+            return {}  # none yet, or not readable: everybody logs in again
+
+    def _save_logins(self) -> None:
+        """Writes the logins that have not ended; only this program may read the file."""
+        now = time.time()
         self.logins = {k: v for k, v in self.logins.items() if v[0] > now}
+        path = self.path.parent / LOGINS_FILE
+        temporary = path.with_name(path.name + ".tmp")
+        try:
+            fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                json.dump({k: list(v) for k, v in self.logins.items()}, f)
+            os.replace(temporary, path)
+        except OSError as exc:
+            log.warning("cannot keep the logins over a restart: %s", exc)
+
+    def _log_in(self, user: str = "", secure: bool = False) -> Response:
         token = secrets.token_urlsafe(32)
-        self.logins[token] = (now + LOGIN_HOURS * 3600, user)
-        cookie = f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={LOGIN_HOURS * 3600}"
+        self.logins[login_key(token)] = (time.time() + LOGIN_DAYS * 86400, user)
+        self._save_logins()
+        cookie = f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={LOGIN_DAYS * 86400}"
+        if secure:
+            cookie += "; Secure"  # over HTTPS: never sent over plain HTTP
         return Response.json({}, **{"Set-Cookie": cookie})
 
     async def state(self, request: Request) -> Response:
         login = self._logged_in(request)
         state = {"new": self.new, "login": login, "version": __version__, "update": login and self.update_waits()}
+        state["hotspot"] = self.hotspot.active
         return Response.json(state | ({"setup": self.setup} if self.new else {}))
 
     def update_waits(self) -> bool:
@@ -278,11 +388,12 @@ class WebApp:
             if not ok:
                 await asyncio.sleep(1.0)
                 raise HttpError(403, "wrong setup code" if self.new else "wrong username or password")
-        return self._log_in(name)
+        return self._log_in(name, request.secure)
 
     async def logout(self, request: Request) -> Response:
         request.json()
-        self.logins.pop(request.cookie(COOKIE), None)
+        self.logins.pop(login_key(request.cookie(COOKIE)), None)
+        self._save_logins()
         return Response.json({})
 
     async def status(self, request: Request) -> Response:
@@ -301,6 +412,7 @@ class WebApp:
                 "scope_on": cfg.scope.source != "off",
                 "scope_frames": server.scope_frames if server else 0,
                 "transmit_on": cfg.audio.tx != "off",
+                "https": self.fingerprint,
                 "hat": self.panel.status() if self.panel is not None else None,
                 "time": time.monotonic(),
                 "log": list(self.log.lines),
@@ -311,27 +423,200 @@ class WebApp:
     def _client(sessions) -> dict | None:
         if sessions.serial:
             return {"ip": "Bluetooth", "user": sessions.serial}
+        if sessions.web:
+            return {"ip": "Radio panel in the web interface", "user": sessions.web}
         s = sessions.session
         return {"ip": s.client_ip, "user": s.username} if s else None
 
-    async def scope(self, request: Request) -> Response:
-        """The main receiver's row: 850 levels (792 with a known range), 0 = strongest. Empty without a scope."""
+    @property
+    def _scope_rx(self) -> int:
+        """The receiver the panel works on: 1 for SUB of an FTDX101, else 0."""
+        return int(self.rig.model.two_rx and self.rig.state.values.get("vfo") == 1)
+
+    def _scope_view(self, sub: int) -> tuple[int, bytes, int, ScopeRange | None, bytes]:
+        """Frame number, the row of a receiver (850 levels, 792 with a known range; 0 =
+        strongest), its VFO (0 = not known), the range, and its audio spectrum (empty without a range).
+        An empty row without a scope."""
         server = self.server
         frame = server.last_scope if server else b""
         if not frame:
-            return Response(b"", type="application/octet-stream")
-        at = VFO_OFFSETS.get(self.config.radio.model)
-        vfo = int.from_bytes(frame[at : at + 4], "big") if at else 0
-        if not 30_000 <= vfo <= 75_000_000:  # the radios' tuning range
-            vfo = 0
-        row = scope_main_row(frame)
-        headers = {"X-Frame": str(server.scope_frames), "X-VFO": str(vfo)}
-        # Only the FTDX10's frame is known to carry its range; then only the points on the span.
-        shown = scope_range(frame) if self.config.radio.model == "FTDX10" else None
-        if shown:
+            return 0, b"", 0, None, b""
+        layouts, values = SCOPE_LAYOUTS[self.rig.model.name], self.rig.state.values
+        layout = layouts[sub]
+        # Only the FTDX10's span and mode in the frame were measured. On the others the radio's own answers
+        # to SS05 and SS06 win, which are there while the panel is in control.
+        mode, span = "", None
+        if self.rig.model.name != "FTDX10" and self.rig.in_control:
+            suffix = "1" if sub else ""
+            mode = {0: "CENTER", 1: "CURSOR", 2: "FIX"}.get(values.get("scope_mode" + suffix), "")
+            span = values.get("span" + suffix)
+        shown = scope_range(frame, layout, mode, span)
+        row = bytes(frame[layout.row : layout.row + SCOPE_ROW_LEN])
+        if shown:  # only the points on the span
             row = row[SCOPE_HIDDEN:-SCOPE_HIDDEN]
-            headers |= {"X-Low": str(shown.low), "X-High": str(shown.high), "X-Mode": shown.mode}
+        return server.scope_frames, row, scope_vfo(frame, layout), shown, scope_af(frame, layout) if shown else b""
+
+    async def scope(self, request: Request) -> Response:
+        """The scope row, the rest in X- headers. Polled by older pages; the page uses scope_socket."""
+        rx = self._scope_rx
+        number, row, vfo, shown, _af = self._scope_view(rx)
+        if not row:
+            return Response(b"", type="application/octet-stream")
+        headers = {"X-Frame": str(number), "X-VFO": str(vfo), "X-RX": str(rx)}
+        if shown:
+            headers |= {"X-Low": str(shown.low), "X-High": str(shown.high), "X-Mode": shown.mode, "X-Filter": str(shown.filter)}
         return Response(row, type="application/octet-stream", headers=headers)
+
+    async def scope_socket(self, request: Request) -> Upgrade:
+        """Each new scope frame as one binary message: SCOPE_HEAD (frame, VFO, low, high in Hz,
+        mode: 0 none, 1 CENTER, 2 CURSOR, 3 FIX, the number of audio spectrum points, the
+        receiver: 0 MAIN, 1 SUB, a spare byte, filter centre in Hz), then the row, then the audio spectrum. A header without a row: no scope.
+        An FTDX101 gives two messages a frame, one for each receiver."""
+        if not request.same_origin():
+            raise HttpError(403, "another site")
+        if len(self.sockets) >= MAX_SOCKETS:
+            raise HttpError(503, "too many open pages")
+
+        async def run(ws: WebSocket) -> None:
+            self.sockets.add(ws)
+            try:
+                sent = None
+                while self._logged_in(request):
+                    number = self.server.scope_frames if self.server and self.server.last_scope else 0
+                    for rx in range(1 + self.rig.model.two_rx) if number != sent else ():
+                        number, row, vfo, shown, af = self._scope_view(rx)
+                        mode = SCOPE_MODE_CODES.get(shown.mode, 0) if shown else 0
+                        low, high, middle = (shown.low, shown.high, shown.filter) if shown else (0, 0, 0)
+                        await ws.send(SCOPE_HEAD.pack(number, vfo, low, high, mode, len(af), rx, middle) + row + af)
+                    sent = number
+                    try:  # the radio sends about 25 frames a second
+                        await asyncio.wait_for(ws.closed.wait(), SCOPE_PUSH_WAIT)
+                        return
+                    except TimeoutError:
+                        pass
+                await ws.close(4001, "log in first")
+            finally:
+                self.sockets.discard(ws)
+
+        return Upgrade(run)
+
+    def _may_transmit(self) -> str:
+        """"" when the web panel may key the radio now, else why not."""
+        if not self.rig.in_control:
+            return "press Start control first"
+        if self.config.audio.tx == "off":
+            return "transmit audio is off: switch it on under Configuration, Radio and ports"
+        return ""
+
+    async def audio_socket(self, request: Request) -> Upgrade:
+        """Sound: sends the radio's RX audio (20 ms of 16 kHz S16LE mono per binary message) and
+        {"type": "ptt", "on": ...} when this page's transmission starts or stops. Takes {"ptt": 1/0}
+        (repeat 1 every 250 ms while the key is held) and, while keyed, microphone audio as binary
+        messages of 16 kHz S16LE mono. Refusals come back as {"type": "error", "text": ...}."""
+        if not request.same_origin():
+            raise HttpError(403, "another site")
+        if len(self.sockets) >= MAX_SOCKETS:
+            raise HttpError(503, "too many open pages")
+
+        async def run(ws: WebSocket) -> None:
+            self.sockets.add(ws)
+            listener = self.audio.join()
+
+            async def listen() -> None:
+                while True:
+                    message = await ws.receive()
+                    if not self._logged_in(request):
+                        return
+                    if isinstance(message, bytes):
+                        self.audio.microphone(listener, message)
+                        continue
+                    try:
+                        data = json.loads(message)
+                        self.audio.ptt(listener, bool(isinstance(data, dict) and data.get("ptt")))
+                    except (PttRefused, ValueError) as exc:
+                        await ws.send(json.dumps({"type": "error", "text": str(exc)}))
+
+            listening = asyncio.create_task(listen(), name="audio-listen")
+            keyed = False
+            try:
+                while self._logged_in(request) and not listening.done():
+                    try:
+                        await ws.send(await asyncio.wait_for(listener.queue.get(), 0.5))
+                    except TimeoutError:
+                        if ws.closed.is_set():
+                            return
+                    now = self.audio.keyer is listener and self.audio.keyed
+                    if now != keyed:
+                        keyed = now
+                        await ws.send(json.dumps({"type": "ptt", "on": keyed}))
+                if not ws.closed.is_set():
+                    await ws.close(4001, "log in first")
+            finally:
+                listening.cancel()
+                await asyncio.gather(listening, return_exceptions=True)
+                self.audio.leave(listener)
+                self.sockets.discard(ws)
+
+        return Upgrade(run)
+
+    async def rig_socket(self, request: Request) -> Upgrade:
+        """The radio panel. Sends {"type": "hello", "model": ..., "values": ..., "user": ..., "refused": ...,
+        "control": ...} once, then {"type": "state", "values": what changed, "user": who else has the radio,
+        "refused": the client last turned away because the panel has the radio, "control": the web user who
+        started control, "" when the panel only shows} when something changed.
+        Takes {"set": "control", "value": 1/0} to start and stop control.
+        Takes {"set": name, "value": v, "rx": 0/1}; a refused one is answered {"type": "error", "text": ...}."""
+        if not request.same_origin():
+            raise HttpError(403, "another site")
+        if len(self.sockets) >= MAX_SOCKETS:
+            raise HttpError(503, "too many open pages")
+
+        async def listen(ws: WebSocket) -> None:
+            while True:
+                message = await ws.receive()
+                if not self._logged_in(request):
+                    return
+                try:
+                    data = json.loads(message) if isinstance(message, str) else None
+                    if not isinstance(data, dict):
+                        raise Refused("a JSON object expected")
+                    await self.rig.apply(data, self._user(request))
+                except (Refused, RuntimeError, ValueError) as exc:
+                    await ws.send(json.dumps({"type": "error", "text": str(exc)}))
+
+        async def run(ws: WebSocket) -> None:
+            self.sockets.add(ws)
+            name = self._user(request)
+            self.rig.open(name)
+            listening = asyncio.create_task(listen(ws), name="rig-listen")
+            try:
+                sent = dict(self.rig.state.values)
+                user, refused, control = self.rig.user, self.rig.refused, self.rig.controller
+                await ws.send(json.dumps({"type": "hello", "model": self.rig.model.info(), "values": sent,
+                                          "user": user, "refused": refused, "control": control}))
+                while self._logged_in(request) and not listening.done():
+                    try:
+                        await asyncio.wait_for(ws.closed.wait(), RIG_PUSH)
+                        return
+                    except TimeoutError:
+                        pass
+                    now = self.rig.state.values
+                    changed = {k: v for k, v in now.items() if sent.get(k) != v}
+                    who = (self.rig.user, self.rig.refused, self.rig.controller)
+                    if changed or who != (user, refused, control):
+                        sent |= changed
+                        user, refused, control = who
+                        await ws.send(json.dumps({"type": "state", "values": changed, "user": user,
+                                                  "refused": refused, "control": control}))
+                if not ws.closed.is_set():
+                    await ws.close(4001, "log in first")
+            finally:
+                listening.cancel()
+                await asyncio.gather(listening, return_exceptions=True)
+                self.sockets.discard(ws)
+                await self.rig.close(name)
+
+        return Upgrade(run)
 
     async def devices(self, request: Request) -> Response:
         def look(find) -> dict:
@@ -381,7 +666,7 @@ class WebApp:
             raise HttpError(500, f"cannot save: {exc}") from None
         if relogin:
             self.logins.clear()
-            return self._log_in(settings.usernames(self.data)[0])
+            return self._log_in(settings.usernames(self.data)[0], request.secure)
         return Response.json({})
 
     # ----------------------------------------------------------------- users
@@ -422,7 +707,8 @@ class WebApp:
         # Logins with the old password end; who made the change stays logged in.
         you = self._user(request)
         self.logins = {k: v for k, v in self.logins.items() if v[1] != name}
-        return self._log_in(you) if you == name and change is settings.change_password else Response.json({})
+        self._save_logins()
+        return self._log_in(you, request.secure) if you == name and change is settings.change_password else Response.json({})
 
     # --------------------------------------------------------------- network
 
@@ -434,7 +720,11 @@ class WebApp:
 
     async def get_network(self, request: Request) -> Response:
         def look() -> dict:
-            return self.network.overview() | {"countries": self.network.countries(), "hostname": socket.gethostname()}
+            hotspot = {"on": self.config.hotspot.enabled, "active": self.hotspot.active, "ssid": self.hotspot.ssid,
+                       "address": ADDRESS, "error": self.hotspot.error}
+            return self.network.overview() | {
+                "countries": self.network.countries(), "hostname": socket.gethostname(), "hotspot": hotspot,
+            }
 
         return Response.json(await self._net(look))
 
@@ -474,6 +764,8 @@ class WebApp:
         return Response.json({"confirm": seconds})
 
     async def wifi_scan(self, request: Request) -> Response:
+        if self.hotspot.active:  # the radio cannot search meanwhile
+            return Response.json({"networks": self.hotspot.seen})
         return Response.json({"networks": await self._net(self.network.scan)})
 
     async def _wifi(self, do: Callable, *args: object) -> Response:
@@ -482,7 +774,24 @@ class WebApp:
         return Response.json({})
 
     async def wifi_add(self, request: Request) -> Response:
-        return await self._wifi(self.network.add_wifi, request.json())
+        form = request.json()
+        if self.hotspot.active and form.get("connect") is True:
+            # This browser is on the hotspot, which has to go first: answer now, the result comes later.
+            await self._net(self.hotspot.check, form)
+            if self._joining is not None and not self._joining.done():
+                raise HttpError(409, "already joining a network")
+
+            async def later() -> None:
+                await asyncio.sleep(1.0)  # first let the answer reach the browser
+                async with self._networking:
+                    try:
+                        await asyncio.to_thread(self.hotspot.join, form)
+                    except NetworkError as exc:
+                        log.warning("Wi-Fi hotspot: %s", exc)
+
+            self._joining = asyncio.create_task(later(), name="wifi-join")
+            return Response.json({"joining": True})
+        return await self._wifi(self.network.add_wifi, form)
 
     async def wifi_order(self, request: Request) -> Response:
         return await self._wifi(self.network.order_wifi, request.json().get("uuids"))
@@ -492,6 +801,37 @@ class WebApp:
 
     async def wifi_country(self, request: Request) -> Response:
         return await self._wifi(self.network.set_country, request.json().get("country"))
+
+    async def set_hotspot(self, request: Request) -> Response:
+        on = request.json().get("on")
+        if not isinstance(on, bool):
+            raise HttpError(400, "say on or off")
+        async with self._changing:
+            try:
+                await self._save(self.data | {"hotspot": {"enabled": on}})
+            except OSError as exc:
+                raise HttpError(500, f"cannot save: {exc}") from None
+        return Response.json({})
+
+    def _hotspot_allowed(self) -> bool:
+        if not self.config.hotspot.enabled:
+            return False
+        if not self.new or self.setup != "closed":
+            return True
+        now = time.time()  # the time for the setup is over, but somebody is still busy with it
+        return any(until > now for until, _ in self.logins.values())
+
+    async def _watch_network(self) -> None:
+        """Makes the hotspot when the Pi has no network, and removes it when it has."""
+        while True:
+            try:
+                async with self._networking:
+                    await asyncio.to_thread(self.hotspot.tick, self._hotspot_allowed())
+            except NetworkError as exc:
+                log.warning("Wi-Fi hotspot: %s", exc)
+            except Exception:  # noqa: BLE001  (it must keep watching)
+                log.exception("Wi-Fi hotspot")
+            await asyncio.sleep(INTERVAL)
 
     # ------------------------------------------------------------------- SSH
 
@@ -544,6 +884,7 @@ class WebApp:
             raise HttpError(502, f"GitHub cannot be reached: {exc}") from None
         self.newest = newest
         answer = {"installed": installed, "newest": newest, "possible": UPDATE_REQUEST.parent.is_dir(),
+                  "branch": followed_branch(),
                   "version": __version__, "newest_version": "", "changes": None, "changes_url": ""}
         if newest != installed:
             # Extras: without them the update still works.
@@ -573,7 +914,7 @@ class WebApp:
         return Response.json({})
 
     async def update_progress(self, request: Request) -> Response:
-        """Also without login: the update restarts this program, which forgets the logins."""
+        """Also without login: the page asks while this program restarts."""
         percent, step = 100, ""
         try:
             # Right after the request the file can still be about an earlier update.
@@ -595,13 +936,14 @@ class WebApp:
         """Back to the defaults, and through the wizard again. Only this browser stays logged in."""
         if request.json().get("confirm") is not True:
             raise HttpError(400, "confirm the reset")
-        token, user = request.cookie(COOKIE), self._user(request)
+        key, user = login_key(request.cookie(COOKIE)), self._user(request)
         async with self._changing:
             code = f"{secrets.randbelow(10**6):06d}"
             await self._save(settings.reset(self.data, code))
             self.code = code
             await self._stop_server()
-            self.logins = {token: (self.logins[token][0], "")}
+            self.logins = {key: (self.logins[key][0], "")}
+            self._save_logins()
         log.warning("settings reset to the defaults by %s: the wizard is open, setup code %s", user or "the wizard", code)
         return Response.json({"code": code})
 
@@ -619,6 +961,9 @@ class WebApp:
         ("POST", "/api/logout"): ("logout", False),
         ("GET", "/api/status"): ("status", False),
         ("GET", "/api/scope"): ("scope", False),
+        ("GET", "/api/ws/scope"): ("scope_socket", False),
+        ("GET", "/api/ws/rig"): ("rig_socket", False),
+        ("GET", "/api/ws/audio"): ("audio_socket", False),
         ("GET", "/api/devices"): ("devices", False),
         ("POST", "/api/find-radio"): ("find_radio", False),
         ("GET", "/api/settings"): ("get_settings", False),
@@ -636,6 +981,7 @@ class WebApp:
         ("POST", "/api/wifi/order"): ("wifi_order", False),
         ("POST", "/api/wifi/forget"): ("wifi_forget", False),
         ("POST", "/api/wifi/country"): ("wifi_country", False),
+        ("POST", "/api/hotspot"): ("set_hotspot", False),
         ("GET", "/api/ssh"): ("get_ssh", False),
         ("POST", "/api/ssh"): ("set_ssh", False),
         ("GET", "/api/bluetooth"): ("get_bluetooth", False),

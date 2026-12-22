@@ -6,22 +6,29 @@
 <meta name="viewport" content="width=device-width">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
+<script src="theme.js"></script>
 </head>
 <body>
 <header>
   <strong>PiSCU-LAN</strong>
+  <button id="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">☰</button>
+  <label class="theme">Theme <select id="theme"></select></label>
   <nav id="nav" hidden>
+    <a href="#home">Home</a>
+    <a href="#radio">Rig control</a>
     <a href="#status">Status</a>
-    <a href="#scope">Scope</a>
-    <a href="#settings">Settings</a>
-    <a href="#network">Network</a>
-    <a href="#bluetooth">Bluetooth</a>
-    <a href="#users">Users</a>
-    <a href="#update">Update</a>
+    <a href="#settings" id="config-link" data-group="config">Configuration</a>
     <button id="logout" type="button">Log out</button>
   </nav>
 </header>
 <main>
+  <nav id="subnav" class="tabs" aria-label="Configuration" hidden>
+    <a href="#settings">Radio and ports</a>
+    <a href="#network">Network</a>
+    <a href="#bluetooth">Bluetooth</a>
+    <a href="#users">Users</a>
+    <a href="#update">Update</a>
+  </nav>
   <p id="loading">Connecting to the Pi…</p>
   <p id="error" role="alert" hidden></p>
   <div id="confirm" role="status" hidden>
@@ -42,6 +49,7 @@
   <section id="code" hidden>
     <h1>Set up PiSCU-LAN</h1>
     <p>Connect the radio to the Pi with its USB cable and switch it on.<span class="with-code"> Then enter the setup code that the installer showed.</span></p>
+    <p id="code-hotspot" class="hint" hidden>You are on the Wi-Fi hotspot of the Pi. In step 4 you choose the Wi-Fi network it must use.</p>
     <p id="setup-closed" class="warning">For safety the setup works only in the first half hour after the Pi starts. Unplug the Pi, plug it in again and reload this page after a minute.</p>
     <form class="frame narrow">
       <h2>Start the setup</h2>
@@ -126,7 +134,7 @@
 
     <div data-step="3" hidden>
       <h1>Network</h1>
-      <p>The router gives the Pi an address by itself (DHCP). If that is fine, choose Next.</p>
+      <p id="dhcp-fine">The router gives the Pi an address by itself (DHCP). If that is fine, choose Next.</p>
       <div id="network-wizard"></div>
       <footer><button type="button" id="network-next">Next</button></footer>
     </div>
@@ -139,6 +147,35 @@
         <dl class="connection"></dl>
       </div>
       <footer><a class="button" href="#status">Show status</a></footer>
+    </div>
+  </section>
+
+  <section id="home" hidden>
+    <dl class="station" aria-label="Station">
+      <div><dt>Radio</dt><dd id="home-radio">–</dd></div>
+      <div><dt>Connection</dt><dd id="home-client">–</dd></div>
+      <div><dt>Transmitter</dt><dd id="home-tx">–</dd></div>
+      <div><dt>Version</dt><dd id="home-version">–</dd></div>
+    </dl>
+    <div class="tiles">
+      <a class="tile" href="#radio">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="M5.5 9.5h7M5.5 12.5h7M5.5 15.5h4"/><circle cx="17" cy="13" r="2.8"/><path d="M7 6l9-3.5"/></svg>
+        <b>Rig control</b>
+        <span>Scope, VFO, modes, filters, meters, audio and PTT</span>
+        <small id="tile-radio" class="pill">–</small>
+      </a>
+      <a class="tile" href="#status">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12.5h4l2.5-6 4 12 3-8 1.5 2h4"/></svg>
+        <b>Status</b>
+        <span>Connections, audio and scope streams, the log</span>
+        <small id="tile-status" class="pill">–</small>
+      </a>
+      <a class="tile" href="#settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11M19 17.5h1"/><circle cx="15" cy="6.5" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17.5" r="2"/></svg>
+        <b>Configuration</b>
+        <span>Radio and ports, network, Bluetooth, users, updates</span>
+        <small id="tile-config" class="pill">–</small>
+      </a>
     </div>
   </section>
 
@@ -162,15 +199,68 @@
     </div>
   </section>
 
-  <section id="scope" hidden>
-    <h1 id="vfo">Scope</h1>
-    <p id="no-scope" class="hint">Waiting for scope data…</p>
-    <div class="frame">
-      <h2>Spectrum and waterfall<span id="scope-span"></span></h2>
-      <canvas id="spectrum" width="850" height="200" role="img" aria-label="Spectrum"></canvas>
-      <div id="axis" aria-hidden="true" hidden></div>
-      <canvas id="waterfall" width="850" height="300" role="img" aria-label="Waterfall, newest at the top"></canvas>
+  <section id="radio" hidden>
+    <div class="rc-control">
+      <button type="button" id="rc-start" class="rc-key">Start control</button>
+      <button type="button" id="rc-power" class="rc-key">POWER</button>
+      <button type="button" id="rc-sound" class="rc-key">SOUND</button>
+      <label class="rc-volume">Volume <input type="range" id="rc-volume" min="0" max="150" value="80"></label>
+      <button type="button" id="rc-mic" class="rc-key" aria-expanded="false" aria-controls="rc-mic-panel">MIC</button>
+      <p id="rc-status" role="status"></p>
     </div>
+    <div id="rc-mic-panel" class="rc-mic" hidden>
+      <label>Microphone <select id="mic-device"><option value="">Browser default</option></select></label>
+      <label class="rc-mic-gain">Gain <input type="range" id="mic-gain" min="0" max="300" step="5" value="100"> <output id="mic-gain-out">100 %</output></label>
+      <div class="rc-mic-level">
+        <span>Level</span>
+        <div class="rc-mic-meter"><i id="mic-meter"></i></div>
+        <output id="mic-peak">–</output>
+        <button type="button" id="mic-test" class="rc-key">TEST</button>
+      </div>
+      <fieldset class="rc-mic-checks">
+        <legend>Browser processing</legend>
+        <label><input type="checkbox" id="mic-ns"> Noise suppression</label>
+        <label><input type="checkbox" id="mic-ec"> Echo cancellation</label>
+        <label><input type="checkbox" id="mic-agc"> Automatic gain</label>
+      </fieldset>
+      <p class="hint">Aim for peaks around −6 dBFS when you speak; red means clipping. Off is best for SSB: the radio's
+        own MIC gain, processor and EQ are under TX. TEST opens the microphone without transmitting.</p>
+    </div>
+    <div class="rc-scopebar">
+      <div id="rc-view" class="rc-view" role="group" aria-label="Scopes shown" hidden></div>
+      <label id="rc-span-label">Span <select id="rc-span"></select></label>
+      <button type="button" id="rc-smode" class="rc-key">CENTER</button>
+      <label>Step <select id="rc-step"></select></label>
+      <button type="button" id="rc-full" class="rc-key" title="Full screen (Esc to leave)" hidden>⛶ Full screen</button>
+    </div>
+    <p id="no-scope" class="hint">Waiting for scope data…</p>
+    <div id="scopes" class="scopes">
+      <div class="frame scope-frame" id="scope-frame">
+        <div class="scope-head" hidden></div>
+        <canvas id="spectrum" class="spectrum" width="850" height="200" role="img" aria-label="Spectrum"></canvas>
+        <div id="axis" class="axis" aria-hidden="true" hidden></div>
+        <canvas id="waterfall" class="waterfall" width="850" height="300" role="img" aria-label="Waterfall, newest at the top"></canvas>
+      </div>
+      <div class="frame scope-frame" id="scope-frame-sub" hidden>
+        <div class="scope-head" hidden></div>
+        <canvas id="spectrum-sub" class="spectrum" width="850" height="200" role="img" aria-label="Spectrum of SUB"></canvas>
+        <div id="axis-sub" class="axis" aria-hidden="true" hidden></div>
+        <canvas id="waterfall-sub" class="waterfall" width="850" height="300" role="img" aria-label="Waterfall of SUB, newest at the top"></canvas>
+      </div>
+    </div>
+    <div id="rc" class="rc"></div>
+    <dialog id="rc-warn" aria-labelledby="rc-warn-title">
+      <form method="dialog">
+        <h2 id="rc-warn-title">⚠ The radio will transmit</h2>
+        <p id="rc-warn-text"></p>
+        <p class="rc-warn-check">Using an <strong>external tuner</strong> or an <strong>amplifier</strong>? Make sure they are
+          set for this first: bypass or switch off the amplifier, and check that the antenna and the power are right.</p>
+        <div class="rc-warn-keys">
+          <button type="submit" value="cancel" autofocus>Cancel</button>
+          <button type="submit" value="go" id="rc-warn-go" class="rc-warn-go"></button>
+        </div>
+      </form>
+    </dialog>
   </section>
 
   <section id="settings" hidden>
@@ -223,6 +313,18 @@
     <div id="network-page">
       <div id="network-panel">
         <p id="net-missing" class="warning">The network of this computer is not managed by NetworkManager, so it cannot be set here.</p>
+        <div id="on-hotspot" class="frame" hidden>
+          <h2>The Pi is a Wi-Fi hotspot now</h2>
+          <p id="hotspot-error" class="warning" hidden></p>
+          <p>It found no network, so it made its own: <b id="hotspot-now"></b>. Set the country below and add your Wi-Fi network,
+            with <b>Connect now</b>. The hotspot then goes away. Only this web interface works through it, not the remote software.</p>
+        </div>
+        <div id="joining" class="frame" role="status" hidden>
+          <h2>The Pi is joining <span id="joining-ssid"></span></h2>
+          <p>The hotspot is gone now. Connect this phone or computer to <b id="joining-ssid2"></b> as well, wait a minute and open
+            <a id="joining-link"></a>. If that name does not work, look up the Pi's address in your router.</p>
+          <p id="joining-back" class="hint"></p>
+        </div>
         <div id="net-ok" class="frames">
           <div class="frame">
             <h2>Connections now</h2>
@@ -262,6 +364,12 @@
       </div>
     </div>
     <div class="frames ssh">
+      <div class="frame wide">
+        <h2>Wi-Fi hotspot</h2>
+        <label class="check"><input type="checkbox" id="hotspot-on"> Make a Wi-Fi hotspot when the Pi has no network</label>
+        <p class="hint">Join <b id="hotspot-name"></b> then, and open <b id="hotspot-url"></b>. The password is <b>pisculan</b>, unless the
+          file piscu-lan-hotspot.txt on the SD card gives another one. Only this web interface can be reached through it.</p>
+      </div>
       <div class="frame wide">
         <h2>Log in with SSH</h2>
         <p id="ssh-state" role="status"></p>

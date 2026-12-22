@@ -1,0 +1,8 @@
+[Unit]
+Description=Switch Wi-Fi on for the PiSCU-LAN hotspot
+
+[Service]
+Type=oneshot
+# Raspberry Pi OS blocks Wi-Fi until its country is set, which is done through this hotspot.
+# The request is removed first.
+ExecStart=/bin/bash -c 'rm -f /run/piscu-lan/hotspot; rfkill unblock wifi; nmcli radio wifi on'

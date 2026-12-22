@@ -5,6 +5,9 @@
 #
 # Then finish in the browser. From a checkout, "sudo bash deploy/install.sh"
 # installs that checkout instead of the newest version on GitHub.
+#
+# A Pi follows a branch on GitHub, main unless PISCU_BRANCH names another; later
+# updates stay on it (/opt/piscu-lan/BRANCH) until that branch is gone.
 set -euo pipefail
 
 REPO=PA5DJ/PiSCU-LAN
@@ -63,6 +66,20 @@ fan_overlay() {
         "$begin" "dtoverlay=pwm,pin=13,func=4" "dtoverlay=pwm,pin=13,func=4" "dtoverlay=pwm,pin=13,func=4" "$end" >> "$config"
 }
 
+# The branch this Pi follows: PISCU_BRANCH, else the one it followed so far, else main.
+follow_branch() {
+    local b=${PISCU_BRANCH:-}
+    [ -n "$b" ] || b=$(cat "$APP/BRANCH" 2>/dev/null || true)
+    [[ $b =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ ]] || b=main
+    echo "$b"
+}
+
+# The newest commit of a branch, from git's list of branches; empty if there is no such branch.
+commit_of() { # list, branch
+    local b=${2//./\\.}
+    sed -nE "s|^[0-9a-f]{4}([0-9a-f]{40}) refs/heads/$b\$|\1|p" <<<"$1"
+}
+
 # Everything is in a function, so a download that breaks off runs nothing.
 main() {
     [ "$(id -u)" -eq 0 ] || fail "Run as root (with sudo)"
@@ -82,13 +99,14 @@ main() {
     step 5 "Packages"
     apt-get update -q
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-        python3 python3-venv alsa-utils bluez rfkill iw curl ca-certificates gcc libc6-dev libpio-dev device-tree-compiler
+        python3 python3-venv alsa-utils bluez rfkill iw nftables dnsmasq-base curl ca-certificates openssl gcc libc6-dev libpio-dev device-tree-compiler
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
         fail "Python 3.11 or newer is needed (Raspberry Pi OS 12 or later)"
 
     WORK=$(mktemp -d)
     trap 'rm -rf "$WORK"' EXIT
-    local src=$WORK/src commit=${PISCU_COMMIT:-checkout}
+    local src=$WORK/src commit=${PISCU_COMMIT:-checkout} branch refs
+    branch=$(follow_branch)
     mkdir "$src"
     local here=${BASH_SOURCE[0]:-}
     if [ -n "$here" ] && [ -f "$(dirname "$here")/../pyproject.toml" ]; then
@@ -98,9 +116,15 @@ main() {
     else
         step 35 "Download from GitHub"
         # As git asks it: GitHub's API only answers 60 times an hour for a whole home network.
-        commit=$(curl -fsSL "https://github.com/$REPO/info/refs?service=git-upload-pack" | tr '\0' '\n' |
-            sed -nE 's|^[0-9a-f]{4}([0-9a-f]{40}) refs/heads/main$|\1|p')
+        refs=$(curl -fsSL "https://github.com/$REPO/info/refs?service=git-upload-pack" | tr '\0' '\n')
+        commit=$(commit_of "$refs" "$branch")
+        if [ -z "$commit" ] && [ "$branch" != main ]; then
+            echo "The branch $branch is no longer on GitHub: back to main"
+            branch=main
+            commit=$(commit_of "$refs" main)
+        fi
         [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "GitHub gave no version"
+        [ "$branch" = main ] || echo "Branch $branch, $commit"
         curl -fsSL "https://codeload.github.com/$REPO/tar.gz/$commit" |
             tar -xz -C "$src" --strip-components=1
     fi
@@ -127,6 +151,9 @@ main() {
         # An image is the same for everybody, so it cannot have a secret code.
         [ -z "$IMAGE" ] || sed -i 's/^setup_code = .*/setup_minutes = 30/' "$WORK/config"
         install -m 600 -o piscu -g piscu "$WORK/config" "$CONFIG"
+    elif ! grep -q '^https_port' "$CONFIG"; then
+        # An update from before HTTPS: switch it on next to the web interface on port 80.
+        sed -i '/^\[web\]/,/^\[/ s/^port = 80$/port = 80\nhttps_port = 443/' "$CONFIG"
     fi
     install -m 644 "$src/deploy/70-piscu-lan.rules" /etc/udev/rules.d/
     if [ -z "$IMAGE" ]; then
@@ -136,6 +163,9 @@ main() {
     fi
     install -D -m 644 "$src/deploy/50-piscu-lan.rules" /etc/polkit-1/rules.d/50-piscu-lan.rules
     install -D -m 644 "$src/deploy/piscu-lan-wifi.conf" /etc/NetworkManager/conf.d/piscu-lan-wifi.conf
+    # Not a link: NetworkManager only runs files that root owns.
+    install -D -m 755 "$src/deploy/piscu-lan-hotspot.sh" /etc/NetworkManager/dispatcher.d/50-piscu-lan-hotspot
+    install -D -m 755 "$src/deploy/piscu-lan-hotspot.sh" /etc/NetworkManager/dispatcher.d/pre-up.d/50-piscu-lan-hotspot
     if [ -z "$IMAGE" ]; then
         nmcli general reload conf 2>/dev/null || true
         # The setting counts from the next connection on; this does it now.
@@ -145,13 +175,14 @@ main() {
         done
     fi
     install -m 644 "$src"/deploy/piscu-lan{.service,-update.service,-update.path,-country.service,-country.path} \
-        "$src"/deploy/piscu-lan-{ssh,bluetooth}.{service,path} /etc/systemd/system/
+        "$src"/deploy/piscu-lan-{ssh,bluetooth,hotspot}.{service,path} /etc/systemd/system/
     install -D -m 755 "$src/deploy/piscu-lan-ssh.sh" /usr/local/sbin/piscu-lan-ssh
     install -D -m 644 "$src/deploy/piscu-lan-watchdog.conf" /etc/systemd/system.conf.d/piscu-lan-watchdog.conf
     [ -n "$IMAGE" ] || systemctl daemon-reexec # reads the units and the watchdog setting
     systemctl enable --quiet piscu-lan piscu-lan-update.path piscu-lan-country.path piscu-lan-ssh.path \
-        piscu-lan-bluetooth.path
+        piscu-lan-bluetooth.path piscu-lan-hotspot.path
     echo "$commit" > "$APP/COMMIT"
+    echo "$branch" > "$APP/BRANCH"
     if [ -n "$IMAGE" ]; then
         echo "PiSCU-LAN is in the image."
         return
@@ -159,7 +190,7 @@ main() {
     step 90 "Restart"
     systemctl restart piscu-lan
     systemctl restart piscu-lan-update.path piscu-lan-country.path piscu-lan-ssh.path \
-        piscu-lan-bluetooth.path
+        piscu-lan-bluetooth.path piscu-lan-hotspot.path
 
     echo
     if [ "$scope" = pio ] && [ ! -e /dev/pio0 ]; then

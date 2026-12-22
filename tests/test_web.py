@@ -1,11 +1,13 @@
 """The web interface: wizard, login, settings file."""
 
 import asyncio
+import io
 import json
 import logging
 import os
 import re
 import socket
+import time
 import tomllib
 from dataclasses import replace
 from pathlib import Path
@@ -21,7 +23,7 @@ from piscu_lan.network import Network
 from piscu_lan.probe import probe_radio
 from piscu_lan.server.udp import ScuLanServer
 from piscu_lan.web import app as web_app
-from piscu_lan.web.app import RecentLog, WebApp, commit_of_main
+from piscu_lan.web.app import RecentLog, WebApp, commit_of
 
 from test_network import CLUB, FIXED, HOME, WIRED, FakeNmcli
 
@@ -105,7 +107,7 @@ def test_wizard_from_new_to_a_working_login(tmp_path):
     base = free_udp_base()
 
     async def test(app, browser, path):
-        assert await browser("/api/state") == (200, {"new": True, "login": False, "version": __version__, "update": False, "setup": "code"})
+        assert await browser("/api/state") == (200, {"new": True, "login": False, "version": __version__, "update": False, "hotspot": False, "setup": "code"})
         assert app.server is None  # no server with a factory login meanwhile
         assert (await browser("/api/settings", WIZARD))[0] == 401
         assert (await browser("/api/login", {"code": "000000"}))[0] == 403
@@ -153,6 +155,39 @@ def test_wizard_from_new_to_a_working_login(tmp_path):
     with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n[cat]\npoll_interval = 0.5\n')
 
 
+def test_a_login_lasts_over_a_restart(tmp_path):
+    seen = {}
+
+    async def first(app, browser, path):
+        await browser("/api/login", {"code": app.code})
+        assert (await browser("/api/status"))[0] == 200
+        seen["cookie"] = browser.cookie
+        logins = path.parent / web_app.LOGINS_FILE
+        # Only this program reads the file, and it holds no cookie, only its hash.
+        if os.name == "posix":
+            assert logins.stat().st_mode & 0o777 == 0o600
+        assert browser.cookie.split("=", 1)[1] not in logins.read_text()
+
+    async def again(app, browser, path):
+        browser.cookie = seen["cookie"]
+        assert (await browser("/api/status"))[0] == 200  # the same login, after the restart
+        await browser("/api/logout", {})
+        browser.cookie = seen["cookie"]
+        assert (await browser("/api/status"))[0] == 401
+
+    with_app(tmp_path, first, '[web]\nsetup_code = "123456"\n')
+    with_app(tmp_path, again, '[web]\nsetup_code = "123456"\n')
+
+
+def test_logins_that_ended_or_cannot_be_read_are_left_out(tmp_path):
+    (tmp_path / "piscu-lan.toml").write_text("")
+    (tmp_path / web_app.LOGINS_FILE).write_text(json.dumps({"a": [time.time() - 1, "old"], "b": [time.time() + 60, "new"]}))
+    app = WebApp(tmp_path / "piscu-lan.toml", build)
+    assert list(app.logins) == ["b"]
+    (tmp_path / web_app.LOGINS_FILE).write_text("not json")
+    assert WebApp(tmp_path / "piscu-lan.toml", build).logins == {}
+
+
 def test_bad_requests(tmp_path):
     async def test(app, browser, path):
         for page in ("/", "/app.js", "/app.css"):
@@ -189,6 +224,13 @@ def test_scope_in_the_browser(tmp_path):
         before = app.config
         app.config = replace(before, radio=replace(before.radio, model="FTDX101MP"))
         assert await browser("/api/scope") == (200, bytes(frame[:850]))  # its range sits elsewhere
+        real = (Path(__file__).parent / "data" / "ftdx101-frame.bin").read_bytes()
+        app.server._on_scope_frame(real)  # MAIN, and SUB while the keys work on that
+        assert await browser("/api/scope") == (200, real[29:821])
+        app.rig.state.feed("VS1;")
+        _, head, _ = await browser.raw(f"GET /api/scope HTTP/1.1\r\nCookie: {browser.cookie}\r\n\r\n".encode())
+        assert await browser("/api/scope") == (200, real[879:1671])
+        assert "X-VFO: 14075960" in head and "X-Low: 13975960" in head
         app.config = before
         app.server._on_scope_frame(b"\xe9" * 4096)  # no believable frequency
         _, head, _ = await browser.raw(f"GET /api/scope HTTP/1.1\r\nCookie: {browser.cookie}\r\n\r\n".encode())
@@ -204,11 +246,11 @@ def test_setup_without_a_code(tmp_path, monkeypatch):
     async def test(app, browser, path):
         app.config = parse(app.data)
         # Seconds since the Pi started; only for this module, asyncio needs the real clock.
-        monkeypatch.setattr(web_app, "time", SimpleNamespace(monotonic=lambda: 1801.0))
+        monkeypatch.setattr(web_app, "time", SimpleNamespace(monotonic=lambda: 1801.0, time=time.time))
         assert (await browser("/api/state"))[1]["setup"] == "closed"
         assert (await browser("/api/login", {}))[0] == 403
         assert (await browser("/api/login", {"code": app.code}))[0] == 403
-        monkeypatch.setattr(web_app, "time", SimpleNamespace(monotonic=lambda: 60.0))
+        monkeypatch.setattr(web_app, "time", SimpleNamespace(monotonic=lambda: 60.0, time=time.time))
         assert (await browser("/api/state"))[1]["setup"] == "open"
         assert (await browser("/api/login", {}))[0] == 200
         assert (await browser("/api/settings", WIZARD | {"base_port": base}))[0] == 200
@@ -503,7 +545,7 @@ def test_reset_to_defaults_starts_the_wizard_again(tmp_path):
         assert {k: saved[k] for k in settings.DEFAULTS} == settings.DEFAULTS
         assert app.server is None  # the radio is free, nobody can connect
         # This browser goes on with the wizard; every other login has ended.
-        assert await browser("/api/state") == (200, {"new": True, "login": True, "version": __version__, "update": False, "setup": "code"})
+        assert await browser("/api/state") == (200, {"new": True, "login": True, "version": __version__, "update": False, "hotspot": False, "setup": "code"})
         assert (await other("/api/status"))[0] == 401
         assert (await other("/api/login", {"username": "oper", "password": "long enough"}))[0] == 403
         assert (await Browser(browser.port)("/api/login", {"code": answer["code"]}))[0] == 200
@@ -566,9 +608,35 @@ def test_newest_version_comes_from_gits_list_of_branches():
         f"001e# service=git-upload-pack\n0000015{a} HEAD\0multi_ack symref=HEAD:refs/heads/main agent=git\n"
         f"003d{b} refs/heads/main\n0041{c} refs/heads/main-old\n0000"
     ).encode()
-    assert commit_of_main(refs) == b
+    assert commit_of(refs) == b
+    assert commit_of(refs, "main-old") == c
     with pytest.raises(ValueError):
-        commit_of_main(b"<html>no</html>")
+        commit_of(refs, "main.old")  # a dot is a dot
+    with pytest.raises(ValueError):
+        commit_of(b"<html>no</html>")
+
+
+def test_a_pi_follows_its_branch_until_it_is_gone(monkeypatch, tmp_path):
+    a, b = "a" * 40, "b" * 40
+    refs = f"003d{a} refs/heads/main\n0044{b} refs/heads/rig-control\n0000".encode()
+
+    class Answer(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(web_app.urllib.request, "urlopen", lambda *a, **k: Answer(refs))
+    branch = tmp_path / "BRANCH"
+    monkeypatch.setattr(web_app, "BRANCH_FILE", branch)
+    assert web_app.followed_branch() == "main" and web_app.newest_commit() == a  # no file: main
+    branch.write_text("rig-control\n")
+    assert web_app.followed_branch() == "rig-control" and web_app.newest_commit() == b
+    branch.write_text("merged-and-gone\n")
+    assert web_app.newest_commit() == a  # back to main, as the installer does
+    branch.write_text("../../etc;x\n")
+    assert web_app.followed_branch() == "main"
 
 
 def test_changes_come_newest_first_with_only_their_first_line(monkeypatch):

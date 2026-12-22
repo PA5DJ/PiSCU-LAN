@@ -110,11 +110,49 @@ jobs:
           post wifi/add '{"ssid": "Second", "password": "only-a-test", "method": "auto"}'
           curl -fsS -b jar http://127.0.0.1/api/network | tee net.json
           python3 -c 'import json; assert [w["ssid"] for w in json.load(open("net.json"))["wifi"]] == ["Test: net", "Second"]'
+      - name: The hotspot's firewall and rights
+        run: |
+          set -x
+          script=/etc/NetworkManager/dispatcher.d/pre-up.d/50-piscu-lan-hotspot
+          sudo env CONNECTION_ID=other $script nmtest0 pre-up
+          if sudo nft list table inet piscu_lan_hotspot; then exit 1; fi
+          sudo env CONNECTION_ID=PiSCU-LAN-hotspot $script nmtest0 pre-up
+          sudo nft list table inet piscu_lan_hotspot | tee rules.txt
+          grep -Eq 'tcp dport \{ 53, 80, 443 \} accept' rules.txt
+          sudo env CONNECTION_ID=home $script other0 up
+          sudo nft list table inet piscu_lan_hotspot > /dev/null
+          sudo env CONNECTION_ID=home $script nmtest0 up # another network on that interface
+          if sudo nft list table inet piscu_lan_hotspot; then exit 1; fi
+          sudo env CONNECTION_ID=PiSCU-LAN-hotspot $script nmtest0 pre-up
+          sudo env CONNECTION_ID=PiSCU-LAN-hotspot /etc/NetworkManager/dispatcher.d/50-piscu-lan-hotspot nmtest0 down
+          if sudo nft list table inet piscu_lan_hotspot; then exit 1; fi
+          sudo -u piscu nmcli -t -f PERMISSION,VALUE general permissions | tee rights.txt
+          grep -q 'wifi.share.protected:yes' rights.txt
+          # The connection itself, made by the service's user with this NetworkManager. No Wi-Fi to start it on.
+          sudo -u piscu /opt/piscu-lan/bin/python - <<'PY'
+          from piscu_lan import hotspot
+          from piscu_lan.network import HOTSPOT, Network, NetworkError
+          h = hotspot.Hotspot(Network(), sleep=lambda s: None)
+          h._radio_on = lambda device: None
+          seen = []
+          run = h.network.run
+          def spy(*args, **kw):
+              answer = run(*args, **kw)
+              if "add" in args:
+                  seen.append(run("nmcli", "connection", "show", "id", HOTSPOT))
+              return answer
+          h.network.run = spy
+          try:
+              h.start("wlan0")
+          except NetworkError as exc:
+              print(exc)
+          assert seen and "shared" in seen[0] and not h.network.exists(HOTSPOT)
+          PY
       - name: Install again, as an update, and restart
         run: |
           sudo PISCU_MODEL_FILE="$RUNNER_TEMP/model" bash deploy/install.sh
           sudo grep -q 'username = "oper"' /etc/piscu-lan/piscu-lan.toml
-          systemctl is-active piscu-lan piscu-lan-update.path piscu-lan-country.path
+          systemctl is-active piscu-lan piscu-lan-update.path piscu-lan-country.path piscu-lan-hotspot.path
           sudo NetworkManager --print-config | grep -A2 connection-piscu-lan | grep powersave=2
       - name: Install on a Pi 4, which reads the scope with its audio port
         run: |

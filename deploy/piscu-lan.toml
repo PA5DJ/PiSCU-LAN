@@ -4,6 +4,9 @@
 
 [web]
 port = 80
+# HTTPS with a self-signed certificate of this Pi: the browser warns once. Needed for the
+# microphone (transmitting from the browser). Port 80 then sends browsers to HTTPS.
+https_port = 443
 setup_code = "@SETUP_CODE@"
 
 [radio]

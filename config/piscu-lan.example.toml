@@ -88,6 +88,12 @@ transform = "passthrough"
 # at a time: the network or Bluetooth. Pair devices in the web interface.
 enabled = false
 
+[hotspot]
+# Without a network for a while, the Pi makes a Wi-Fi network of its own, only for the
+# web interface: PiSCU-LAN-xxxx, password "pisculan", then http://10.42.0.1. Another password:
+# in the file piscu-lan-hotspot.txt on the SD card's boot partition.
+enabled = true
+
 [hat]
 # The PiSCU-LAN HAT (v1.2). Status LEDs: SCOPE (GPIO 22) on with good frames,
 # blinking with bad data; LAN/WIFI (GPIO 27) on with a cable, blinking on Wi-Fi;
@@ -104,6 +110,12 @@ fan_min = 0.3
 # The web interface: status, settings and, as long as there is no [[account]],
 # the installation wizard. 0 = off.
 port = 0
+# HTTPS on this port, with a self-signed certificate that the Pi makes with openssl
+# (web.crt and web.key next to this file). Browsers on "port" are then sent here,
+# except those on the Pi itself (an SSH tunnel to localhost). The browser gives the
+# microphone, for transmitting from the radio page, only to https:// or localhost.
+# 0 = off.
+https_port = 0
 bind = "0.0.0.0"
 # What the wizard asks for; removed when it is done. Empty: see the log.
 setup_code = ""

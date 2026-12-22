@@ -4,40 +4,61 @@ An open replacement for the Yaesu **SCU-LAN10** network interface, built on a Ra
 
 The Pi connects to the radio (FTDX10, FTDX101D/MP or FT-710) by USB and speaks
 the same UDP protocol on the network as the real SCU-LAN10. The existing Yaesu remote software
-therefore works unchanged, with CAT, RX/TX audio and the spectrum scope.
+therefore works unchanged, with CAT, RX/TX audio and the spectrum scope. The radio can also be operated
+from a web browser, without any other software.
 
 > [!IMPORTANT]
-> **PiSCU-LAN needs a Raspberry Pi 3, 4, 5 or Zero 2 W** with the 64-bit Raspberry Pi OS. The Pi 5 is the
-> one it is made and tried on; the scope is wired to other pins on the others:
-> [which Pi](#which-raspberry-pi).
+> **PiSCU-LAN needs a Raspberry Pi 3, 4, 5 or Zero 2 W** with the 64-bit Raspberry Pi OS. All four
+> have been tried, and the wiring is the same on each: [which Pi](#which-raspberry-pi).
 
 **[Guide with pictures](docs/GUIDE.md):** wiring, installation, the wizard and every page.
 
-![Status page of the web interface](docs/images/status.png)
+![Rig control in the web interface: scope, waterfall and the radio's controls](docs/images/radio.png)
 
 ## Status
 
-All planned parts are built. Tried in December 2026 on a Raspberry Pi 5 with an FTDX10:
+All planned parts are built. This is what has been tested up to 22 December 2026:
+
+- ✅ works on a real radio
+- 🧪 tested with the simulated radio only
+- ❌ not tested yet
+
+| | FTDX10 | FTDX101D/MP | FT-710 |
+|---|---|---|---|
+| **Remote software** | | | |
+| Yaesu's LAN software: login, CAT, meters, RX audio | ✅ | ❌ | ❌ |
+| ShackAssistant: CAT and RX audio | ✅ | ❌ | ❌ |
+| FT-Control | ❌ | ❌ | ❌ |
+| Transmitting over the network: TX audio and PTT | ✅ | ❌ | ❌ |
+| **Spectrum scope** | | | |
+| Reading it from the radio | ✅ ACC cable, 25 frames per second | ❌ ACC cable | ❌ USB, needs FTDI's libft4222 on the Pi |
+| Its frequency scale in the browser | ✅ | 🧪 checked with one real capture | 🧪 taken from other software |
+| **Rig control in the browser** | | | |
+| Tuning, bands, modes, filters, meters | ✅ | 🧪 | 🧪 |
+| The radio's sound | ✅ | ❌ | ❌ |
+| Internal tuner and TUNE | ✅ | 🧪 | 🧪 |
+| Scopes of MAIN and SUB together | – | 🧪 | – |
+| Transmitting with the browser's microphone and PTT | 🧪 | 🧪 | 🧪 |
+| **Switching and safety** | | | |
+| Switching the radio on | ✅ | 🧪 | 🧪 |
+| Switching the radio off (`PS0;`) | 🧪 | 🧪 | 🧪 |
+| PTT safety: longest transmission, unkeying when the link is lost | 🧪 | 🧪 | 🧪 |
+| **CAT over Bluetooth** | | | |
+| Pairing and CAT | ✅ | ❌ | ❌ |
+| Transmitting, and how soon a lost link stops it | ❌ | ❌ | ❌ |
+
+The panels for the FTDX101 and FT-710 were built from Yaesu's CAT manuals. If you have one of these radios,
+please [report](https://github.com/PA5DJ/PiSCU-LAN/issues) what works and what does not.
+
+These parts do not depend on the radio:
 
 | | |
 |---|---|
-| Yaesu's LAN software | Works: login, CAT, meters, RX audio and switching the radio on |
-| Transmitting | Works: TX audio and PTT over the network |
-| ShackAssistant | CAT works and RX audio arrives |
-| Spectrum scope | Works on the ACC cable: 25 frames per second |
-| CAT over Bluetooth | Works: pairing and CAT |
-| SD card image, wizard, updates | Work |
+| SD card image, wizard, updates | ✅ |
+| HTTPS with the Pi's own certificate | ✅ |
+| Wi-Fi hotspot when there is no network | ✅ |
 
-And on a Raspberry Pi 3 B+ with an FTDX10: CAT, and the scope through its audio port. Bluetooth switches on.
-
-Still to be tried:
-
-- transmitting over Bluetooth
-- the PTT safety on the real radio: the longest transmission and unkeying when the link is lost
-- switching the radio off through CAT (`PS0;`)
-- how long a lost Bluetooth link takes to stop a transmission
-- FT-Control
-- the FTDX101D/MP and the FT-710
+Which Raspberry Pi was tested with what is under [Which Raspberry Pi?](#which-raspberry-pi)
 
 The answers to Yaesu's software were compared with a capture of a real SCU-LAN10. See
 [docs/DESIGN.md](docs/DESIGN.md) for how the SCU-LAN10 works, the hardware, the software
@@ -50,6 +71,7 @@ architecture and the open questions.
 - **Scope:** on the FTDX10/FTDX101 it leaves the radio as SPI on the ACC socket, with the radio as
   master. The Pi 5 reads it with its PIO hardware, the Pi 3, 4 and Zero 2 W with their audio port, so
   no extra electronics are needed. The FT-710 sends it over USB.
+- **Rig control:** operate the radio from a browser on a computer, tablet or phone, with scope and sound.
 - **Software:** Python/asyncio daemon with four UDP channels (CTRL, CAT, AUDIO, SCOPE) and a web
   interface.
 
@@ -64,12 +86,12 @@ and FTDX101:
   that does it. The pins are the same on every Pi: those of the audio port of a Pi 3 or 4, which the
   PIO of a Pi 5 can read too. One cable fits every Pi.
 
-| Pi | Reads the scope with | Tried |
+| Pi | Reads the scope with | Tested with an FTDX10 |
 |---|---|---|
-| **Pi 5**, Pi 500, CM5 | **PIO** in its RP1 chip: small programs that read the pins apart from Linux | Pi 5: everything |
-| **Pi 4**, Pi 400, CM4 | its **audio port** (PCM), which can follow the radio's clock | the scope, with a [separate test](tools/pi34-scope-test/README.md) |
-| **Pi 3**, CM3 | the same | Pi 3 B+: PiSCU-LAN with CAT and the scope |
-| **Zero 2 W** | the same | not yet |
+| **Pi 5**, Pi 500, CM5 | **PIO** in its RP1 chip: small programs that read the pins apart from Linux | ✅ Pi 5: everything marked ✅ [above](#status) |
+| **Pi 4**, Pi 400, CM4 | its **audio port** (PCM), which can follow the radio's clock | ✅ Pi 4: rig control; the scope also with a [separate test](tools/pi34-scope-test/README.md) |
+| **Pi 3**, CM3 | the same | ✅ Pi 3: rig control; the scope also with the separate test (Pi 3 B+) |
+| **Zero 2 W** | the same | ✅ rig control |
 
 On every Pi the scope goes to pins 12 (clock), 38 (data) and 14 (GND); CS is not connected.
 PiSCU-LAN finds out which Pi it runs on and reads the scope in its way. The installer sets
@@ -77,8 +99,8 @@ up the audio port of a Pi 3, 4 or Zero 2 W (`deploy/piscu-scope-overlay.dts`); t
 HAT possible, and Pi pins 35 and 40 must stay free. The Pi 1, 2 and the first Zero cannot run the
 64-bit system and are not supported.
 
-On the Pi 4 and Zero 2 W, PiSCU-LAN as a whole has not been tried yet: only the scope test above. The
-Pi 3 and Zero 2 W are slower and have less memory than a Pi 5.
+The Pi 500, Pi 400 and the Compute Modules have the same chips, but have not been tested. The Pi 3 and Zero 2 W are
+slower and have less memory than a Pi 5.
 
 ## Install
 
@@ -91,8 +113,11 @@ You need a [Raspberry Pi 3, 4, 5 or Zero 2 W](#which-raspberry-pi). There are tw
 2. Write it to an SD card (8 GB or larger) with [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
    choose **Use custom** as the operating system. One image serves every Pi.
 3. Put the card in the Pi, connect it to your router **with a cable**, connect the radio and switch
-   both on. Wait two minutes.
+   both on. Wait two minutes. No cable, or a Zero 2 W? See [Without a network cable](#without-a-network-cable).
 4. Open <http://piscu-lan.local> in a browser, or the Pi's address from your router's device list.
+   The Pi sends the browser on to HTTPS with a certificate of its own, so the browser warns once
+   ("not private" or "not secure"): choose to continue. The status page shows the certificate's
+   SHA-256 fingerprint if you want to check it is this Pi's.
 
 The image has no setup code, so do this within 30 minutes after switching the Pi on. After that the
 wizard stays closed until the Pi starts again. Wi-Fi can be set in the wizard.
@@ -101,6 +126,20 @@ Imager offers no OS customisation (user, SSH, Wi-Fi) for a custom image, and PiS
 it. For a terminal on the Pi, switch on SSH in the web interface under **Network**, then log in with
 `ssh pi@piscu-lan.local`, password `pisculan`, which you must change at the first login. A screen on the
 Pi may ask for a new user; you can ignore it.
+
+#### Without a network cable
+
+A few minutes after it starts without a network, the Pi makes a Wi-Fi network of its own.
+
+1. Join `PiSCU-LAN-xxxx` with a phone or computer, password `pisculan`. If the phone says that this network
+   has no internet, stay connected.
+2. Open <http://10.42.0.1>, continue past the browser's warning and go through the wizard. In step 4, set the country and add your own Wi-Fi network.
+3. The hotspot goes away. Join your own Wi-Fi again and open <http://piscu-lan.local>. If the Pi could not join,
+   for example because of a wrong password, the hotspot comes back and the page says why.
+
+The password is the same for everybody, so somebody nearby could get to the wizard before you. To prevent that,
+make a text file `piscu-lan-hotspot.txt` on the SD card's `bootfs` partition with a password of your own (8 to 63
+characters) before the first start.
 
 ### On an existing Raspberry Pi OS
 
@@ -115,13 +154,27 @@ At the end it shows a web address and a setup code. Open the address in a browse
 ### The web interface
 
 The wizard finds the radio, shows how to wire the scope, sets your login and, if you want, the network.
-After that the same address shows the status, a live scope, settings, network, Bluetooth, users, log and
-updates.
+After that the same address has:
+
+- **Rig control:** the radio in the browser, on a computer, tablet or phone. Scope and waterfall (click to
+  tune), bands, modes, VFO, filters with the audio passband, meters, the radio's sound, and PTT with the
+  browser's microphone. **Start control** takes the radio; other connections wait until you stop.
+  The panel fits itself to the FTDX10,
+  FTDX101 or FT-710; on an FTDX101 it can show the scopes of MAIN and SUB together.
+  **⛶ Full screen** fills the screen with it. Switching the internal tuner on and TUNE ask first, for an
+  external tuner or amplifier.
+- **Status:** the connections, the sound and scope streams, and the log.
+- **Configuration:** radio and ports, network, Bluetooth, users and updates.
+
+The web interface uses HTTPS with a certificate the Pi makes itself, so the browser warns once. A browser
+stays logged in for 30 days.
 
 - **Network:** the router gives the Pi its address (DHCP) unless you choose a fixed one, for the cable
   and for each Wi-Fi network. Several Wi-Fi networks can be saved, in order of preference. A changed
   address must be confirmed within 3 minutes, otherwise the old settings come back, so a mistake does
   not lock you out. A cable is better for the radio's sound than Wi-Fi.
+- **Wi-Fi hotspot:** comes back whenever the Pi has no network for some minutes, for example after a change
+  of router. It gives access to this web interface only, not to the radio. It can be switched off under **Network**.
 - **Users:** up to 10, each with a username of 4 to 32 and a password of 10 to 32 characters. One can be
   connected at a time, and each can change all settings.
 - **Radio menu:** the wizard lists the settings from Yaesu's SCU-LAN10 manual, such as CAT-1 RATE
@@ -146,7 +199,8 @@ streaming it could key the transmitter.
 
 ### Wiring the 13-pin ACC socket to the Pi (FTDX10/FTDX101)
 
-This cable carries the scope only; CAT and audio go over USB. The FT-710 does not need it. You need
+This cable carries the scope only; CAT and audio go over USB. The FT-710 does not need it: its scope comes over USB,
+for which FTDI's libft4222 must be installed on the Pi (PiSCU-LAN does not bring it). You need
 a 13-pin DIN plug, two 470 Ω resistors and four wires. **Switch off the radio and the Pi first.**
 The wiring is the same on every Pi.
 
@@ -198,7 +252,7 @@ pin that is high switches its LED on. The PiSCU-LAN HAT has these LEDs on board.
 | Pi pin | GPIO | LED | Shows |
 |---|---|---|---|
 | 15 | 22 | SCOPE | on: scope frames come in well; blinks: bits come in but the frames go wrong |
-| 13 | 27 | LAN/WIFI | on: network cable; blinks: Wi-Fi only; off: no network |
+| 13 | 27 | LAN/WIFI | on: network cable; blinks: Wi-Fi only, or the hotspot; off: no network |
 | 11 | 17 | BT | on: a device is connected over Bluetooth |
 | 9 | | GND | the cathodes of all three LEDs |
 
@@ -226,7 +280,7 @@ run at full speed. Do not connect the PWM wire straight to the Pi: the software 
 - **Before connecting the Pi,** check with a multimeter that there is no 13.8 V on the three wires
   and no short to pin 8. The Pi's pins take 3.3 V at most. The
   [Yaesu_ACC_Spectrum](https://github.com/mm5agm/Yaesu_ACC_Spectrum) project measured 3.3 V on
-  these signals, and this wiring works between an FTDX10 and a Pi 5, Pi 4 and Pi 3 B+.
+  these signals, and this wiring works between an FTDX10 and a Pi 3, 4, 5 and Zero 2 W.
 - **To test:** `sudo systemctl stop piscu-lan`, then `sudo /opt/piscu-lan/bin/piscu-acc-dump`. It
   should show about 25 frames per second. Afterwards: `sudo systemctl start piscu-lan`.
 
@@ -271,6 +325,14 @@ python -m venv .venv
 .venv/bin/piscu-client 127.0.0.1 "FA;" "MD0;" "ID;"
 .venv/bin/piscu-client 127.0.0.1 --listen 10 --record rx.wav --scope
 
+# Web interface on http://localhost:8080 with a simulated radio. The web interface writes its
+# settings into the config file, so give it a copy outside the repository:
+mkdir -p ~/piscu-dev && printf '[web]\nport = 8080\nbind = "127.0.0.1"\nsetup_code = "123456"\n' > ~/piscu-dev/piscu-lan.toml
+.venv/bin/piscu-lan -c ~/piscu-dev/piscu-lan.toml --simulate
+
+# The web interface of a real Pi as localhost, through SSH (switch SSH on in the web interface first):
+ssh -N -L 8080:localhost:80 USER@piscu-lan.local     # then open http://localhost:8080 (stays on HTTP)
+
 # Transmit a 16 kHz 16-bit WAV file. With a real radio this puts it on the air!
 .venv/bin/piscu-client 127.0.0.1 --transmit tx.wav
 
@@ -309,8 +371,9 @@ The PTT safety works here too, but Bluetooth has no keepalives: when the link dr
 ## Security
 
 The SCU-LAN10 protocol has no real encryption. Do not expose it directly to the internet; use a
-VPN (for example WireGuard on the Pi). The same goes for the web interface: it uses plain HTTP. The
-login is shared by both, so choose a password you use nowhere else. Leave SSH off when you do not need it,
+VPN (for example WireGuard on the Pi). The same goes for the web interface: its HTTPS certificate is made by
+the Pi itself, which keeps the link private but does not prove to a browser which Pi it is (the status page
+shows the fingerprint to compare). The login is shared by both, so choose a password you use nowhere else. Leave SSH off when you do not need it,
 and change its first password `pisculan` at once (the Pi asks for that).
 
 ## Disclaimer

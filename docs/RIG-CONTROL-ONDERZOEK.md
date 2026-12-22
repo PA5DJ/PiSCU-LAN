@@ -1,7 +1,7 @@
 # Onderzoek: volledige rig control en audio in de webinterface
 
-Status: onderzoek, december 2026 (bijgewerkt 20 december met nieuwe metingen uit ShackAssistant). Er is nog niets van
-gebouwd. Dit verslag beschrijft hoe PiSCU-LAN naast het
+Status: onderzoek van december 2026, inmiddels gebouwd (zie de statusteksten per stap). Wat op een echte radio getest
+is, staat in de tabel in `README.md`. Dit verslag beschrijft hoe PiSCU-LAN naast het
 scope-venster volledige bediening van de radio in de browser kan krijgen, zoals ShackAssistant die heeft, en hoe RX- en
 TX-audio via de browser kunnen lopen.
 
@@ -42,7 +42,7 @@ Alles draait in één asyncio-proces, `piscu-lan` (`src/piscu_lan/daemon.py`). D
 | PTT-beveiliging | `server/ptt.py` `PttGuard` | Volgt `TX1;`/`MX1;` van de client. Ontsleutelt na `max_tx_seconds` (180 s), na `link_timeout` (2,5 s) stilte, en aan het eind van de sessie. Herhaalt de stop met `TX;` tot de radio `TX0`/`TX2` zegt |
 | Scope | `scope/*`, `udp.py` `_on_scope_frame` | 4096-byte frames, ~25/s, het laatste in `server.last_scope` |
 | Webserver | `web/http.py` | Eigen HTTP/1.1 op asyncio, alleen de standaardbibliotheek. **Eén verzoek per verbinding** (`Connection: close`), geen WebSocket, geen TLS |
-| Webapp | `web/app.py`, `web/static/*` | Login met cookie (`HttpOnly; SameSite=Strict`, 12 uur), dezelfde accounts als voor de SCU-LAN-login. Het scope-venster **pollt** `GET /api/scope` ongeveer 10 keer per seconde en krijgt de 850 punten van de hoofdontvanger plus de VFO uit het frame |
+| Webapp | `web/app.py`, `web/static/*` | Login met cookie (`HttpOnly; SameSite=Strict`, 30 dagen, ook na een herstart), dezelfde accounts als voor de SCU-LAN-login. Het scope-venster **pollt** `GET /api/scope` ongeveer 10 keer per seconde en krijgt de 850 punten van de hoofdontvanger plus de VFO uit het frame |
 
 Gevolgen voor dit plan:
 
@@ -66,7 +66,7 @@ via Hamlib (een eigen rigctld-brug over de CAT-tunnel); de rest stuurt `ScuRemot
 | Mode | LSB/USB/CW/CW-R/FM/AM/RTTY/RTTY-R/PSK en DATA aan/uit (`MD`), per model alleen wat bestaat |
 | Filters | Breedte (`SH`, met de tabel uit de CAT-handleiding per model), IF-shift (`IS`), roofing (`RF`), NAR (`NA`), contour, handmatige notch aan/uit en plaats (`BP`), DNF (`BC`) |
 | Ontvanger | AF-gain (`AG`), RF-gain (`RG`), squelch (`SQ`), ATT (`RA`), IPO/AMP1/AMP2 (`PA`), AGC (`GT`), NB (`NB`), DNR (`NR`), antenne (`AN`, alleen waar het bestaat) |
-| Zender | Vermogen (`PC`), mic gain (`MG`), split (`ST`), RIT/XIT en offset (`RT`, `XT`, `RC`, `RU`, `RD`), tuner aan/uit (`AC000`/`AC001`, **nooit** `AC002`: dat start een tune en zendt), VOX, VOX-gain, anti-VOX, VOX-delay |
+| Zender | Vermogen (`PC`), mic gain (`MG`), split (`ST`), RIT/XIT en offset (`RT`, `XT`, `RC`, `RU`, `RD`), tuner aan/uit (`AC000`/`AC001`), en apart de knop TUNE (`AC002`, op de FT-710 `AC003`): die start een tune en zendt een paar seconden; de radio stopt zelf, nog eens drukken stopt eerder, VOX, VOX-gain, anti-VOX, VOX-delay |
 | TX-audio (FTDX10) | Processor (`PR0`) en niveau (`PL`), mic-EQ (`PR1`) en de drie banden van mic-EQ en processor-EQ (`EX0303xx`), TX BPF per mode, monitor (`ML`), AMC (`AO`, `EX030301`), modulatiebron (`EX010113`/`…414`) |
 | FM | Repeater-shift (`OS`), toon/TSQL (`CT`), toonfrequentie (`CN`) |
 | Meters | S (`SM0`, op de FTDX101 ook `SM1`), PO, ALC, SWR elke 250 ms; COMP, IDD, VDD om de drie rondes (`RM`) |
@@ -349,6 +349,69 @@ mono genoeg (op de FTDX101 eventueel SUB op kanaal 1, nog te meten).
 
 Schattingen in werkdagen voor iemand die de code kent; de tests op de radio staan apart.
 
+**Besloten 21 december 2026: HTTPS (stap 1) komt later.** Gebouwd wordt op de branch `rig-control`, en eerst op
+localhost: `http://localhost` en `http://127.0.0.1` zijn voor de browser een *secure context*, dus microfoon,
+`AudioWorklet` en WebCodecs werken daar zonder certificaat (gecontroleerd in Chromium: `isSecureContext` is `true`).
+Lokaal draait de webinterface met een gesimuleerde radio; de echte Pi is via een SSH-tunnel ook localhost
+(`ssh -N -L 8080:localhost:80 …`, zie de README onder Development). Gevolg voor stap 2: de `Origin`-controle van de
+WebSocket vergelijkt met de `Host`-kop van het verzoek, niet met een vaste naam, anders werkt de tunnel niet. HTTPS
+is pas nodig voor audio vanaf een ander apparaat zonder tunnel; dan komt stap 1 alsnog (zelfgetekend certificaat per
+Pi, alles op poort 80 naar HTTPS).
+
+**Stand 21 december 2026 (branch `rig-control`): stap 2 tot en met 6 staan, getest met de gesimuleerde radio.**
+- Stap 2: `/api/ws/scope` duwt elk nieuw scopebeeld (header van 20 bytes + rij); de pagina valt terug op pollen als er
+  geen WebSocket is.
+- Stap 3: `piscu_lan/rig/` bevat `models.py` (FTDX10, FTDX101D/MP, FT-710: roofings, breedtetabellen, antennes,
+  RIT, de EX-menu's van de FTDX10, het grijs maken per mode), `state.py` (elk CAT-antwoord van de radio wordt een
+  benoemde waarde, ook de antwoorden op vragen van de Yaesu-software) en `control.py` (vaste commando's uit
+  gecontroleerde waarden).
+- Stap 4 en 5: `web/rig.py` hangt aan elk CAT-frame van de server (`ScuLanServer.cat_listeners`), dus een open paneel
+  toont ook wat de Yaesu-software doet. Bedienen kan pas na een bewuste keuze, "Start control" (besloten door PA5DJ):
+  dat beëindigt de netwerksessie of Bluetooth-verbinding die de radio heeft (`SessionManager.web_take`) en weigert
+  nieuwe tot "Stop control" of tot het laatste paneel sluit. Alleen in control pollt het paneel; na een set leest het
+  na 250 ms terug.
+- Aan/uit: de knop POWER (alleen in control) stuurt `PS1;` twee keer met 1 s ertussen (de eerste wekt de CAT-poort)
+  of `PS0;` na een bevestiging.
+- Stap 7 en 8 (geluid): `/api/ws/audio` stuurt per 20 ms het hoofdkanaal als 16 kHz S16LE mono; de browser speelt
+  dat af met aaneengesloten `AudioBufferSourceNode`s (werkt ook zonder HTTPS, ~160 ms buffer, herstart als de klokken
+  meer dan 0,4 s uiteenlopen). Zenden: de microfoon (echo-onderdrukking, ruisonderdrukking en AGC uit) via
+  `microphone.js` (AudioWorklet, naar 16 kHz) alleen terwijl PTT is ingedrukt (knop of spatiebalk). PTT gaat door
+  dezelfde `PttGuard` (maximale zendtijd, bevestigen met `TX;`), met een dodemansknop: de browser herhaalt de PTT elke
+  250 ms, na 1 s zonder laat de Pi los; ook bij loslaten, `blur`, tabblad naar de achtergrond, sluiten van de pagina en
+  Stop control. PTT mag alleen in control en met "Allow transmit audio" aan. Wie de PTT heeft levert het geluid.
+  De microfoon geeft de browser alleen op https:// of localhost. Getest met de simulator; nog niet op de radio.
+- Stap 1 (HTTPS): `[web] https_port = 443` (in `deploy/piscu-lan.toml`). Bij de start maakt de Pi met `openssl`
+  een zelfgetekend certificaat (EC P-256, tien jaar) in `/etc/piscu-lan/web.crt` en `web.key` (alleen voor de
+  dienst leesbaar), voor de hostnaam, `.local`, `localhost` en de IPv4-adressen van dat moment. Poort 80 verwijst
+  door (307), behalve voor verbindingen van de Pi zelf: een SSH-tunnel naar `localhost` blijft HTTP en werkt dus
+  zoals voorheen. Het sessiecookie krijgt `Secure` als het via HTTPS gezet is. De statuspagina toont de SHA-256-
+  vingerafdruk. Zonder `openssl` of als het mislukt: alleen HTTP, met een waarschuwing in het log. Geen HSTS: met een
+  zelfgetekend certificaat zou dat de weg terug afsluiten. Een eigen certificaat uploaden komt later.
+- Navigatie: een startpagina met knoppen (Radio control, Scope, Status, Configuration); alle instellingen staan onder
+  Configuration met eigen tabbladen.
+- Stap 6: de pagina "Radio" in de indeling van het Radio Control-venster van ShackAssistant: scope met span, mode en
+  afstemstap (klikken om af te stemmen, scrollwiel voor stappen); daaronder Band, Mode, VFO en Meters, en daaronder
+  RF, Receive, Transmit, Filter, RIT/XIT, Duplex/Tone en RX/TX.
+- Tuner: TUNER zet de interne tuner aan en uit, TUNE (`AC002`, op de FT-710 `AC003`) laat de radio een tune doen.
+  Aanzetten en TUNE vragen eerst een bevestiging, met een waarschuwing voor een externe tuner of eindversterker.
+  Geen `MX` vanuit het paneel.
+
+**FTDX101 en FT-710 (22 december 2026)**, uit de CAT-handleidingen en Hamlib, alleen met de gesimuleerde radio getest:
+
+- TX-audio-menu's per model in `models.py` (`_MENUS10`, `_MENUS101`, `_MENUS710`). De FT-710 heeft één menu MOD
+  SOURCE (MIC, USB, REAR, AUTO), de FTDX101 ook PROC TYPE (COMP of AMC).
+- `PR0`/`PR1` nemen volgens Hamlib ook op deze radio's 0/1, niet het 1/2 uit de handleiding.
+- FT-710: RIT, XIT en offset met `CF`; `AC003` start een tune, `AC000` stopt hem; ook de 4 m-band (`BS11`).
+- FTDX101: scope (`SS1x`), antenne, toon en shift ook voor SUB; de scope toont MAIN, SUB of beide.
+- `SH`: RTTY, PSK en DATA hebben op alle drie de kolom van CW (FTDX10 en FT-710 tot 4000 Hz, FTDX101 tot 3000 Hz).
+
+Op een echte FTDX101 of FT-710 na te kijken: het scopebereik in CURSOR en FIX, de scope van de FT-710 als geheel,
+welke functies de radio per mode weigert (nu alleen MIC, EQ en PROC grijs), de meterschalen (de VDD van de FTDX101MP
+staat in procenten) en PROC/EQ aan en uit.
+
+De meterschalen buiten de S-meter en ALC zijn schattingen: SWR, COMP, ID en VD
+moeten op de FTDX10 nagemeten worden.
+
 | Stap | Inhoud | Klaar als | Schatting |
 |---|---|---|---|
 | 1 | TLS: certificaat aanmaken in de installer, HTTPS op 443, 80 verwijst door, eigen certificaat uploaden | Webinterface via HTTPS, CI-installertest groen | 2 |
@@ -370,6 +433,7 @@ Totaal voor stap 1–8: grofweg 25–30 werkdagen.
    ongevraagde frames anders dan `RM0`? Deels bekend: na een VS-wissel meldt hij `MD`/`OI`/`VS`/`RF`/`SH` (hoofdstuk 3).
 2. Zet de Yaesu-software zelf `AI` aan of uit?
 3. Waar staan de VFO-velden in het scope-frame van de FTDX101, en heeft het FT4222-frame van de FT-710 ze?
+   Deels beantwoord op 22 december 2026, zie `DESIGN.md` hoofdstuk 8, vraag 2.
 4. Draagt het RX-audiokanaal op de FTDX101 de SUB-ontvanger op kanaal 1?
 5. Hoe laag kan `audio.tx_buffer_ms` voor het web zonder haperingen, op een Pi 3 en een Pi 5?
 6. Hoe lang duurt het voordat een verbroken WebSocket (wifi weg, laptop dicht) aan de Pi-kant gemerkt wordt, en is de

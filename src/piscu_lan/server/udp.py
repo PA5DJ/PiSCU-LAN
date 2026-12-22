@@ -9,7 +9,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from ..audio.sinks import AudioSink
-from ..audio.sources import AudioSource
+from ..audio.sources import AudioSource, mono_to_stereo
 from ..bluetooth import BluetoothSerial
 from ..cat.transport import CatTransport, FrameSplitter
 from ..scope.sources import ScopeSource
@@ -113,6 +113,10 @@ class ScuLanServer:
         self._radio_gaps, self._client_gaps = GapMeter(MAX_PAUSE), GapMeter(MAX_PAUSE)
         self._report_at = 0.0
         self.events: list[Action] = []  # session events, for tests and status
+        #: Called with every CAT frame from the radio (the web panel's state).
+        self.cat_listeners: list[Callable[[str], None]] = []
+        #: Called with every 10 ms RX audio chunk (16 kHz S16LE stereo): the web's listeners.
+        self.audio_listeners: list[Callable[[bytes], None]] = []
 
     @property
     def ports(self) -> dict[Channel, int]:
@@ -190,10 +194,61 @@ class ScuLanServer:
 
     def _on_radio_data(self, data: bytes) -> None:
         for frame in self._splitter.feed(data):
+            for listener in self.cat_listeners:
+                listener(frame)
             self._execute(self.sessions.cat_from_radio(frame))
+
+    @property
+    def user(self) -> str:
+        """Who has the radio: the user of the network session, the Bluetooth program, or "" when it is free."""
+        if self.sessions.serial:
+            return self.sessions.serial
+        s = self.sessions.session
+        return (s.username or "a client") if s is not None else ""
+
+    def web_take(self, name: str) -> None:
+        """The web panel takes the radio: the network session ends, the Bluetooth link is closed,
+        and both are refused until web_release."""
+        had = self.sessions.web
+        self._execute(self.sessions.web_take(name, self.clock()))
+        writer = self._serial_writer
+        if writer is not None and not writer.is_closing():
+            writer.transport.abort()  # serve_serial ends
+        if not had:
+            log.info("the web panel of %s has the radio: other clients are refused", name or "the web")
+
+    def web_release(self) -> None:
+        if self.sessions.web:
+            log.info("the web panel let go of the radio")
+        self._execute(self.sessions.web_release(self.clock()))
+
+    def web_ptt(self, on: bool) -> bool:
+        """Key or unkey for the web panel. Returns whether the radio is keyed now."""
+        self._execute(self.sessions.web_ptt(on, self.clock()))
+        return self.sessions.ptt.keyed
+
+    def web_alive(self) -> None:
+        self.sessions.web_alive(self.clock())
+
+    def web_tx_audio(self, mono: bytes) -> None:
+        """Microphone audio from the web panel (16 kHz S16LE mono), only while the panel keys the radio:
+        whoever has the PTT provides the audio."""
+        if self.sessions.web and self.sessions.ptt.keyed and self.tx_audio is not None:
+            self.tx_audio.write(mono_to_stereo(mono))
+
+    def cat_from_web(self, text: str) -> bool:
+        """CAT from the web panel, only while no other client has the radio: their answers would
+        reach that client. False when it was not sent."""
+        if self.user:
+            return False
+        if self._radio_writes.qsize() < 16:  # don't pile up behind a slow radio
+            self._radio_writes.put_nowait(text)
+        return True
 
     def _on_audio_chunk(self, pcm: bytes) -> None:
         self.audio_chunks += 1
+        for listener in self.audio_listeners:
+            listener(pcm)
         self._radio_gaps.packet(self.clock())
         self._execute(self.sessions.audio_chunk(pcm))
 
@@ -206,7 +261,7 @@ class ScuLanServer:
 
     async def serve_serial(self, name: str, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         """Lets a program on a serial link use the CAT port, until it disconnects."""
-        if not self.sessions.serial_open(name):
+        if not self.sessions.serial_open(name, self.clock()):
             log.warning("%s refused on Bluetooth: the radio is in use", name)
             return
         log.info("%s connected on Bluetooth", name)

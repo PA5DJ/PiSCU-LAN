@@ -74,7 +74,8 @@ build() {
     mkdir "$ROOT/tmp/src"
     cp -r "$HERE"/{pyproject.toml,README.md,LICENSE,src,native,deploy} "$ROOT/tmp/src/"
     chroot "$ROOT" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C.UTF-8 \
-        PISCU_IMAGE=1 PISCU_COMMIT="${PISCU_COMMIT:-checkout}" bash /tmp/src/deploy/install.sh
+        PISCU_IMAGE=1 PISCU_COMMIT="${PISCU_COMMIT:-checkout}" PISCU_BRANCH="${PISCU_BRANCH:-main}" \
+        bash /tmp/src/deploy/install.sh
     chroot "$ROOT" apt-get clean
     rm -rf "$ROOT"/var/lib/apt/lists/* "$resolv"
     [ ! -e "$resolv.image" ] && [ ! -L "$resolv.image" ] || mv "$resolv.image" "$resolv"
@@ -131,7 +132,7 @@ try() {
     tail -n 20 "$WORK/console.log" | tr -d '\r'
     pi journalctl -u piscu-lan --no-pager | tail -20
     [ "$(pi hostname)" = piscu-lan ]
-    for i in piscu-lan piscu-lan-update.path piscu-lan-country.path avahi-daemon NetworkManager; do
+    for i in piscu-lan piscu-lan-update.path piscu-lan-country.path piscu-lan-hotspot.path avahi-daemon NetworkManager; do
         echo "$i: $(pi systemctl is-active "$i")"
         pi systemctl is-active --quiet "$i"
     done
@@ -165,6 +166,7 @@ import json, sys
 net = json.load(open(sys.argv[1]))
 assert [(w["ssid"], w["method"], w["address"]) for w in net["wifi"]] == [
     ("Test: net", "auto", ""), ("Fixed", "manual", "192.168.0.100")]
+assert net["hotspot"]["on"] and not net["hotspot"]["active"]  # no Wi-Fi in this container
 assert net["hostname"] == "piscu-lan" and ["NL", "Netherlands"] in net["countries"]
 EOF
     echo
