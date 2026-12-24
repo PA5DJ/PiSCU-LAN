@@ -28,7 +28,6 @@ All planned parts are built. This is what has been tested up to 22 December 2026
 | **Remote software** | | | |
 | Yaesu's LAN software: login, CAT, meters, RX audio | ✅ | ❌ | ❌ |
 | ShackAssistant: CAT and RX audio | ✅ | ❌ | ❌ |
-| FT-Control | ❌ | ❌ | ❌ |
 | Transmitting over the network: TX audio and PTT | ✅ | ❌ | ❌ |
 | **Spectrum scope** | | | |
 | Reading it from the radio | ✅ ACC cable, 25 frames per second | ❌ ACC cable | ❌ USB, needs FTDI's libft4222 on the Pi |
