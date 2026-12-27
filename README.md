@@ -17,7 +17,7 @@ from a web browser, without any other software.
 
 ## Status
 
-All planned parts are built. This is what has been tested up to 22 December 2026:
+All planned parts are built. This is what has been tested up to 27 December 2026:
 
 - ✅ works on a real radio
 - 🧪 tested with the simulated radio only
@@ -38,15 +38,15 @@ All planned parts are built. This is what has been tested up to 22 December 2026
 | Internal tuner and TUNE | ✅ | 🧪 | 🧪 |
 | Scopes of MAIN and SUB together | – | 🧪 | – |
 | PTT from the browser | ✅ | 🧪 | 🧪 |
-| The browser's microphone on the air | 🧪 | 🧪 | 🧪 |
+| The browser's microphone on the air | ✅ | 🧪 | 🧪 |
 | **Switching and safety** | | | |
 | Switching the radio on | ✅ | 🧪 | 🧪 |
-| Switching the radio off (`PS0;`) | 🧪 | 🧪 | 🧪 |
+| Switching the radio off (`PS0;`) | ✅ | 🧪 | 🧪 |
 | High SWR: warning, and PTT off after 10 seconds | ✅ | 🧪 | 🧪 |
-| PTT safety: longest transmission, unkeying when the link is lost | 🧪 | 🧪 | 🧪 |
+| PTT safety: longest transmission, unkeying when the link is lost | ✅ | 🧪 | 🧪 |
 | **CAT over Bluetooth** | | | |
 | Pairing and CAT | ✅ | ❌ | ❌ |
-| Transmitting, and how soon a lost link stops it | ❌ | ❌ | ❌ |
+| Transmitting, and how soon a lost link stops it | ✅ | ❌ | ❌ |
 
 The panels for the FTDX101 and FT-710 were built from Yaesu's CAT manuals. If you have one of these radios,
 please [report](https://github.com/PA5DJ/PiSCU-LAN/issues) what works and what does not.
