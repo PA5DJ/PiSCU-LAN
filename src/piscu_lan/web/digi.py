@@ -75,7 +75,7 @@ RADIO_MODES = ("C", "2")
 TX_DELAY = 200, 500
 #: What is kept over a restart, with its first value.
 KEPT = {"rx_hz": 1500, "tx_hz": 1500, "first": True, "hold": False, "level": 25, "call_first": True, "auto_log": False,
-        "psk": False, "colours": [], "tx_delay": 200}  # fmt: skip
+        "psk": False, "colours": [], "tx_delay": 200, "qrz": False}  # fmt: skip
 LINE = re.compile(r"^\d{4,6}\s+(-?\d+)\s+(-?[\d.]+)\s+(\d+)\s+[~+]\s+(.*\S)")
 
 
@@ -181,10 +181,11 @@ class Digi:
     def __init__(
         self, server: Callable[[], ScuLanServer | None], folder: Path = FOLDER, model: Callable[[], str] | None = None,
         hub: AudioHub | None = None, rig: Callable[[], dict] | None = None, log_: logbook.Logbook | None = None,
-        kept: Path | None = None,
+        kept: Path | None = None, look_up: Callable[[str], dict] | None = None,
     ) -> None:  # fmt: skip
         """``rig`` gives {"hz": the dial, "mode": its MD code, "why": "" or why the web may not key it now};
-        ``kept`` is the file for the settings."""
+        ``kept`` is the file for the settings; ``look_up`` gives what QRZ.com knows of a callsign."""
+        self._look_up = look_up
         self._server = server
         self._hub, self._rig, self._log, self._file = hub, rig or (lambda: {"hz": 0, "mode": "", "why": ""}), log_, kept
         self._tx = digi_tx.Transmitter(hub) if hub is not None else None
@@ -255,6 +256,7 @@ class Digi:
             "why": self.why,
             "pending": self.pending,
             "messages": self.qso.messages(),
+            "own": sorted(self.qso.own),
             "step": self.qso.step,
             "waiting": self.qso.waiting,
             "cq": self.qso.cq,
@@ -271,6 +273,7 @@ class Digi:
         me, grid = (book["station"], book["locator"]) if book else ("", "")
         if (me, grid) != (self.qso.me, self.qso.grid):
             self.qso.me, self.qso.grid = me, grid
+            self.qso.standard(*range(1, 7))
         return {"call": me, "locator": grid, "logbook": book["name"]} if book else None
 
     def _read_kept(self) -> dict:
@@ -339,6 +342,9 @@ class Digi:
             self._watch()
         if isinstance(data.get("set"), dict):
             self._set(data["set"])
+        if isinstance(data.get("message"), dict):
+            m = data["message"]
+            await self._write_message(m.get("step"), m.get("text"), m.get("take"))
         if isinstance(data.get("call"), dict):
             self._pick(page, data["call"])
         if "tx" in data:
@@ -352,6 +358,23 @@ class Digi:
                 await self._to_log(data["log"])  # when that fails the question stays
             self.pending = None
 
+    async def _write_message(self, step: object, text: object, take: object) -> None:
+        """The operator's own text for one of the six messages ("" = the standard one); ``take``: send that one next.
+        What is on the air now changes along, as with another message (_send_message)."""
+        self._station()
+        q = self.qso
+        if step not in range(1, 7) or not isinstance(text, str) or len(text) > 40:
+            raise ValueError("no such message")
+        text, dx = " ".join(text.upper().split()), q.dx
+        if text:
+            await self._encode(self.mode or "FT8", text)  # raises when it cannot be sent like this
+        if q.dx != dx and step != digi_qso.CQ:
+            raise ValueError("meanwhile the QSO is with another station")
+        q.write(step, text)
+        if take:
+            self._set({"step": step})
+        self._news = time.monotonic()
+
     def _set(self, wanted: dict) -> None:
         self._station()
         q, kept = self.qso, dict(self.kept)
@@ -362,7 +385,7 @@ class Digi:
                 self.kept[key] = max(0, min(100, round(value)))
             elif key == "tx_delay" and isinstance(value, (int, float)):
                 self.kept[key] = max(TX_DELAY[0], min(TX_DELAY[1], round(value)))
-            elif key in ("first", "hold", "call_first", "auto_log", "psk"):
+            elif key in ("first", "hold", "call_first", "auto_log", "psk", "qrz"):
                 self.kept[key] = bool(value)
                 if key == "psk" and not value:
                     self.psk.forget()
@@ -379,11 +402,13 @@ class Digi:
                 if text and not digi_qso.CQ_WHO.fullmatch(text):
                     raise ValueError("after CQ: up to 4 letters, or 3 digits")
                 q.cq = text
+                q.standard(digi_qso.CQ)
             elif key == "free":
                 text = str(value).strip().upper()
                 if text and not digi_qso.FREE.fullmatch(text):
                     raise ValueError("a free text has at most 13 characters: A-Z 0-9 + - . / ?")
                 q.free = text
+                q.standard(digi_qso.BYE)
             elif key == "dx":
                 call = str(value).strip().upper()
                 if call and not digi_qso.CALL.fullmatch(call):
@@ -396,6 +421,7 @@ class Digi:
                 q.dx_grid = str(value).strip().upper()[:6]
             elif key == "sent" and re.fullmatch(r"[+-]?\d{1,2}", str(value).strip()):
                 q.sent = digi_qso.report_of(int(value))
+                q.standard(digi_qso.REPORT, digi_qso.ROGER)
             else:
                 raise ValueError(f"unknown setting {key!r}")
         self._news = time.monotonic()
@@ -638,6 +664,17 @@ class Digi:
             self.pending = fields
 
     async def _auto_log(self, fields: dict) -> None:
+        """Log without asking. The name and the rest from QRZ only when the operator chose that, as on the page."""
+        if self.kept["qrz"] and self._look_up is not None:
+            try:
+                found = await asyncio.to_thread(self._look_up, fields["callsign"])
+            except ValueError as exc:  # no login, no answer, not on QRZ: the QSO counts
+                log.info("QRZ: %s", exc)
+            else:
+                grid = fields["locator"]
+                if len(grid) == 4 and found.get("locator", "").startswith(grid):
+                    grid = found["locator"]  # FT8 gives four
+                fields = found | {k: v for k, v in fields.items() if v} | ({"locator": grid} if grid else {})
         try:
             await self._to_log(fields)
         except ValueError as exc:

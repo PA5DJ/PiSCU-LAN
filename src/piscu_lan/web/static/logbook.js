@@ -449,8 +449,8 @@ function logAsk(qso, byHand = false) {
   logForget(form);
   logPut(form, qso);
   if (!box.open) box.show();
-  // The name and the rest from QRZ, when there is a login. Without an answer the QSO can be logged all the same.
-  logApi({ do: "books" }).then((state) => { logState = state; return logLookUp(form); }).catch(() => {});
+  // The name and the rest from QRZ, when chosen in the settings of FT8 and there is a login. Without an answer the QSO can be logged all the same.
+  logApi({ do: "books" }).then((state) => { logState = state; return digi?.qrz ? logLookUp(form) : null; }).catch(() => {});
 }
 
 // In pieces: the Pi takes 64 kB at a time.

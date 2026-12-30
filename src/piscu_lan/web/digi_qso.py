@@ -59,6 +59,7 @@ class Qso:
         self.grid = ""
         self.cq = ""  # "" or whom the CQ is for: "DX", "EU" ...
         self.free = ""  # sent instead of message 5 when it is filled in
+        self.own: dict[int, str] = {}  # what the operator made of the messages; of this QSO, the CQ stays
         self.clear()
 
     def clear(self) -> None:
@@ -68,9 +69,27 @@ class Qso:
         self.started = 0.0  # when the first message of this QSO was sent or heard
         self.waiting = False  # our last message was sent: silent, unless the other repeats
         self.logged = False
+        self.standard(1, 2, 3, 4, 5)
+
+    def standard(self, *steps: int) -> None:
+        """Drop the operator's own text of these messages."""
+        for step in steps:
+            self.own.pop(step, None)
+
+    def write(self, step: int, text: str) -> None:
+        """The operator's own text for a message, "" for the standard one again. Another report in it counts for the log too."""
+        heard = take_apart(text)
+        if step in (REPORT, ROGER) and heard and heard.report and (heard.to, heard.de) == (self.dx, self.me):
+            self.sent = heard.report
+        self.standard(step)
+        if text and text != self.messages()[step]:
+            self.own[step] = text
 
     def messages(self) -> dict[int, str]:
         """The six; "" for those that need a DX call."""
+        return self._standard() | self.own
+
+    def _standard(self) -> dict[int, str]:
         me, dx = self.me, self.dx
         mine, his = bool(STANDARD.fullmatch(me)), bool(STANDARD.fullmatch(dx))
         cq = " ".join(w for w in ("CQ", self.cq, me, self.grid[:4] if mine else "") if w) if me else ""
@@ -94,6 +113,7 @@ class Qso:
             self.clear()
             self.dx, self.dx_grid, self.started = heard.de, grid, now
         self.sent = report_of(snr)
+        self.standard(REPORT, ROGER)
         self.step = GRID_
         if heard.to == self.me:
             self._reply(heard)

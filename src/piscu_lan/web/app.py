@@ -205,7 +205,7 @@ class WebApp:
         self._countries: dxcc.Countries | None = None  # read at the first QSO for a logbook on a server
         self._log_news = asyncio.Event()  # something for the logbook's server
         self._syncing: asyncio.Task | None = None
-        self.digi = Digi(lambda: self.server, hub=self.audio, rig=self._dial, log_=self.logbook, kept=folder / "digi.json")
+        self.digi = Digi(lambda: self.server, hub=self.audio, rig=self._dial, log_=self.logbook, kept=folder / "digi.json", look_up=self.qrz.look_up)
         self.rig.on_yield = self.digi.give_way
 
     @property
@@ -668,6 +668,7 @@ class WebApp:
         and the waterfall as binary messages: a byte that is 1 while sending, then a row (web/waterfall.py).
         Every second while transmitting is enabled {"type": "beat"}, which the page answers with {"alive": 1}.
         Takes {"mode": "FT8", "FT4" or ""}, {"waterfall": 1/0}, {"set": {...}}, {"call": a decoded message},
+        {"message": {"step": 1-6, "text": the operator's own or "", "take": 1/0}},
         {"tx": 1/0}, {"tune": 1/0}, {"halt": 1} and {"log": the QSO, or null not to log it}. It keeps decoding
         when the page closes, but does not keep transmitting."""
         if not request.same_origin():

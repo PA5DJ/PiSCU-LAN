@@ -286,24 +286,53 @@ function digiMine() {
 
 const DIGI_STEPS = ["", "Tx 1", "Tx 2", "Tx 3", "Tx 4", "Tx 5", "Tx 6"];
 
+// Each message: a key that makes it the next one, the text, which the operator may change, and a key that applies the
+// change or puts the standard text back. What is typed stays there until it is applied.
 function digiSteps() {
   const box = $("digi-messages");
   if (!box.children.length) {
     for (let step = 1; step <= 6; step++) {
-      const key = rcEl("button", { type: "button", className: "rc-key" });
-      key.setAttribute("role", "radio");
-      key.append(rcEl("b", { textContent: DIGI_STEPS[step] }), rcEl("span"));
-      key.onclick = () => digiSet({ step });
-      box.append(key);
+      const next = rcEl("button", { type: "button", className: "rc-key", textContent: DIGI_STEPS[step] });
+      const field = rcEl("input", { type: "text", maxLength: 37, autocomplete: "off", spellcheck: false });
+      const apply = rcEl("button", { type: "button", className: "rc-key" });
+      const write = (text, take) => {
+        text = text.toUpperCase().trim().replace(/\s+/g, " ");
+        field.sent = text; // it stays typed until the Pi took it, so a refused text can be corrected
+        if (!text || text === digi?.messages?.[step]) field.typed = false;
+        showError(null);
+        digiSend({ message: { step, text, take } });
+        field.blur();
+        digiSteps();
+      };
+      next.setAttribute("role", "radio");
+      field.setAttribute("aria-label", `Message ${DIGI_STEPS[step]}`);
+      next.onclick = () => { if (field.typed) write(field.value, 1); else digiSet({ step }); };
+      field.oninput = () => { field.typed = true; field.sent = null; digiSteps(); };
+      field.onkeydown = (event) => {
+        if (event.key === "Enter" && field.typed) write(field.value, 0);
+        if (event.key === "Escape") { field.typed = false; field.blur(); digiSteps(); }
+      };
+      apply.onclick = () => write(field.typed ? field.value : "", 0);
+      box.append(rcEl("div", {}, next, field, apply));
     }
   }
-  [...box.children].forEach((key, i) => {
-    const text = digi?.messages?.[i + 1] ?? "", next = digi?.step === i + 1;
-    key.lastElementChild.textContent = text || "–";
-    key.disabled = !text;
-    key.classList.toggle("on", next);
-    key.classList.toggle("air", Boolean(text) && text === digi.sending);
+  const other = box.dx !== digi?.dx;
+  box.dx = digi?.dx;
+  [...box.children].forEach((row, i) => {
+    const [key, field, apply] = row.children, step = i + 1;
+    const text = digi?.messages?.[step] ?? "", next = digi?.step === step, own = Boolean(digi?.own?.includes(step));
+    if (other && step < 6 || field.sent === text) field.typed = false; // it was for another station, or the Pi took it
+    if (!field.typed && field.value !== text) field.value = text;
+    key.disabled = !text && !field.typed;
+    key.title = field.typed ? "Apply the change and send this message next; now, when transmitting" : "Send this message next; now, when transmitting";
+    field.disabled = !digi?.messages;
+    row.classList.toggle("on", next);
+    row.classList.toggle("air", Boolean(text) && text === digi.sending);
+    row.classList.toggle("typed", Boolean(field.typed));
     key.setAttribute("aria-checked", next);
+    apply.textContent = own && !field.typed ? "RESET" : "APPLY";
+    apply.disabled = !field.typed && !own;
+    apply.title = own && !field.typed ? "Back to the standard message" : "Apply the change (Enter)";
   });
 }
 
@@ -336,6 +365,7 @@ function digiShow() {
   digiFill("digi-rx", digi.rx_hz);
   digiFill("digi-tx", digi.tx_hz);
   digiFill("digi-delay", digi.tx_delay);
+  $("digi-qrz").checked = Boolean(digi.qrz);
   digiFill("digi-dx", digi.dx);
   digiFill("digi-grid", digi.dx_grid);
   digiFill("digi-sent", Number(digi.sent));
@@ -376,6 +406,16 @@ function digiBands() {
 }
 
 const DIGI_METERS = [["PWR", "po", "#4696f5", 1], ["ALC", "alc", "#3ccd6e", 120 / 255], ["SWR", "swr", "#ebbe3c", 1]];
+
+// The map of PSK Reporter: who received ``call`` on this band in the last 15 minutes, with the strength in the labels.
+// Its bands run from the top of the one below, in Hz. The same link as in ShackAssistant.
+const DIGI_PSK_TOPS = [6e5, 3e6, 5e6, 6e6, 8e6, 12e6, 16e6, 19e6, 22e6, 26e6, 27999999, 31e6, 45e6, 55e6, 63e6, 75e6];
+function digiPskMap(call, hz, mode, locator) {
+  const i = DIGI_PSK_TOPS.findIndex((top) => hz <= top), at = logPoint(locator);
+  return "https://pskreporter.info/pskmap.html?preset" + (call ? `&callsign=${encodeURIComponent(call)}&txrx=tx` : "") + `&mode=${mode}` +
+    (i > 0 ? `&band=${DIGI_PSK_TOPS[i - 1]}-${DIGI_PSK_TOPS[i]}` : "") + "&timerange=900&distunit=km&showgrid=1&showsnr=1&showlines=1" +
+    (at ? `&mapCenter=${at.map((x) => x.toFixed(3)).join(",")},2.3` : "");
+}
 
 let digiUser = ""; // who else has the radio
 
@@ -478,6 +518,7 @@ addEventListener("DOMContentLoaded", () => {
   $("digi-settings").onclick = () => $("digi-setup").showModal();
   $("digi-setup-close").onclick = () => $("digi-setup").close();
   $("digi-delay").onchange = () => { if ($("digi-delay").value) digiSet({ tx_delay: Number($("digi-delay").value) }); };
+  $("digi-qrz").onchange = () => digiSet({ qrz: $("digi-qrz").checked });
   $("digi-paint").onclick = () => { if (digi?.colours) { digiColours(); $("digi-colours").showModal(); } };
   $("digi-colours-close").onclick = () => $("digi-colours").close();
   $("digi-colours-first").onclick = () => {
@@ -485,8 +526,7 @@ addEventListener("DOMContentLoaded", () => {
     setTimeout(() => { if (digi?.colours) digiColours(); }, 500);
   };
   $("digi-psk").onclick = () => {
-    const call = digiCall();
-    open(`https://pskreporter.info/pskmap.html#preset${call ? `&callsign=${encodeURIComponent(call)}` : ""}&mode=${digi?.mode || "FT8"}&timerange=3600`, "_blank", "noopener,width=1280,height=860");
+    open(digiPskMap(digiCall(), rig ? rcFreq(0) : 0, digi?.mode || "FT8", digi?.station?.locator ?? ""), "_blank", "noopener,width=1280,height=860");
   };
 
   $("digi-enable").onclick = () => { showError(null); digiSend({ tx: digi.enabled ? 0 : 1 }); };

@@ -320,7 +320,7 @@
         <button type="button" id="digi-clear" class="rc-key" title="Empty the list of messages">CLEAR</button>
         <button type="button" id="digi-settings" class="rc-key">SETTINGS</button>
         <button type="button" id="digi-paint" class="rc-key">COLOURS</button>
-        <button type="button" id="digi-psk" class="rc-key" title="Opens the map of pskreporter.info in a window of its own">PSK REPORTER</button>
+        <button type="button" id="digi-psk" class="rc-key" title="Who receives you on this band: the map of pskreporter.info, in a window of its own">PSK REPORTER</button>
       </div>
       <div class="digi-all">
         <h2>Band activity <label><input type="checkbox" id="digi-cq"> Only CQ and my call</label></h2>
@@ -354,7 +354,9 @@
       <div id="digi-messages" class="digi-messages" role="radiogroup" aria-label="Next message"></div>
     </div>
     <p class="hint">Double-click a message to answer that station; a single click only moves the RX marker. Turn the TX audio up until the ALC meter just
-      starts to move, and no further. Transmitting stops when you close this page; decoding goes on until you press STOP.</p>
+      starts to move, and no further. Transmitting stops when you close this page; decoding goes on until you press STOP.
+      Change a message Tx 1 to Tx 6 by typing in it: <strong>Apply</strong> or Enter uses the text, also while it is on the air, and the key
+      <strong>Tx</strong> in front of it applies it and sends that message next.</p>
   </section>
 
   <section id="logbook" class="log" hidden>
@@ -667,6 +669,8 @@
   <h2 id="digi-setup-title">FT8 / FT4 settings</h2>
   <label class="digi-delay">TX delay <input type="number" id="digi-delay" min="200" max="500" step="10"> ms</label>
   <p class="hint">The time from the PTT to the sound, from 200 to 500 ms. Make it longer when an amplifier or relay needs more time to switch.</p>
+  <label class="log-check"><input type="checkbox" id="digi-qrz"> Add name, QTH and more from QRZ.com to the QSO</label>
+  <p class="hint">Off: only what came over the air is logged. <strong>Look up</strong> in the question to log a QSO always works. Needs a QRZ login on the Logbook page.</p>
   <div class="log-keys"><button type="button" id="digi-setup-close">Close</button></div>
 </dialog>
 <dialog id="digi-colours" class="log" aria-labelledby="digi-colours-title">

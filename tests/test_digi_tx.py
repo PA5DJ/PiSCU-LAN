@@ -288,6 +288,31 @@ def test_calling_cq_logs_by_itself(station):
     run(d, test)
 
 
+def test_logging_by_itself_with_and_without_qrz(station):
+    d = station
+    asked = []
+
+    def look_up(call):
+        asked.append(call)
+        if call == "W9XYZ":
+            raise ValueError("no answer")
+        return {"name": "Bob", "locator": "FN42AB", "country": "United States"}
+
+    async def test(page, _):
+        d._look_up = look_up
+        fields = {"callsign": "K1ABC", "locator": "FN42", "sent": "-08", "received": "-11", "mode": "FT8", "submode": "", "freq": "14075500",
+                  "band": "20m", "start": "2026-12-30 12:00:00", "end": "2026-12-30 12:01:00"}  # fmt: skip
+        await d._auto_log(dict(fields))
+        assert asked == [] and d.log.find()["qsos"][0]["name"] == ""
+        await d.command(page, {"set": {"qrz": True}})
+        await d._auto_log(fields | {"callsign": "K2ABC"})
+        await d._auto_log(fields | {"callsign": "W9XYZ"})  # no answer: logged all the same
+        logged = {q["callsign"]: (q["name"], q["locator"], q["sent"]) for q in d.log.find()["qsos"]}
+        assert logged == {"K1ABC": ("", "FN42", "-08"), "K2ABC": ("Bob", "FN42AB", "-08"), "W9XYZ": ("", "FN42", "-08")}
+
+    run(d, test)
+
+
 def test_the_page_that_sends_is_gone(station, monkeypatch):
     monkeypatch.setattr(digi, "DRIVER_GONE", 0.4)
     d = station
@@ -373,6 +398,45 @@ def test_another_message_while_sending(station, monkeypatch):
         await until(lambda: not d.sending)
         assert len(changed) == 1 and d.enabled and d.qso.next() == "K1ABC PA5DJ 73"
         await until(lambda: d.sending == "K1ABC PA5DJ 73")
+
+    run(d, test)
+
+
+def test_the_operators_own_messages(station, monkeypatch):
+    d = station
+    monkeypatch.setitem(digi.CHANGE, "FT8", 1.0)
+
+    async def test(page, _):
+        q = d.qso
+        await d.command(page, {"set": {"dx": "K1ABC", "sent": "-5"}})
+        await d.command(page, {"tx": 1})
+        await until(lambda: d.sending == "K1ABC PA5DJ JO22" and d.radio.sound)
+        await d.command(page, {"message": {"step": 1, "text": " k1abc  pa5dj jo33 "}})  # on the air: it changes at once
+        await until(lambda: d.sending == "K1ABC PA5DJ JO33")
+        assert len(d.radio.keys) == 1 and d.state()["own"] == [1]
+        await d.command(page, {"message": {"step": 2, "text": "K1ABC PA5DJ -01", "take": 1}})
+        # Another report is the report: for R-01 and the log too.
+        assert (q.step, q.sent, q.messages()[3], d.state()["own"]) == (2, "-01", "K1ABC PA5DJ R-01", [1])
+        await d.command(page, {"message": {"step": 6, "text": "CQ TEST PA5DJ JO22"}})
+        await d.command(page, {"message": {"step": 1, "text": ""}})
+        assert q.messages()[1] == "K1ABC PA5DJ JO22" and q.messages()[6] == "CQ TEST PA5DJ JO22"
+        await d.command(page, {"message": {"step": 4, "text": "K1ABC PA5DJ RRR"}})
+        await d.command(page, {"set": {"dx": "W9XYZ"}})  # another QSO: standard again, but the CQ stays
+        assert q.messages()[4] == "W9XYZ PA5DJ RR73" and d.state()["own"] == [6]
+        await d.command(page, {"set": {"cq": "DX"}})
+        assert q.messages()[6] == "CQ DX PA5DJ JO22"
+        for wrong in ({"step": 7, "text": "X"}, {"step": 1}, {"step": 1, "text": "X" * 41}, {}):
+            with pytest.raises(ValueError):
+                await d.command(page, {"message": wrong})
+
+        async def misfit(mode, text):
+            raise ValueError("does not fit")
+
+        monkeypatch.setattr(d, "_encode", misfit)
+        with pytest.raises(ValueError, match="fit"):
+            await d.command(page, {"message": {"step": 1, "text": "THIS IS MUCH TOO LONG"}})
+        assert d.state()["own"] == []
+        await d.command(page, {"halt": 1})
 
     run(d, test)
 

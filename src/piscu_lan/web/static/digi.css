@@ -69,9 +69,12 @@
 .digi-with label { display: grid; grid-template-columns: 88px minmax(0, 1fr); }
 .digi .digi-with :is(input, select) { width: 100%; }
 .digi-messages { display: grid; gap: 4px; align-content: start; }
-.digi-messages .rc-key { display: flex; gap: 12px; text-align: left; }
-.digi-messages .rc-key.air { background: #d22828; border-color: #8a1010; color: #fff; }
-.digi-messages span { overflow: hidden; text-overflow: ellipsis; font-family: ui-monospace, Consolas, monospace; }
+.digi-messages > div { display: grid; grid-template-columns: auto minmax(0, 1fr) 68px; gap: 4px; }
+.digi-messages .rc-key { padding-inline: 8px; }
+.digi .digi-messages input { width: 100%; margin: 0; font-family: ui-monospace, Consolas, monospace; text-transform: uppercase; }
+.digi-messages .on > .rc-key:first-child { background: var(--on); }
+.digi-messages .air > :is(.rc-key:first-child, input) { background: #d22828; border-color: #8a1010; color: #fff; }
+.digi-messages .typed > input { border-color: var(--warn); background: var(--panel); color: inherit; }
 .digi-power { display: grid; gap: 8px; align-content: start; }
 .digi-power label:first-child { display: grid; grid-template-columns: auto auto minmax(0, 1fr); }
 .digi-power p { margin: 0; }
