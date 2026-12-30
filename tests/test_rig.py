@@ -237,7 +237,7 @@ def test_panel_over_the_web_socket(tmp_path, monkeypatch):
 
             await c.send(0x1, json.dumps({"set": "af", "value": 99}).encode())
             assert "Start control" in (await until(lambda m: m["type"] == "error"))["text"]
-            # Start control: the Bluetooth program is let go, others are refused.
+            # Start control: the Bluetooth program is let go.
             await c.send(0x1, json.dumps({"set": "control", "value": 1}).encode())
             message = await until(lambda m: m.get("control"))
             assert message["user"] == "" and app.server.sessions.serial == "" and app.server.sessions.web
@@ -247,8 +247,32 @@ def test_panel_over_the_web_socket(tmp_path, monkeypatch):
             await until(lambda m: m.get("values", {}).get("af0") == 33)
             await c.send(0x1, json.dumps({"set": "tuner", "value": 2}).encode())
             assert "within" in (await until(lambda m: m["type"] == "error"))["text"]
-            assert not app.server.sessions.serial_open("WSJT-X", app.server.clock())
-            assert (await until(lambda m: m.get("refused")))["refused"] == "WSJT-X (Bluetooth)"
+            # It connects again: the panel is asked, and declines; then once more, and accepts.
+
+            class Writer:
+                transport = None
+
+                def is_closing(self):
+                    return False
+
+            for yes in (0, 1):
+                reader = asyncio.StreamReader()
+                program = asyncio.create_task(app.server.serve_serial(f"WSJT-X {yes}", reader, Writer()))
+                asking = (await until(lambda m: m.get("asking")))["asking"]
+                assert asking["who"] == f"WSJT-X {yes} on Bluetooth" and 28 <= asking["left"] <= 30
+                reader.feed_data(b"TX1;")  # too early: dropped
+                await asyncio.sleep(0.3)
+                await c.send(0x1, json.dumps({"set": "connection", "who": asking["who"], "value": yes}).encode())
+                if not yes:
+                    await asyncio.wait_for(program, 5)
+                    await until(lambda m: m.get("asking", 1) is None and m["control"])
+            assert (await until(lambda m: m.get("user")))["control"] == "" and not app.rig.in_control
+            assert not app.server.sessions.ptt.keyed and app.server.user == "WSJT-X 1"
+            reader.feed_eof()
+            await asyncio.wait_for(program, 5)
+            await until(lambda m: m.get("user") == "" and m["control"] == "")
+            await c.send(0x1, json.dumps({"set": "control", "value": 1}).encode())
+            await until(lambda m: m.get("control"))
             # Power off and on again through CAT.
             await c.send(0x1, json.dumps({"set": "radio_power", "value": 0}).encode())
             await until(lambda m: m.get("values", {}).get("power_on") == 0)

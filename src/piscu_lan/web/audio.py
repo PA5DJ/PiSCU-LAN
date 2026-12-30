@@ -77,7 +77,7 @@ class AudioHub:
             server.audio_listeners.append(self._feed)
 
     def _feed(self, chunk: bytes) -> None:
-        if not self.listeners:
+        if not self.listeners or self._attached.user:  # another client has the radio: the sound is only for that one
             return
         mono = array("h", chunk)[0::2].tobytes()  # channel 0: the main receiver
         for listener in self.listeners:

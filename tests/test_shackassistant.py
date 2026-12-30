@@ -148,11 +148,12 @@ def test_what_others_do_comes_in(book, base):
 
 def test_the_station_of_the_logbook(book, base, server):
     there, station = book.current["id"], {"station": "pa5dj/p", "locator": "jo33", "operator": "PD5DJ", "location": "On the  dyke"}
-    for wrong in ({"station": "nobody"}, {"locator": ""}, {"locator": "ZZ"}, {"location": ""}, {"location": "x" * 81}, {"operator": "me"}):
+    for wrong in ({"station": "nobody"}, {"locator": ""}, {"locator": "ZZ"}, {"location": ""}, {"location": "x" * 81}, {"operator": "me"},
+                  {"more": {"CQ Zone": "41"}}, {"more": {"EqslUser": "nobody"}}, {"more": {"CosPassword": "x"}}, {"more": {"Name": "a\nb"}}):  # fmt: skip
         with pytest.raises(LogError):
             book.change(there, station | wrong)
     assert dict(base.db.execute("SELECT * FROM station"))["Callsign"] == "PA5DJ"
-    book.change(there, station | {"ClubLogPassword": "x"})
+    book.change(there, station)
     assert dict(base.db.execute("SELECT * FROM station")) == {
         "Callsign": "PA5DJ/P", "Locator": "JO33", "Operator": "PD5DJ", "Location": "On the dyke", "ClubLogPassword": "secret"}  # fmt: skip
     assert dict(base.db.execute("SELECT * FROM meta"))["head_rev"] != "a"  # the others see that it changed
@@ -167,6 +168,27 @@ def test_the_station_of_the_logbook(book, base, server):
         book.change(there, station | {"station": "PA5DJ"})
     assert book.current["station"] == "PA5DJ/P"
     assert "secret" not in str([dict(r) for r in book._run("SELECT * FROM logbook")])
+
+
+def test_the_whole_setup(book, base):
+    there = book.current["id"]
+    before = book.station_setup(there)
+    assert (before["station"], before["location"]) == ("PA5DJ", "Home") and before["more"]["ClubLogPassword"] is True
+    assert before["more"]["QRZAPI"] is False and before["more"]["QRZUpload"] is False and before["more"]["Name"] == ""
+    assert "secret" not in json.dumps(before)
+    book.change(there, {"more": {"Name": " Jan ", "Postalcode": "1234 ab", "CQ Zone": "14", "QRZUpload": True, "QRZAPI": "ab-cd", "ClubLogPassword": "",
+                                 "EqslPassword": " p ", "EqslUser": "pa5dj/p"}})  # fmt: skip
+    station = dict(base.db.execute("SELECT * FROM station"))
+    assert station == {"Callsign": "PA5DJ", "Locator": "JO22tc", "Operator": "PA5DJ", "Location": "Home", "ClubLogPassword": "secret", "Name": "Jan",
+                       "Postalcode": "1234 AB", "CQ Zone": "14", "QRZUpload": "True", "QRZAPI": "ab-cd", "EqslPassword": " p ", "EqslUser": "PA5DJ/P"}  # fmt: skip
+    after = book.station_setup(there)["more"]
+    assert after["QRZAPI"] is after["QRZUpload"] is True and after["Name"] == "Jan"
+    book.change(there, {"more": {"ClubLogPassword": None, "QRZUpload": False}})
+    station = dict(base.db.execute("SELECT * FROM station"))
+    assert (station["ClubLogPassword"], station["QRZUpload"], station["QRZAPI"]) == ("", "False", "ab-cd")
+    book.create(HOME)
+    with pytest.raises(LogError, match="not on a server"):
+        book.station_setup(book.current["id"])
 
 
 def test_change_only_what_was_changed(book, base):

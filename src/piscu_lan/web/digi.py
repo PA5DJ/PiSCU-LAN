@@ -217,6 +217,7 @@ class Digi:
         self._attached: ScuLanServer | None = None
         self._heard = 0.0
         self._running: asyncio.Task | None = None
+        self._leaving: asyncio.Task | None = None  # stopping, because another client connected
         self._decoding: asyncio.Task | None = None
         self._rounds: asyncio.Queue[tuple[int, array]] | None = None  # of the slot that is decoded now
         self._slot = 0.0  # its start
@@ -565,7 +566,7 @@ class Digi:
                 self._finished(start)
             self.sending = text
             message = {"type": "message", "at": start, "mode": mode, "tx": True, "snr": 0, "dt": 0.0,
-                       "hz": self.kept["tx_hz"], "text": text}  # fmt: skip
+                       "hz": self.kept["tx_hz"], "text": text, "band": self._band()}  # fmt: skip
             self.messages.append(message)
             self._tell(message)
 
@@ -656,6 +657,8 @@ class Digi:
             raise ValueError("no such mode")
         if mode and (problem := self.problem()):
             raise ValueError(problem)
+        if mode and self._give_way():
+            raise ValueError(f"{self._server().user} has the radio: FT8 and FT4 are off until that connection ends")
         if mode == self.mode:
             return
         await self.stop()
@@ -694,6 +697,7 @@ class Digi:
             self._countries = await asyncio.to_thread(dxcc.load, self._folder / "cty.dat")
         while True:  # saving the settings makes a new server
             self._attach(self._server())
+            self._give_way()  # also without sound from the radio
             hz = self._rig()["hz"]
             if hz != self._dial:
                 self._dial, self._moved = hz, time.time()
@@ -731,7 +735,23 @@ class Digi:
 
     # --------------------------------------------------------------- decoding
 
+    def _give_way(self) -> bool:
+        """Whether another client has the radio. PiSCU-LAN is then only an SCU-LAN10: decoding and sending stop."""
+        server = self._server()
+        if server is None or not server.user:
+            return False
+        self.give_way()
+        return True
+
+    def give_way(self) -> None:
+        """Another client was let in: stop."""
+        if self.mode and (self._leaving is None or self._leaving.done()):
+            log.info("%s: another client gets the radio", self.mode)
+            self._leaving = asyncio.create_task(self.stop(), name="digi-give-way")
+
     def _feed(self, chunk: bytes) -> None:
+        if self._give_way():
+            return
         self._heard = time.monotonic()
         mono = array("h", chunk)[0::2]  # channel 0: the main receiver
         self.waterfall.feed(mono.tobytes())
@@ -806,6 +826,9 @@ class Digi:
         libs = ":".join(str(p) for p in self._folder.glob("usr/lib/*-linux-gnu*"))
         return {**os.environ, "LC_ALL": "C", "OMP_NUM_THREADS": "1", "LD_LIBRARY_PATH": libs}
 
+    def _band(self) -> str:
+        return logbook.band_of(self._rig()["hz"])
+
     def _heard_message(self, mode: str, start: float, found: dict) -> dict:
         """What a decoded message means for our QSO; returns what the page is told besides it."""
         heard = digi_qso.take_apart(found["text"])
@@ -825,7 +848,7 @@ class Digi:
                     self.enabled = False
                 if calling:  # someone answered our CQ
                     self.kept["rx_hz"] = max(TX_LOW, min(TX_HIGH, found["hz"]))
-        band = logbook.band_of(self._rig()["hz"])
+        band = self._band()
         return {"de": heard.de, "new": self._log is not None and (heard.de, band) not in self._log.worked,
                 "country": self._countries.of(heard.de) if self._countries else "",
                 "kinds": self._worked.new(heard.de, band, heard.grid) if self._worked else []}  # fmt: skip
@@ -853,7 +876,7 @@ class Digi:
                 if found is None or found["text"] in seen:  # from the first round, or where two parts overlap
                     continue
                 seen[found["text"]] = time.time()
-                message = {"type": "message", "at": start, "mode": mode, **found, **self._heard_message(mode, start, found)}
+                message = {"type": "message", "at": start, "mode": mode, "band": self._band(), **found, **self._heard_message(mode, start, found)}
                 self.messages.append(message)
                 self._tell(message)
             if code := await proc.wait():

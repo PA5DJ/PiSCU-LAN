@@ -445,22 +445,39 @@ class Logbook:
             self._take_head(row[0], head)
         self.sync()
 
+    def station_setup(self, book: object) -> dict:
+        """The station of a logbook on a server with all that ShackAssistant keeps of it; of passwords only whether
+        they are there."""
+        with self._lock:
+            server = self._on_server(book)
+        if not server:
+            raise LogError("this logbook is not on a server")
+        with self._net:
+            remote = self._dial(server)
+            try:
+                return remote.head() | {"more": remote.setup()}
+            except LogError:
+                self._hang_up()
+                raise
+
     def _change_station(self, book: int, server: str, fields: dict) -> None:
         """Changes the station in a logbook on a server, so for the other computers as well. Not for later: it needs
-        the server now."""
-        wanted = {"station": call_of(fields.get("station")), "locator": _locator(fields.get("locator")),
-                  "operator": call_of(fields["operator"]) if fields.get("operator") else "",
-                  "location": " ".join(str(fields.get("location") or "").split())}  # fmt: skip
-        if not wanted["locator"] or not wanted["location"]:
-            raise LogError("ShackAssistant needs a locator and a location too")
-        if len(wanted["location"]) > 80:
-            raise LogError("location is too long")
+        the server now. What is not in ``fields`` stays; "more" has the rest of the setup."""
         with self._net:
             remote = self._dial(server)
             try:
                 before = remote.head()
-                if other := {k: v for k, v in wanted.items() if v != before[k]}:
-                    remote.set_station(other)
+                all_ = before | {k: fields[k] for k in before if k in fields}
+                wanted = {"station": call_of(all_["station"]), "locator": _locator(all_["locator"]),
+                          "operator": call_of(all_["operator"] or all_["station"]), "location": " ".join(str(all_["location"] or "").split())}  # fmt: skip
+                if not wanted["locator"] or not wanted["location"]:
+                    raise LogError("ShackAssistant needs a locator and a location too")
+                if len(wanted["location"]) > 80:
+                    raise LogError("location is too long")
+                other = {k: v for k, v in wanted.items() if v != before[k]}
+                more = remote.checked(fields["more"]) if isinstance(fields.get("more"), dict) else {}
+                if other or more:
+                    remote.set_station(other, more)
                 self._take_head(book, wanted)
             except LogError:
                 self._hang_up()

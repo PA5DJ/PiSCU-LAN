@@ -45,7 +45,7 @@ from .audio import Refused as PttRefused
 from .digi import Digi
 from .logbook import Logbook, LogError
 from .qrz import Qrz, QrzError
-from .shackassistant import Servers
+from .shackassistant import SECRETS, Servers
 from .rig import RigLink
 
 log = logging.getLogger(__name__)
@@ -206,6 +206,7 @@ class WebApp:
         self._log_news = asyncio.Event()  # something for the logbook's server
         self._syncing: asyncio.Task | None = None
         self.digi = Digi(lambda: self.server, hub=self.audio, rig=self._dial, log_=self.logbook, kept=folder / "digi.json")
+        self.rig.on_yield = self.digi.give_way
 
     @property
     def new(self) -> bool:
@@ -470,7 +471,7 @@ class WebApp:
         strongest), its VFO (0 = not known), the range, and its audio spectrum (empty without a range).
         An empty row without a scope."""
         server = self.server
-        frame = server.last_scope if server else b""
+        frame = server.last_scope if server and not server.user else b""  # another client has the radio: only for that one
         if not frame:
             return 0, b"", 0, None, b""
         layouts, values = SCOPE_LAYOUTS[self.rig.model.name], self.rig.state.values
@@ -514,7 +515,7 @@ class WebApp:
             try:
                 sent = None
                 while self._logged_in(request):
-                    number = self.server.scope_frames if self.server and self.server.last_scope else 0
+                    number = self.server.scope_frames if self.server and self.server.last_scope and not self.server.user else 0
                     for rx in range(1 + self.rig.model.two_rx) if number != sent else ():
                         number, row, vfo, shown, af = self._scope_view(rx)
                         mode = SCOPE_MODE_CODES.get(shown.mode, 0) if shown else 0
@@ -598,11 +599,13 @@ class WebApp:
         return Upgrade(run)
 
     async def rig_socket(self, request: Request) -> Upgrade:
-        """The radio panel. Sends {"type": "hello", "model": ..., "values": ..., "user": ..., "refused": ...,
+        """The radio panel. Sends {"type": "hello", "model": ..., "values": ..., "user": ...,
         "control": ..., "swr": ..., "digi": whether this Pi can do FT8 and FT4} once, then {"type": "state", "values": what changed, "user": who else has the radio,
-        "refused": the client last turned away because the panel has the radio, "control": the web user who
+        "control": the web user who
         started control, "" when the panel only shows, "swr": the SWR warning (RigLink.swr) or null} when
         something changed.
+        "asking": who wants to connect while the panel has the radio (RigLink.asking) or null, answered with
+        {"set": "connection", "who": ..., "value": 1/0}.
         Takes {"set": "control", "value": 1/0} to start and stop control.
         Takes {"set": name, "value": v, "rx": 0/1}; a refused one is answered {"type": "error", "text": ...}."""
         if not request.same_origin():
@@ -630,9 +633,9 @@ class WebApp:
             listening = asyncio.create_task(listen(ws), name="rig-listen")
             try:
                 sent = dict(self.rig.state.values)
-                user, refused, control, swr = self.rig.user, self.rig.refused, self.rig.controller, self.rig.swr
+                user, control, swr, asking = self.rig.user, self.rig.controller, self.rig.swr, self.rig.asking
                 await ws.send(json.dumps({"type": "hello", "model": self.rig.model.info(), "values": sent,
-                                          "user": user, "refused": refused, "control": control, "swr": swr,
+                                          "user": user, "control": control, "swr": swr, "asking": asking,
                                           "digi": self.digi.supported}))
                 while self._logged_in(request) and not listening.done():
                     try:
@@ -642,12 +645,12 @@ class WebApp:
                         pass
                     now = self.rig.state.values
                     changed = {k: v for k, v in now.items() if sent.get(k) != v}
-                    who = (self.rig.user, self.rig.refused, self.rig.controller, self.rig.swr)
-                    if changed or who != (user, refused, control, swr):
+                    who = (self.rig.user, self.rig.controller, self.rig.swr, self.rig.asking)
+                    if changed or who != (user, control, swr, asking):
                         sent |= changed
-                        user, refused, control, swr = who
+                        user, control, swr, asking = who
                         await ws.send(json.dumps({"type": "state", "values": changed, "user": user,
-                                                  "refused": refused, "control": control, "swr": swr}))
+                                                  "control": control, "swr": swr, "asking": asking}))
                 if not ws.closed.is_set():
                     await ws.close(4001, "log in first")
             finally:
@@ -764,11 +767,14 @@ class WebApp:
                 return Response.json(await asyncio.to_thread(self.qrz.look_up, str(data.get("callsign", ""))))
             if data.get("do") == "sql-find":
                 return Response.json({"books": await asyncio.to_thread(self.servers.find, data.get("server"))})
+            if data.get("do") == "station-setup":
+                return Response.json(await asyncio.to_thread(book.station_setup, data.get("book")))
             if data.get("do") == "import":
                 return Response.json(await asyncio.to_thread(book.load, str(data.get("text", ""))))
             if data.get("do") not in jobs:
                 raise LogError("unknown request")
-            if data["do"] in ("qrz-login", "sql-save") and self.https is not None and not request.secure:
+            more = fields.get("more") if isinstance(fields.get("more"), dict) else {}
+            if (data["do"] in ("qrz-login", "sql-save") or any(more.get(key) for key in SECRETS)) and self.https is not None and not request.secure:
                 raise HttpError(403, "over HTTPS only")
             await asyncio.to_thread(jobs[data["do"]])
             if data["do"] in ("change", "choose", "remove-book", "sql-save", "sql-forget"):

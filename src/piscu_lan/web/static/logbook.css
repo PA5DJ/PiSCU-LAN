@@ -68,6 +68,10 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
 .log-link[data-state="reading"] { color: inherit; }
 #log-sql-books { display: grid; gap: 6px; margin-top: 10px; max-height: 40vh; overflow: auto; }
 #log-sql-books[aria-busy] { opacity: .5; }
+.log-sets { display: grid; gap: 10px; }
+.log-sets .log-line { grid-column: 1 / -1; }
+.log-secret { display: flex; gap: 6px; }
+.log-secret input { flex: 1; min-width: 0; }
 .log-server { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
 .log-server select { flex: 1 1 200px; width: auto; min-width: 0; }
 #log-sql-books h3 { margin: 0; font-size: 15px; }

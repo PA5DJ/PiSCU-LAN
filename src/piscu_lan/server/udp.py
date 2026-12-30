@@ -208,14 +208,14 @@ class ScuLanServer:
 
     def web_take(self, name: str) -> None:
         """The web panel takes the radio: the network session ends, the Bluetooth link is closed,
-        and both are refused until web_release."""
+        until web_release; other clients have to ask (web_answer)."""
         had = self.sessions.web
         self._execute(self.sessions.web_take(name, self.clock()))
         writer = self._serial_writer
         if writer is not None and not writer.is_closing():
             writer.transport.abort()  # serve_serial ends
         if not had:
-            log.info("the web panel of %s has the radio: other clients are refused", name or "the web")
+            log.info("the web panel of %s has the radio", name or "the web")
 
     def web_release(self) -> None:
         if self.sessions.web:
@@ -265,7 +265,9 @@ class ScuLanServer:
 
     async def serve_serial(self, name: str, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         """Lets a program on a serial link use the CAT port, until it disconnects."""
-        if not self.sessions.serial_open(name, self.clock()):
+        if self.sessions.web and not await self._ask_web(f"{name} on Bluetooth", reader):
+            return
+        if not self.sessions.serial_open(name):
             log.warning("%s refused on Bluetooth: the radio is in use", name)
             return
         log.info("%s connected on Bluetooth", name)
@@ -279,6 +281,28 @@ class ScuLanServer:
             self._serial_writer = None
             self._execute(self.sessions.serial_close(self.clock()))
             log.info("%s disconnected from Bluetooth", name)
+
+    async def _ask_web(self, who: str, reader: asyncio.StreamReader) -> bool:
+        """Wait until the web panel lets go of the radio. What the program sends meanwhile is dropped: too old later."""
+        self.sessions.ask(who, self.clock())
+        while self.sessions.web:
+            request = self.sessions.request
+            if request is None or request.who != who:
+                return False
+            try:
+                if not await asyncio.wait_for(reader.read(1024), 0.2):
+                    self.sessions.request = None  # it is gone
+                    return False
+            except TimeoutError:
+                pass
+            except OSError:
+                self.sessions.request = None
+                return False
+        return True
+
+    def web_answer(self, yes: bool) -> None:
+        """The web panel accepts or declines who wants to connect."""
+        self._execute(self.sessions.answer(yes, self.clock()))
 
     def _to_serial(self, text: str) -> None:
         writer = self._serial_writer

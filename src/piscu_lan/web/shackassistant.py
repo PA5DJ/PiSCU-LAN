@@ -38,8 +38,21 @@ EXTRA = {
     "POTA_REF": "pota_ref", "WWFF_REF": "wwff_ref", "SOTA_REF": "sota_ref", "IOTA": "iota_ref", "MY_POTA_REF": "my_pota_ref",
     "MY_WWFF_REF": "my_wwff_ref", "MY_SOTA_REF": "my_sota_ref", "MY_IOTA": "my_iota_ref",
 }  # fmt: skip
-#: What a logbook says of its own station. The block has more, passwords of upload services among it: those stay there.
+#: What a logbook says of its own station.
 STATION = {"station": "Callsign", "locator": "Locator", "operator": "Operator", "location": "Location"}
+#: The rest of ShackAssistant's Station Setup, by its own keys: "text", "upper" (in capitals), "call", "flag" ("True" or
+#: "False"), the highest number of a zone, or "secret". A secret is only written here: it is never asked from the server,
+#: only whether there is one.
+SETUP: dict[str, str | int] = {
+    "Name": "text", "Street": "text", "Postalcode": "upper", "City": "text", "County": "text", "Country": "text", "Email": "text",
+    "CQ Zone": 40, "ITU Zone": 90, "ARRL Section": "upper",
+    "QRZUpload": "flag", "QRZAPI": "secret", "LoTWLocation": "text",
+    "ClubLogUpload": "flag", "ClubLogEmail": "text", "ClubLogPassword": "secret",
+    "EqslUpload": "flag", "EqslUser": "call", "EqslPassword": "secret", "EqslQthNickname": "text",
+    "HrdLogUpload": "flag", "HrdLogCallsign": "call", "HrdLogCode": "secret", "HrdLogOnAir": "flag",
+    "Qo100DxUpload": "flag", "Qo100DxApiKey": "secret",
+}  # fmt: skip
+SECRETS = [key for key, kind in SETUP.items() if kind == "secret"]
 #: Every row has these besides.
 OWN = {"uid", "change_seq", "origin_seq", "deleted", "qso_utc", "origin", "created_utc", "date", "time"}
 #: Rows taken at a time.
@@ -47,6 +60,33 @@ PAGE = 2000
 #: The server is away or busy: 2xxx is the client's own trouble with the connection, the others are too many
 #: connections, shutting down, a lock that took too long and a deadlock.
 BUSY = {0, 1040, 1053, 1205, 1213}
+
+
+def setup_values(fields: dict) -> dict[str, str]:
+    """Fields of SETUP as they go into the logbook. A secret that is empty stays what it was; None removes it."""
+    values = {}
+    for key, value in fields.items():
+        kind = SETUP.get(key)
+        if kind is None:
+            raise LogError(f"unknown field {str(key)[:40]}")
+        if kind == "flag":
+            values[key] = "True" if value is True else "False"
+            continue
+        if kind == "secret" and value == "":
+            continue
+        text = str(value if value is not None else "")
+        if len(text) > 200 or re.search(r"[\x00-\x1f\x7f]", text):
+            raise LogError(f"{key} is too long, or has a character that cannot be used")
+        if key != "EqslPassword":  # ShackAssistant keeps that one as it was typed
+            text = text.strip()
+        if kind in ("upper", "call"):
+            text = text.upper()
+        if kind == "call" and text:
+            text = call_of(text)
+        if isinstance(kind, int) and text and not (text.isascii() and text.isdigit() and 1 <= int(text) <= kind):
+            raise LogError(f"{key} is a number from 1 to {kind}")
+        values[key] = text
+    return values
 
 
 def nice(database: str) -> str:
@@ -214,12 +254,25 @@ class Remote:
         return {"station": call, "operator": operator, "locator": locator if LOCATOR.fullmatch(locator) else "",
                 "location": station.get("Location", "")}  # fmt: skip
 
-    def set_station(self, fields: dict[str, str]) -> None:
-        """Changes the station of the logbook, for everybody who works in it; ``fields`` as in STATION."""
+    checked = staticmethod(setup_values)
+
+    def setup(self) -> dict[str, str | bool]:
+        """The rest of the station setup (SETUP); of a secret only whether it is there."""
+        plain = [key for key in SETUP if key not in SECRETS]
+        found = {str(k): str(v or "") for k, v in self._db.ask(
+            f"SELECT `key`, value FROM station WHERE `key` IN ({', '.join(['%s'] * len(plain))})", plain)}  # fmt: skip
+        there = {str(k) for (k,) in self._db.ask(
+            f"SELECT `key` FROM station WHERE value <> '' AND `key` IN ({', '.join(['%s'] * len(SECRETS))})", SECRETS)}  # fmt: skip
+        return {key: key in there if kind == "secret" else found.get(key, "").lower() == "true" if kind == "flag" else found.get(key, "")
+                for key, kind in SETUP.items()}  # fmt: skip
+
+    def set_station(self, fields: dict[str, str], more: dict[str, str]) -> None:
+        """Changes the station of the logbook, for everybody who works in it; ``fields`` as in STATION, ``more`` from
+        setup_values. What is not named stays as it is."""
         put = "INSERT INTO {} (`key`, value) VALUES (%s, %s) ON DUPLICATE KEY UPDATE value = VALUES(value)"
         with self._db.all_or_nothing():
-            for field, value in fields.items():
-                self._db.do(put.format("station"), (STATION[field], value))
+            for key, value in ({STATION[field]: value for field, value in fields.items()} | more).items():
+                self._db.do(put.format("station"), (key, value))
             # Another value here makes the other computers read the station again.
             self._db.do(put.format("meta"), ("head_rev", uuid.uuid4().hex.upper()))
 

@@ -156,7 +156,7 @@ class Radio:
 
     def __init__(self):
         self.sessions, self.sessions.ptt = type("S", (), {})(), Ptt()
-        self.audio_listeners, self.keys, self.sound = [], [], b""
+        self.audio_listeners, self.keys, self.sound, self.user = [], [], b"", ""
 
     def web_ptt(self, on):
         if on != self.sessions.ptt.keyed:

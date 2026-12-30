@@ -169,12 +169,22 @@ function digiScale() {
 const digiForMe = (m) => Boolean(digiCall()) && m.text.split(" ").some((w) => w.replace(/[<>]/g, "") === digiCall());
 const digiIsMine = (m) => m.tx || digiForMe(m) || Math.abs(m.hz - (digi?.rx_hz ?? -99)) <= DIGI_NEAR;
 
-// A thick line above the first message of each slot, among those that are in sight.
-const digiSeen = (list, row) => {
-  while (row && list.classList.contains("cq-only") && !row.matches(".cq, .me, .tx")) row = row.previousElementSibling;
-  return row;
-};
-const digiCycle = (row, before) => row.classList.toggle("first", Boolean(before) && before.message.at !== row.message.at);
+// The grey row above the messages of a slot in the band activity, made when the first of them comes.
+function digiCycle(rows, m) {
+  let head = rows.lastElementChild;
+  while (head && head.cycle?.at !== m.at) head = head.previousElementSibling;
+  if (!head) {
+    head = rcEl("tr", { className: "cycle" }, rcEl("td", { colSpan: 6 }));
+    head.cycle = { at: m.at, heard: 0 };
+    rows.append(head);
+  }
+  if (!m.tx) head.cycle.heard += 1;
+  else head.cycle.sent = true;
+  const first = Math.floor(m.at / (DIGI_SLOT[m.mode] ?? 15)) % 2 === 0;
+  head.firstElementChild.textContent = [digiTime(m.at), first ? "1st slot" : "2nd slot", `${m.band ?? ""} ${m.mode}`.trim(),
+    ...(head.cycle.sent ? ["transmitting"] : []), ...(head.cycle.heard ? [`${head.cycle.heard} decoded`] : [])].join("  ·  ");
+  return head;
+}
 
 function digiPut(rows, list, m) {
   const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
@@ -193,9 +203,17 @@ function digiPut(rows, list, m) {
   row.classList.toggle("me", !m.tx && digiForMe(m));
   row.message = m;
   digiPaint(row);
-  digiCycle(row, digiSeen(list, rows.lastElementChild));
-  rows.append(row);
-  while (rows.children.length > DIGI_ROWS) rows.firstElementChild.remove();
+  if (rows.id === "digi-rows") {
+    const head = digiCycle(rows, m);
+    if (row.matches(".cq, .me, .tx")) head.classList.add("any"); // stays when only those are shown
+    let after = head.nextElementSibling;
+    while (after && !after.cycle) after = after.nextElementSibling;
+    rows.insertBefore(row, after); // a late one goes with its own slot
+  } else rows.append(row);
+  while (rows.children.length > DIGI_ROWS) {
+    const [top, next] = rows.children;
+    (top.cycle && next && !next.cycle ? next : top).remove();
+  }
   if (atEnd) list.scrollTop = list.scrollHeight;
 }
 
@@ -220,7 +238,7 @@ function digiRepaint() {
   const key = JSON.stringify([digi.colours, digiCall()]);
   if (key === digiPainted) return;
   digiPainted = key;
-  for (const row of document.querySelectorAll("#digi-rows tr, #digi-mine-rows tr")) digiPaint(row);
+  for (const row of document.querySelectorAll("#digi-rows tr:not(.cycle), #digi-mine-rows tr")) digiPaint(row);
 }
 
 // The list in the dialog; every change goes to the Pi at once.
@@ -300,9 +318,9 @@ function digiShow() {
   const mode = digi?.mode ?? "", status = $("digi-status");
   for (const key of document.querySelectorAll("#digi [data-mode]")) {
     key.classList.toggle("on", key.dataset.mode === mode && mode !== "");
-    key.disabled = !digi || Boolean(digi.problem) || (key.dataset.mode === "" && !mode);
+    key.disabled = !digi || Boolean(digi.problem) || (key.dataset.mode === "" ? !mode : Boolean(digiUser));
   }
-  const warn = !digi ? "" : digi.problem || (digi.why ? `Transmitting stopped: ${digi.why}.` : "") ||
+  const warn = !digi ? "" : digi.problem || (digiUser ? $("rc-status").textContent : "") || (digi.why ? `Transmitting stopped: ${digi.why}.` : "") ||
     (mode && !digi.sound ? "No sound from the radio." : "") ||
     (mode && !digi.clock ? "The Pi's clock has not been set, and decoding needs it right within a second." : "");
   status.classList.toggle("warn", Boolean(warn));
@@ -359,6 +377,8 @@ function digiBands() {
 
 const DIGI_METERS = [["PWR", "po", "#4696f5", 1], ["ALC", "alc", "#3ccd6e", 120 / 255], ["SWR", "swr", "#ebbe3c", 1]];
 
+let digiUser = ""; // who else has the radio
+
 // app.js calls this whenever the state of the radio changed.
 function digiRig() {
   if (!rig) return;
@@ -366,6 +386,7 @@ function digiRig() {
   start.textContent = $("rc-start").textContent;
   start.disabled = $("rc-start").disabled;
   start.classList.toggle("on", Boolean(rig.control));
+  if (digiUser !== rig.user) { digiUser = rig.user; digiShow(); }
   const mode = RC_MODE_KEYS.find(([, code]) => code === String(rv("mode0")))?.[0] ?? "";
   $("digi-dial").textContent = `${rcHz(rcFreq(0))} ${mode}`;
   $("digi-dial").classList.toggle("warn", Boolean(mode) && mode !== "DATA-U");
@@ -442,7 +463,6 @@ addEventListener("DOMContentLoaded", () => {
   }
   $("digi-cq").onchange = () => {
     $("digi-list").classList.toggle("cq-only", $("digi-cq").checked);
-    for (const row of $("digi-rows").children) digiCycle(row, digiSeen($("digi-list"), row.previousElementSibling));
   };
   $("digi-clear").onclick = () => { $("digi-rows").replaceChildren(); if (digi) digi.messages_ = []; digiMine(); };
 

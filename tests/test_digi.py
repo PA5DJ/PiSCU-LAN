@@ -180,6 +180,7 @@ def test_over_the_web_socket(tmp_path, monkeypatch):
 
         class Server:
             audio_listeners = []
+            user = ""
 
         server = Server()
         app.digi._server = lambda: server

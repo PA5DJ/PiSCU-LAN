@@ -304,15 +304,54 @@ def test_audio_stops_when_session_ends():
 # ------------------------------------------------------------------ web panel
 
 
-def test_the_web_panel_keeps_other_clients_off_the_radio():
+def mgr_web():
     sm = mgr()
-    assert sm.web_take("dev", 0.0) == [] and sm.web == "dev"
-    assert sm.handle(Channel.CTRL, CLIENT, auth(), 1.0) == [] and sm.session is None
-    assert sm.refused == ("op from 10.0.0.5", 1.0)
-    assert not sm.serial_open("WSJT-X", 2.0) and sm.serial == ""
-    assert sm.refused == ("WSJT-X (Bluetooth)", 2.0)
-    sm.web_release()
-    assert login(sm, 3.0) and sm.session is not None
+    sm.web_take("dev", 0.0)
+    return sm
+
+
+def asked():
+    sm = mgr()
+    sm.web_take("dev", 0.0)
+    assert CatToRadio("TX1;") in sm.web_ptt(True, 0.5)
+    assert sm.handle(Channel.CTRL, CLIENT, auth(pw="wrong"), 0.6) == [] and sm.request is None
+    assert sm.handle(Channel.CTRL, ("10.0.0.6", 1), auth(), 1.0) == []
+    assert sm.request.who == "op from 10.0.0.6" and sm.web == "dev" and sm.ptt.keyed and sm.session is None
+    return sm
+
+
+def test_the_web_panel_accepts_a_client():
+    sm = asked()
+    sm.handle(Channel.CTRL, ("10.0.0.6", 2), auth(), 9.0)  # it tries again: still one request
+    assert sm.request.since == 1.0
+    actions = sm.answer(True, 10.0)
+    # The panel's transmission ends before the session begins, and the login that waits is answered.
+    assert actions.index(CatToRadio("TX0;")) < next(i for i, a in enumerate(actions) if isinstance(a, SessionStarted))
+    assert sends(actions)[0].addr == ("10.0.0.6", 2)
+    assert sm.web == "" and sm.session is not None and sm.request is None and not sm.ptt.keyed
+    assert sm.web_ptt(True, 10.1) == [] and not sm.ptt.keyed
+    assert sm.web_release(10.2) == [] and sm.session is not None  # not the client's transmission
+
+
+def test_the_web_panel_declines_a_client():
+    sm = asked()
+    assert sm.answer(False, 2.0) == [] and sm.web == "dev" and sm.ptt.keyed
+    for now in (3.0, 10.0, 24.0):  # it keeps trying: not asked again
+        assert sm.handle(Channel.CTRL, ("10.0.0.6", 1), auth(), now) == [] and sm.request is None
+    sm.handle(Channel.CTRL, ("10.0.0.6", 1), auth(), 60.0)
+    assert sm.request is not None
+
+
+def test_nobody_answers_the_request():
+    sm = asked()
+    sm.web_alive(30.0)
+    sm.tick(30.0)
+    assert sm.web == "dev" and sm.request is not None
+    sm.tick(31.1)
+    # The login is too old to answer: the radio is free for the next one.
+    assert sm.web == "" and sm.session is None and sm.request is None
+    login(sm, 40.0)
+    assert sm.session is not None
 
 
 def test_start_control_ends_the_client_that_has_the_radio():
@@ -321,7 +360,7 @@ def test_start_control_ends_the_client_that_has_the_radio():
     ended = [a for a in sm.web_take("dev", 1.0) if isinstance(a, SessionEnded)]
     assert ended == [SessionEnded(sid, "taken over by the web panel")] and sm.session is None
     sm2 = mgr()
-    assert sm2.serial_open("WSJT-X")
+    assert sm2.serial_open("WSJT-X") and not mgr_web().serial_open("WSJT-X")
     sm2.web_take("dev", 1.0)
     assert sm2.serial == "" and sm2.web == "dev"
 
@@ -329,4 +368,4 @@ def test_start_control_ends_the_client_that_has_the_radio():
 def test_a_web_user_without_a_name_still_has_the_radio():
     sm = mgr()
     sm.web_take("", 0.0)
-    assert sm.web and sm.handle(Channel.CTRL, CLIENT, auth(), 1.0) == []
+    assert sm.web

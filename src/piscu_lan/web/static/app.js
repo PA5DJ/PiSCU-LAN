@@ -800,6 +800,8 @@ const RC_AGC = ["OFF", "FAST", "MID", "SLOW", "AUTO", "AUTO-F", "AUTO-M", "AUTO-
 const RC_ALC_TOP = 28; // RM4 at the top of the radio's ALC zone (measured on the FTDX10)
 
 function closeRig() {
+  $("rc-ask").close();
+  document.title = pageTitle;
   clearTimeout(rigTimer);
   if (!rigSocket) return;
   rigSocket.onclose = rigSocket.onmessage = null;
@@ -814,14 +816,14 @@ function rigConnect() {
   ws.onmessage = (event) => {
     const m = JSON.parse(event.data);
     if (m.type === "hello") {
-      rig = { model: m.model, values: m.values, user: m.user, refused: m.refused, control: m.control, swr: m.swr };
+      rig = { model: m.model, values: m.values, user: m.user, control: m.control, swr: m.swr, asking: m.asking };
       rcBuild();
     } else if (m.type === "state" && rig) {
       Object.assign(rig.values, m.values);
       rig.user = m.user;
-      rig.refused = m.refused;
       rig.control = m.control;
       rig.swr = m.swr;
+      rig.asking = m.asking;
     } else if (m.type === "error") {
       showError(new Error(m.text));
       clearTimeout(rcErrorTimer);
@@ -1485,15 +1487,31 @@ function rcShow() {
   power.disabled = !control;
   status.classList.toggle("warn", off || Boolean(!control && rig.user));
   status.textContent = off ? "PiSCU-LAN is not running. Complete the settings first." :
-    control ? `Controlled by ${control}. Other connections are blocked until you stop control.` +
-      (rig.refused ? ` Refused: ${rig.refused}.` : "") :
-    rig.user ? `In use by ${rig.user}. Start control to take over; this ends that connection.` :
+    control ? `Controlled by ${control}. When another program wants to connect, you are asked first.` :
+    rig.user ? `In use by ${rig.user}: PiSCU-LAN now only works as an SCU-LAN10. Rig control, the sound here and FT8/FT4 are off. Start control ends that connection.` :
     "View only. Start control to operate the radio.";
+  for (const key of [$("rc-sound"), $("digi-sound")]) key.disabled = Boolean(rig.user);
+  if (rig.user && sound) soundStop();
+  rcAsk();
   for (const view of rigViews) view();
   rcSwrShow();
   digiRig();
   logRig();
 }
+
+// Somebody wants to connect while the browser has the radio. Neither key has the focus: the space bar is also PTT.
+const pageTitle = document.title;
+function rcAsk() {
+  const box = $("rc-ask"), asking = rig.asking;
+  document.title = asking ? `(!) ${asking.who} wants to connect` : pageTitle;
+  if (!asking) { if (box.open) box.close(); return; }
+  $("rc-ask-text").textContent = `${asking.who} wants to connect to the radio.`;
+  $("rc-ask-left").textContent = `Without an answer the connection is accepted in ${asking.left} s.`;
+  if (!box.open) box.showModal();
+}
+for (const [id, value] of [["rc-ask-yes", 1], ["rc-ask-no", 0]])
+  $(id).onclick = () => { if (rig?.asking) rcSend({ set: "connection", who: rig.asking.who, value }); $("rc-ask").close(); };
+$("rc-ask").oncancel = (event) => event.preventDefault();
 
 $("rc-start").onclick = () => {
   if (!rig) return;
@@ -1597,9 +1615,10 @@ function soundPlay(samples) {
 }
 
 function soundShow() {
-  const key = $("rc-sound");
-  key.classList.toggle("on", Boolean(sound));
-  key.textContent = sound ? "SOUND ON" : "SOUND";
+  for (const key of [$("rc-sound"), $("digi-sound")]) {
+    key.classList.toggle("on", Boolean(sound));
+    key.textContent = sound ? "SOUND ON" : "SOUND";
+  }
   const ptt = $("rc-ptt-key");
   if (ptt) {
     ptt.classList.toggle("held", Boolean(sound && sound.held));
@@ -1817,11 +1836,17 @@ if (document.fullscreenEnabled) {
   });
 }
 
-$("rc-sound").onclick = () => {
+$("rc-sound").onclick = $("digi-sound").onclick = () => {
   if (sound) return soundStop();
   soundStart().ctx.resume();
 };
-$("rc-volume").oninput = () => { if (sound) sound.gain.gain.value = Number($("rc-volume").value) / 100; };
+// One volume, on both pages.
+for (const [here, there] of [["rc-volume", "digi-volume"], ["digi-volume", "rc-volume"]]) {
+  $(here).oninput = () => {
+    $(there).value = $(here).value;
+    if (sound) sound.gain.gain.value = Number($(here).value) / 100;
+  };
+}
 // Let go of the key whenever there is doubt.
 for (const name of ["blur", "pagehide"]) addEventListener(name, pttUp);
 document.addEventListener("visibilitychange", () => { if (document.hidden) pttUp(); });

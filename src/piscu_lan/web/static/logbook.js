@@ -317,19 +317,52 @@ function logSqlOpen() {
   if (!logState.servers.length) logServerForm(null);
 }
 
+// The station of a logbook on a server, with all that ShackAssistant keeps of it. Only what was changed is sent.
+async function logSetup() {
+  const box = $("log-setup"), form = box.querySelector("form"), book = logState.current;
+  const { more, ...own } = await logApi({ do: "station-setup", book });
+  form.had = { ...own, ...more };
+  form.book = book;
+  for (const input of form.querySelectorAll("input")) {
+    const value = form.had[input.name];
+    if (input.type === "checkbox") input.checked = value;
+    else if ("secret" in input.dataset) {
+      input.value = "";
+      input.placeholder = value ? "saved" : "";
+      input.dataset.secret = "";
+      input.nextElementSibling.hidden = !value;
+    } else input.value = value;
+  }
+  $("log-setup-title").textContent = `Station setup of ${logBook().name}`;
+  box.querySelector(".log-problem").textContent = "";
+  box.showModal();
+  box.scrollTop = 0;
+}
+
+function logSetupChanged(form) {
+  const fields = {}, more = {};
+  for (const input of form.querySelectorAll("input")) {
+    const to = ["station", "operator", "locator", "location"].includes(input.name) ? fields : more;
+    if ("secret" in input.dataset) {
+      if (input.value) to[input.name] = input.value;
+      else if (input.dataset.secret === "gone") to[input.name] = null;
+    } else {
+      const value = input.type === "checkbox" ? input.checked : input.value.trim();
+      if (value !== form.had[input.name]) to[input.name] = value;
+    }
+  }
+  return { ...fields, more };
+}
+
 function logBookForm(change) {
-  const book = logBook(), form = $("log-book"), there = change && Boolean(book?.server);
+  const book = logBook(), form = $("log-book");
   logChangingBook = change;
-  $("log-book-server").hidden = !there;
-  form.elements.name.readOnly = there;
-  $("log-book-location").hidden = !there;
-  form.elements.location.value = there ? book.location : "";
   $("log-book-title").textContent = change ? "Change the logbook" : book ? "New logbook" : "Make your first logbook";
   for (const name of ["name", "station", "locator", "operator"]) form.elements[name].value = change || name !== "name" ? book?.[name] ?? "" : "";
   $("log-first").hidden = $("log-cancel").hidden = Boolean(book);
   $("log-cancel").hidden = !book;
   form.hidden = false;
-  if (book) form.elements[there ? "station" : "name"].focus();
+  if (book) form.elements.name.focus();
 }
 
 function logHeads() {
@@ -478,7 +511,7 @@ addEventListener("DOMContentLoaded", () => {
 
   $("log-choose").onchange = () => run($("log-choose"), async () => { logShowBooks(await logApi({ do: "choose", book: Number($("log-choose").value) })); logWipe(); await logFind(); });
   $("log-new").onclick = () => logBookForm(false);
-  $("log-change").onclick = () => logBookForm(true);
+  $("log-change").onclick = () => { if (logBook().server) run($("log-change"), logSetup); else logBookForm(true); };
   $("log-cancel").onclick = () => { $("log-book").hidden = true; };
   onSubmit($("log-book"), async () => {
     const fields = Object.fromEntries(new FormData($("log-book")));
@@ -596,6 +629,22 @@ addEventListener("DOMContentLoaded", () => {
     await logFind();
     if (!logState.servers.length) logServerForm(null);
   });
+  const setupBox = $("log-setup"), setup = setupBox.querySelector("form");
+  setup.onsubmit = inside(setupBox, async () => {
+    logShowBooks(await logApi({ do: "change", book: setup.book, fields: logSetupChanged(setup) }));
+    for (const input of setup.querySelectorAll("[data-secret]")) input.value = "";
+    setupBox.close();
+    $("log-done").textContent = "The station setup was saved in the logbook on the server.";
+  });
+  for (const input of setup.querySelectorAll("[data-secret]")) {
+    input.nextElementSibling.onclick = () => {
+      input.value = "";
+      input.dataset.secret = "gone";
+      input.placeholder = "removed when you save";
+      input.nextElementSibling.hidden = true;
+    };
+  }
+  $("log-setup-cancel").onclick = () => setupBox.close();
   $("log-sql-cancel").onclick = () => sqlBox.close();
   $("log-qrz-login").onclick = logQrzLogin;
   login.onsubmit = inside(qrzBox, async () => {

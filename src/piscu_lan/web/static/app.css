@@ -436,8 +436,8 @@ body { --on: light-dark(#96dc96, #3f8f4f); --key: light-dark(#f0f0f0, #2a3a3f); 
 .tabs a.waiting { color: var(--warn); }
 .tabs a.waiting::after { content: " ●"; }
 .tabs a.waiting { animation: none; }
-#rc-sound { min-width: 100px; }
-#rc-sound.on { background: var(--on); }
+#rc-sound, #digi-sound { min-width: 100px; }
+:is(#rc-sound, #digi-sound).on { background: var(--on); }
 .rc-volume { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; font-size: 14px; }
 .rc-volume input { width: 110px; min-height: 0; margin: 0; padding: 0; border: 0; background: none; accent-color: #1e78d2; }
 #rc-status { flex: 1 1 300px; }

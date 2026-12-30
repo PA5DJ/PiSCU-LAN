@@ -125,7 +125,8 @@ Enter the values of the last step in Yaesu's SCU-LAN10 software, ShackAssistant 
 | Format | PCM (16 kHz) |
 | Send / receive buffer | 200 ms / 100 ms |
 
-One client can be connected at a time, and none while someone has the radio under **Rig control** in the browser.
+One client can be connected at a time. While someone has the radio under **Rig control** in
+the browser, that page asks whether to accept the connection.
 The README has a table of [what has been tested](../README.md#status).
 
 **Do the first transmission into a dummy load,** and check that the log on the Status page says
@@ -150,8 +151,10 @@ The radio, who has it, whether it transmits, and the installed version. Each til
 The radio in the browser: the scope, the VFO, bands, modes, filters, meters, sound and PTT. The page shows the radio
 as soon as it opens, but you only operate it, and only see the scope, after **Start control**.
 
-**Start control** takes the radio: a running connection of the remote software or over Bluetooth ends, and new ones
-are refused until you choose **Stop control** or close the page. The sound comes on with it. **POWER** switches the
+**Start control** takes the radio: a running connection of the remote software or over Bluetooth ends. When such
+a program wants to connect after that, the page asks you to **Accept** or **Decline**. After **Accept**, or after 30
+seconds without an answer, control, sound and FT8/FT4 in the browser stop and PiSCU-LAN only works as an SCU-LAN10. The
+program may have given up by then: connect again. The sound comes on with it. **POWER** switches the
 radio on or off (off asks first).
 
 **Scope.** Click in the spectrum or the waterfall to tune there; the mouse wheel tunes in steps of **Step**. The red

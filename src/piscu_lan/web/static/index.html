@@ -283,6 +283,8 @@
   <section id="digi" class="digi" hidden>
     <div class="rc-control">
       <button type="button" id="digi-start" class="rc-key">Start control</button>
+      <button type="button" id="digi-sound" class="rc-key">SOUND</button>
+      <label class="rc-volume">Volume <input type="range" id="digi-volume" min="0" max="150" value="80"></label>
       <button type="button" class="rc-key" data-mode="FT8">FT8</button>
       <button type="button" class="rc-key" data-mode="FT4">FT4</button>
       <button type="button" class="rc-key" data-mode="">STOP</button>
@@ -360,13 +362,11 @@
       <h2 id="log-book-title">Make your first logbook</h2>
       <p id="log-first">A logbook keeps your QSOs on the Pi. FT8 and FT4 also take your callsign and locator from it.
         Do you use ShackAssistant with a network logbook? Then you can work in that one: <button type="button" id="log-sql-first">SQL logbooks…</button></p>
-      <p id="log-book-server" hidden>This is the station of a ShackAssistant logbook on a server: a change counts for every computer that works in it.</p>
       <div class="log-fields">
         <label>Name <input name="name" maxlength="40" required></label>
         <label>Station callsign <input name="station" maxlength="20" required autocomplete="off" spellcheck="false"></label>
         <label>Station locator <input name="locator" maxlength="8" placeholder="JO22TC" autocomplete="off" spellcheck="false"></label>
         <label>Operator callsign <input name="operator" maxlength="20" placeholder="if someone else" autocomplete="off" spellcheck="false"></label>
-        <label id="log-book-location">Station location <input name="location" maxlength="80" autocomplete="off"></label>
       </div>
       <div class="log-keys"><button class="log-go">Save</button><button type="button" id="log-cancel">Cancel</button></div>
     </form>
@@ -641,6 +641,16 @@
         </div>
       </form>
     </dialog>
+    <dialog id="rc-ask" aria-labelledby="rc-ask-title">
+      <h2 id="rc-ask-title" tabindex="-1" autofocus>Connection request</h2>
+      <p id="rc-ask-text"></p>
+      <p>If you accept, rig control, the sound and FT8/FT4 in the browser stop, and PiSCU-LAN only works as an SCU-LAN10.</p>
+      <p id="rc-ask-left"></p>
+      <div class="rc-warn-keys">
+        <button type="button" id="rc-ask-no">Decline</button>
+        <button type="button" id="rc-ask-yes" class="rc-warn-go">Accept</button>
+      </div>
+    </dialog>
     <dialog id="rc-warn" aria-labelledby="rc-warn-title">
       <form method="dialog">
         <h2 id="rc-warn-title">⚠ The radio will transmit</h2>
@@ -681,6 +691,63 @@
     <h3>My station</h3><div class="log-fields"></div>
     <p class="log-problem" role="alert"></p>
     <div class="log-keys"><button class="log-go">Save</button><button type="button" class="log-look">Look up on QRZ</button><button type="button" class="log-del" id="log-edit-delete">Delete</button><button type="button" id="log-edit-cancel">Cancel</button></div>
+  </form>
+</dialog>
+<dialog id="log-setup" class="log" aria-labelledby="log-setup-title">
+  <form>
+    <h2 id="log-setup-title">Station setup</h2>
+    <p>This is the setup in the ShackAssistant logbook itself: a change counts for every computer that works in it.</p>
+    <div class="log-sets">
+      <fieldset><legend>Basic info</legend><div class="log-fields">
+        <label>Station callsign <input name="station" maxlength="20" autocomplete="off" spellcheck="false"></label>
+        <label>Operator callsign <input name="operator" maxlength="20" autocomplete="off" spellcheck="false"></label>
+        <label>Station locator <input name="locator" maxlength="8" autocomplete="off" spellcheck="false"></label>
+        <label>Station location <input name="location" maxlength="80" autocomplete="off"></label>
+      </div></fieldset>
+      <fieldset><legend>Address and zones</legend><div class="log-fields">
+        <label>Name <input name="Name" maxlength="100" autocomplete="off"></label>
+        <label>Street <input name="Street" maxlength="100" autocomplete="off"></label>
+        <label>Postal code <input name="Postalcode" maxlength="20" autocomplete="off"></label>
+        <label>City <input name="City" maxlength="100" autocomplete="off"></label>
+        <label>County <input name="County" maxlength="100" autocomplete="off"></label>
+        <label>Country <input name="Country" maxlength="100" autocomplete="off"></label>
+        <label>E-mail <input name="Email" maxlength="100" autocomplete="off"></label>
+        <label>CQ zone <input name="CQ Zone" maxlength="2" autocomplete="off" inputmode="numeric"></label>
+        <label>ITU zone <input name="ITU Zone" maxlength="2" autocomplete="off" inputmode="numeric"></label>
+        <label>ARRL section <input name="ARRL Section" maxlength="10" autocomplete="off"></label>
+      </div></fieldset>
+      <fieldset><legend>QRZ.com</legend><div class="log-fields">
+        <label class="log-check log-line"><input type="checkbox" name="QRZUpload"> Upload to QRZ</label>
+        <label>API key <span class="log-secret"><input type="password" name="QRZAPI" maxlength="200" autocomplete="new-password" data-secret><button type="button" title="Remove what is saved">Remove</button></span></label>
+      </div></fieldset>
+      <fieldset><legend>LoTW</legend><div class="log-fields">
+        <label>Station location, as in TQSL <input name="LoTWLocation" maxlength="100" autocomplete="off"></label>
+      </div></fieldset>
+      <fieldset><legend>Club Log</legend><div class="log-fields">
+        <label class="log-check log-line"><input type="checkbox" name="ClubLogUpload"> Auto-upload to Club Log</label>
+        <label>E-mail <input name="ClubLogEmail" maxlength="100" autocomplete="off"></label>
+        <label>App password <span class="log-secret"><input type="password" name="ClubLogPassword" maxlength="200" autocomplete="new-password" data-secret><button type="button" title="Remove what is saved">Remove</button></span></label>
+      </div></fieldset>
+      <fieldset><legend>eQSL.cc</legend><div class="log-fields">
+        <label class="log-check log-line"><input type="checkbox" name="EqslUpload"> Auto-upload to eQSL</label>
+        <label>Callsign <input name="EqslUser" maxlength="20" autocomplete="off" placeholder="empty: the station callsign" spellcheck="false"></label>
+        <label>Password <span class="log-secret"><input type="password" name="EqslPassword" maxlength="200" autocomplete="new-password" data-secret><button type="button" title="Remove what is saved">Remove</button></span></label>
+        <label>QTH nickname <input name="EqslQthNickname" maxlength="100" autocomplete="off"></label>
+      </div></fieldset>
+      <fieldset><legend>HRDLog.net</legend><div class="log-fields">
+        <label class="log-check log-line"><input type="checkbox" name="HrdLogUpload"> Auto-upload to HRDLog.net</label>
+        <label>Callsign <input name="HrdLogCallsign" maxlength="20" autocomplete="off" placeholder="empty: the station callsign" spellcheck="false"></label>
+        <label>Upload code <span class="log-secret"><input type="password" name="HrdLogCode" maxlength="200" autocomplete="new-password" data-secret><button type="button" title="Remove what is saved">Remove</button></span></label>
+        <label class="log-check log-line"><input type="checkbox" name="HrdLogOnAir"> Show On Air status</label>
+      </div></fieldset>
+      <fieldset><legend>QO-100 Dx Club</legend><div class="log-fields">
+        <label class="log-check log-line"><input type="checkbox" name="Qo100DxUpload"> Auto-upload QO-100 QSOs</label>
+        <label>API key <span class="log-secret"><input type="password" name="Qo100DxApiKey" maxlength="200" autocomplete="new-password" data-secret><button type="button" title="Remove what is saved">Remove</button></span></label>
+      </div></fieldset>
+    </div>
+    <p class="hint">Saved passwords and keys are never shown here: type a new one to replace it. The uploading itself is done by ShackAssistant, not yet by the Pi.</p>
+    <p class="log-problem" role="alert"></p>
+    <div class="log-keys"><button class="log-go">Save</button><button type="button" id="log-setup-cancel">Cancel</button></div>
   </form>
 </dialog>
 <dialog id="log-sql-dialog" class="log" aria-labelledby="log-sql-title">
