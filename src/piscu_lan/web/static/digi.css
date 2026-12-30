@@ -1,24 +1,73 @@
-/* The FT8 / FT4 window (a trial). */
-.digi { padding: 8px 10px; margin: -2px 0 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; font-size: 14px; }
-.digi-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.digi-bar .rc-key { min-height: 34px; min-width: 58px; padding: 4px 12px; font-weight: 700; }
-.digi-bar label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; font-size: 13px; }
-.digi-bar :is(select, input[type="text"]) { width: auto; min-height: 34px; margin: 0; padding: 4px 8px; font-size: 14px; }
-.digi-bar input[type="text"] { width: 110px; text-transform: uppercase; }
-.digi-bar input[type="checkbox"] { width: 18px; min-width: 0; height: 18px; min-height: 0; margin: 0; }
-#digi-status { margin: 6px 0 4px; }
+/* The FT8 / FT4 page (a trial). */
+.digi { font-size: 14px; }
+.digi .rc-control > select { width: auto; min-height: 34px; margin: 0; padding: 4px 8px; font-size: 14px; }
+#digi-start { min-width: 130px; }
+#digi-start.on { background: #d22828; border-color: #8a1010; color: #fff; }
+#digi-dial, #digi-clock { font: 700 18px ui-monospace, Consolas, monospace; white-space: nowrap; }
+#digi-dial.warn { color: var(--warn); }
+#digi-clock { margin-left: auto; }
+#digi-station { font-weight: 700; }
+.digi-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 6px 0; }
+.digi .rc-key { min-height: 32px; padding: 3px 12px; font-weight: 700; }
+.digi label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; font-size: 13px; }
+.digi :is(input, select) { min-height: 32px; margin: 0; padding: 3px 8px; font-size: 14px; }
+.digi input[type="number"] { width: 78px; }
+.digi input[type="text"] { text-transform: uppercase; }
+.digi input[type="checkbox"] { width: 18px; min-width: 18px; height: 18px; min-height: 0; margin: 0; }
+.digi input[type="range"] { padding: 0; border: 0; background: none; accent-color: #1e78d2; }
+.digi-contrast input { width: 110px; }
+.digi-keys { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 13px; }
+#digi-status { margin: 6px 0 4px; min-height: 1.5em; }
 #digi-status.warn { color: var(--warn); font-weight: 600; }
+#digi-status.sending { padding: 2px 8px; background: #c62828; color: #fff; font-weight: 700; }
 .digi-slot { height: 4px; background: var(--line); }
 .digi-slot i { display: block; height: 100%; width: 0; background: var(--accent); }
-.digi-list { height: 300px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); background: var(--bg); }
+.digi-fall { position: relative; margin-top: 6px; border: 1px solid var(--line); overflow: hidden; cursor: crosshair; background: #04141a; }
+.digi-fall canvas { display: block; width: 100%; }
+#digi-scale { height: 34px; }
+#digi-water { height: 220px; }
+.digi-fall > i { position: absolute; top: 34px; bottom: 0; pointer-events: none; border: solid; border-width: 0 1px; }
+.digi-fall > .rx { border-color: #35d06a90; }
+.digi-fall > .tx { border-color: #ff5a4d90; }
+.digi-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.digi-lists h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 34px; margin: 4px 0; font-size: 15px; }
+.digi-lists h2 .rc-key { margin-left: auto; min-height: 28px; }
+.digi-list { height: 320px; overflow-y: auto; border: 1px solid var(--line); background: var(--bg); }
 .digi-list table { display: table; width: 100%; max-width: none; margin: 0; border-collapse: collapse; font: 14px/1.5 ui-monospace, Consolas, monospace; }
 .digi-list :is(th, td) { padding: 1px 8px; border: 0; text-align: right; white-space: nowrap; }
 .digi-list th { position: sticky; top: 0; background: var(--title); font-size: 12px; }
 .digi-list :is(th, td):last-child { width: 100%; text-align: left; }
+.digi-list tbody tr { cursor: pointer; }
 .digi-list tr.first td { border-top: 1px solid var(--line); }
-.digi-list tr.cq td:last-child { color: var(--good); font-weight: 700; }
+.digi-list tr.cq td:last-child { color: var(--good); }
+.digi-list tr.new td:last-child { font-weight: 700; }
+.digi-list tr.tx td { background: light-dark(#ffe58a, #6b5600); color: light-dark(#000, #fff); }
 .digi-list tr.me td { background: #c62828; color: #fff; font-weight: 700; }
-.digi-list.cq-only tbody tr:not(.cq, .me) { display: none; }
-@media (max-width: 600px) { .digi-list :is(th, td):nth-child(3) { display: none; } .digi-list :is(th, td) { padding: 1px 5px; } }
-/* On a phone the keys above are one row of four: this one goes under them. */
-@media (max-width: 760px) { #radio .rc-control #rc-digi { flex: 1 1 100%; } }
+.digi-list.cq-only tbody tr:not(.cq, .me, .tx) { display: none; }
+.digi-qso { display: grid; grid-template-columns: 150px 1.2fr 1.4fr 1.2fr; gap: 10px 16px; margin-top: 10px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; }
+.digi-keys-tx { display: flex; flex-direction: column; gap: 6px; }
+.digi-keys-tx .rc-key { flex: 1; min-height: 40px; }
+#digi-enable.on, #digi-tune.on { background: #d22828; border-color: #8a1010; color: #fff; }
+.digi-with { display: grid; gap: 6px; align-content: start; }
+.digi-with label { display: grid; grid-template-columns: 88px minmax(0, 1fr); }
+.digi .digi-with :is(input, select) { width: 100%; }
+.digi-messages { display: grid; gap: 4px; align-content: start; }
+.digi-messages .rc-key { display: flex; gap: 12px; text-align: left; }
+.digi-messages span { overflow: hidden; text-overflow: ellipsis; font-family: ui-monospace, Consolas, monospace; }
+.digi-power { display: grid; gap: 8px; align-content: start; }
+.digi-power label:first-child { display: grid; grid-template-columns: auto auto minmax(0, 1fr); }
+.digi-power p { margin: 0; }
+#digi-meters { display: grid; gap: 4px; }
+@media (max-width: 1100px) { .digi-qso { grid-template-columns: 150px minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  main:has(> #digi:not([hidden])) { padding: 8px 8px 60px; }
+  .digi-lists, .digi-qso { grid-template-columns: minmax(0, 1fr); }
+  .digi-list { height: 240px; }
+  .digi-list :is(th, td) { padding: 1px 5px; }
+  .digi-list :is(th, td):nth-child(3) { display: none; }
+  .digi .rc-key { min-height: 40px; }
+  .digi-keys-tx { display: grid; grid-template-columns: 1fr 1fr; }
+  #digi-water { height: 150px; }
+  #digi-clock { margin-left: 0; }
+}
+

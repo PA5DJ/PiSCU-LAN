@@ -23,6 +23,8 @@ AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 ReadWritePaths=/etc/piscu-lan
 RuntimeDirectory=piscu-lan
+# The logbook: /var/lib/piscu-lan.
+StateDirectory=piscu-lan
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

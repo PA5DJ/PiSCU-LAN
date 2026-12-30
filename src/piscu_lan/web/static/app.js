@@ -21,7 +21,7 @@ const FT710_MENU = [
   ["OPERATION SETTING, GENERAL: SCU-LAN10", "ON"],
 ];
 const BAUDS = [4800, 9600, 19200, 38400];
-const PAGES = ["home", "radio", "status", "settings", "network", "bluetooth", "users", "update"];
+const PAGES = ["home", "radio", "digi", "logbook", "status", "settings", "network", "bluetooth", "users", "update"];
 const CONFIG = ["settings", "network", "bluetooth", "users", "update"]; // the pages under Configuration
 // The 40-pin header, the same on every Pi with one, as in Raspberry Pi's documentation.
 const PINOUT = [null, "3V3", "5V", "GPIO 2", "5V", "GPIO 3", "GND", "GPIO 4", "GPIO 14", "GND", "GPIO 15",
@@ -29,6 +29,10 @@ const PINOUT = [null, "3V3", "5V", "GPIO 2", "5V", "GPIO 3", "GND", "GPIO 4", "G
   "GPIO 11", "GPIO 8", "GND", "GPIO 7", "GPIO 0", "GPIO 1", "GPIO 5", "GND", "GPIO 6", "GPIO 12", "GPIO 13", "GND",
   "GPIO 19", "GPIO 16", "GPIO 26", "GPIO 20", "GND", "GPIO 21"];
 const PAD_COLOURS = { "3V3": "#e08a00", "5V": "#c62828", GND: "#263238" };
+// These pages share the link with the radio: going from one to the other keeps control, the sound and FT8 going.
+const RIG_PAGES = ["radio", "digi", "logbook"];
+const rigShown = () => RIG_PAGES.some((id) => !$(id).hidden);
+let hasDigi = false; // this Pi can do FT8 and FT4
 let settings = {};
 let step = 0;
 let timer = 0;
@@ -100,17 +104,21 @@ $("menu").addEventListener("click", () => openMenu(!document.querySelector("head
 function show(id) {
   openMenu(false);
   if (document.fullscreenElement && id !== "radio") document.exitFullscreen().catch(() => {});
-  scopeOn = false; // closeSocket below ends its stream
-  clearTimeout(timer);
-  closeSocket();
-  closeRig();
-  digiClose();
-  soundStop();
+  if (id !== "radio") pttUp();
+  if (!rigShown() || !RIG_PAGES.includes(id)) {
+    scopeOn = false; // closeSocket below ends its stream
+    clearTimeout(timer);
+    closeSocket();
+    closeRig();
+    digiClose();
+    soundStop();
+  }
+  if (RIG_PAGES.includes(id)) $(id).append($("rc-swr")); // the SWR warning shows on each of them
   $("loading").hidden = true;
   for (const section of document.querySelectorAll("main > section")) section.hidden = section.id !== id;
   $("nav").hidden = !PAGES.includes(id);
   // On the home page you first choose with a tile: the bar shows only Log out there.
-  for (const link of document.querySelectorAll("#nav a")) link.hidden = id === "home";
+  for (const link of document.querySelectorAll("#nav a")) link.hidden = id === "home" || (link.hash === "#digi" && !hasDigi);
   $("subnav").hidden = !CONFIG.includes(id);
   for (const link of document.querySelectorAll("nav a"))
     link.toggleAttribute("aria-current", link.dataset.group === "config" ? CONFIG.includes(id) : link.hash === "#" + id);
@@ -561,7 +569,7 @@ const SCOPE_HEAD = 24; // frame, VFO, low, high (4 bytes each, big-endian), mode
 // The scope streams only while the panel has control: Start control starts it (and the sound),
 // Stop control ends both.
 let scopeOn = false;
-const scopeShown = () => scopeOn && !$("radio").hidden;
+const scopeShown = () => scopeOn && rigShown();
 
 function scopeRun(on) {
   if (on === scopeOn) return;
@@ -593,6 +601,7 @@ function showScope(row, frame, vfo, low, high, mode, filter, af, rx = 0) {
   const pane = scopePanes[rx], fresh = row.length > 0 && frame !== pane.lastFrame;
   pane.lastFrame = frame;
   $("no-scope").hidden = row.length > 0;
+  if ($("radio").hidden) return; // drawn again when it is shown
   // The filter window shows the receiver the keys act on, whichever scopes are shown.
   if (fresh && rx === rcRx()) drawAudio(af, filter && vfo ? Math.abs(filter - vfo) : 0);
   rcFor(rx, () => {
@@ -756,7 +765,6 @@ function rigConnect() {
     if (m.type === "hello") {
       rig = { model: m.model, values: m.values, user: m.user, refused: m.refused, control: m.control, swr: m.swr };
       rcBuild();
-      digiPage(m.digi);
     } else if (m.type === "state" && rig) {
       Object.assign(rig.values, m.values);
       rig.user = m.user;
@@ -772,7 +780,7 @@ function rigConnect() {
   };
   ws.onclose = (event) => {
     rigSocket = null;
-    if ($("radio").hidden) return;
+    if (!rigShown()) return;
     if (event.code === 4001) return show("login");
     showError(new Error("The Pi does not answer."));
     rigTimer = setTimeout(rigConnect, 2000);
@@ -1432,7 +1440,8 @@ function rcShow() {
     "View only. Start control to operate the radio.";
   for (const view of rigViews) view();
   rcSwrShow();
-  digiBands();
+  digiRig();
+  logRig();
 }
 
 $("rc-start").onclick = () => {
@@ -2201,7 +2210,7 @@ async function openPage() {
   const hash = location.hash === "#scope" ? "radio" : location.hash.slice(1); // the scope is part of rig control
   settings = await api("settings");
   document.querySelector('nav a[href="#bluetooth"]').hidden = !settings.has_bluetooth;
-  const offered = PAGES.includes(hash) && (hash !== "bluetooth" || settings.has_bluetooth);
+  const offered = PAGES.includes(hash) && (hash !== "bluetooth" || settings.has_bluetooth) && (hash !== "digi" || hasDigi);
   const page = offered ? hash : "home";
   show(page);
   if (page === "home") {
@@ -2210,9 +2219,13 @@ async function openPage() {
     last = null;
     connection();
     await refresh();
-  } else if (page === "radio") {
-    scopeBlank(); // until rcShow sees control
-    rigConnect();
+  } else if (RIG_PAGES.includes(page)) {
+    if (!rigSocket) {
+      scopeBlank(); // until rcShow sees control
+      rigConnect();
+    }
+    if (hasDigi) digiOpen(page === "digi");
+    if (page === "logbook") await logOpen();
   } else if (page === "settings") {
     $("saved").textContent = "";
     fill($("settings").querySelector("form"));
@@ -2325,6 +2338,8 @@ async function start() {
   showError(null);
   const state = await api("state");
   homeVersion = state.version;
+  hasDigi = Boolean(state.digi);
+  for (const tile of document.querySelectorAll('.tile[href="#digi"]')) tile.hidden = !hasDigi;
   showUpdateWaits(Boolean(state.update));
   if (!state.login) {
     for (const element of document.querySelectorAll("#code .with-code")) element.hidden = state.setup !== "code";

@@ -1,16 +1,23 @@
-"""FT8 and FT4, receiving only (a trial): the Pi decodes the radio's sound itself, with WSJT-X's jt9.
+"""FT8 and FT4 (a trial): the Pi decodes the radio's sound itself, with WSJT-X's jt9, and makes QSOs.
 
 No sound leaves the Pi for this: the browser gets the decoded messages. Recording goes in slots of 15 s
-(FT8) or 7.5 s (FT4) on the Pi's own clock. Each slot becomes a WAV file for jt9, which runs as programs of
-its own at the lowest priority, so the radio link and the scope go first. FT8 is split over three
-processor cores, each with a part of the band.
+(FT8) or 7.5 s (FT4) on the Pi's own clock. Each slot goes to jt9 twice, as WSJT-X does too: early and fast,
+so that most messages are there before the next slot begins and the operator can answer, and once more for
+the weak ones. jt9 runs as programs of its own at the lowest priority, so the radio link and the scope go
+first. FT8 is split over three processor cores, each with a part of the band.
 
-Only for a Pi 4 or later: measured there, a busy FT8 slot takes about 7 s this way, FT4 about 1.4 s.
+Only for a Pi 4 or later: measured there with busy FT8 recordings, the first round takes up to 2 s (ready at
+13.7 s) and finds over 80 %, the second takes 6 to 9 s. FT4 takes 1 to 2 s a round.
+
+Sending: the operator picks a station or calls CQ and enables transmitting; the messages then follow each
+other as in WSJT-X (digi_qso.py) and digi_tx.py sends them. It stops when the page that enabled it is gone
+(DRIVER_GONE), after WATCHDOG without anything new, and with everything that stops the panel's PTT.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import math
 import os
@@ -27,6 +34,9 @@ from pathlib import Path
 
 from .. import detect
 from ..server.udp import ScuLanServer
+from . import digi_qso, digi_tx, logbook
+from .audio import AudioHub, Refused
+from .waterfall import Waterfall
 
 log = logging.getLogger(__name__)
 
@@ -38,15 +48,29 @@ RATE = 12000  # what jt9 takes
 CHUNK = 0.01  # s of sound per call from the server
 #: The band that is searched (Hz), and how far the parts overlap: a signal is 50 (FT8) or 83 Hz (FT4) wide.
 LOW, HIGH, OVERLAP = 200, 3000, 50
-#: Slot (s), how much of it is decoded (s, as WSJT-X does), jt9's options, parts of the band.
+#: Slot (s), the rounds (after how many seconds of sound, jt9's options), parts of the band.
 MODES = {
-    "FT8": (15.0, 14.4, ("-8", "-d", "2"), 3),
-    "FT4": (7.5, 6.1, ("-5", "-d", "3"), 1),
+    "FT8": (15.0, ((11.8, ("-8", "-d", "1")), (13.5, ("-8", "-d", "2"))), 3),
+    "FT4": (7.5, ((5.4, ("-5", "-d", "3")), (6.1, ("-5", "-d", "3"))), 1),
 }
 #: Messages kept for a page that opens later.
 KEEP = 300
 #: Without sound for this long (s) the page is told.
 SILENCE = 2.0
+#: Where a transmission may be (Hz): the signal goes up to 83 Hz higher.
+TX_LOW, TX_HIGH = 200, 2900
+#: Enabled in our own slot: it still starts when no more than this much of the message is lost (s).
+LATE = {"FT8": 4.0, "FT4": 1.5}
+#: Transmitting ends when the page that enabled it does not answer for this long (s).
+DRIVER_GONE = 5.0
+#: Transmitting ends after this long without a new station, a step in the QSO or a key pressed (s).
+WATCHDOG = 360.0
+#: The longest tune (s).
+TUNE_TIME = 15.0
+#: The radio modes this sends in: DATA-U and USB (MD codes).
+RADIO_MODES = ("C", "2")
+#: What is kept over a restart, with its first value.
+KEPT = {"rx_hz": 1500, "tx_hz": 1500, "first": True, "hold": False, "level": 25, "call_first": True, "auto_log": False}
 LINE = re.compile(r"^\d{4,6}\s+(-?\d+)\s+(-?[\d.]+)\s+(\d+)\s+[~+]\s+(.*\S)")
 
 
@@ -63,7 +87,8 @@ def parse_line(line: str) -> dict | None:
         return None
     # At the end WSJT-X remarks how it found a weak one ("a1") and that it is not sure ("?").
     text = re.sub(r"(\s+\?)?(\s+a\d+)?$", "", match[4])
-    return {"snr": int(match[1]), "dt": float(match[2]), "hz": int(match[3]), "text": " ".join(text.split())}
+    found = {"snr": int(match[1]), "dt": float(match[2]), "hz": int(match[3]), "text": " ".join(text.split())}
+    return found | ({"unsure": True} if re.search(r"\s\?(\s+a\d+)?$", match[4]) else {})
 
 
 def _filter() -> list[list[float]]:
@@ -101,20 +126,22 @@ class Recorder:
     """Cuts the sound into slots on the clock. A slot that was joined halfway is left out."""
 
     def __init__(self, mode: str) -> None:
-        self.slot, length, *_ = MODES[mode]
-        self.length = round(length * RATE)
+        self.slot, rounds, _ = MODES[mode]
+        self.lengths = [round(length * RATE) for length, _ in rounds]
+        self._round = 0
         self._number: int | None = None
         self._sound: array | None = None
         self._convert = To12k()
 
-    def feed(self, samples: array, now: float) -> tuple[float, array] | None:
-        """``now`` is when these samples were complete. Returns (start of the slot, sound) when one is full."""
+    def feed(self, samples: array, now: float) -> tuple[float, int, array] | None:
+        """``now`` is when these samples were complete. Returns (start of the slot, number of the round, sound)
+        when there is enough for a round."""
         converted = self._convert(samples)
         begin = now - len(samples) / 16000
         number = int(begin // self.slot)
         into = begin - number * self.slot
         if number != self._number:
-            self._number = number
+            self._number, self._round = number, 0
             self._sound = array("h") if into < 0.5 else None
         if self._sound is None:
             return None
@@ -122,27 +149,66 @@ class Recorder:
         if behind > RATE // 10:  # sound got lost: silence keeps the rest in its place
             self._sound.extend(array("h", bytes(2 * behind)))
         self._sound.extend(converted)
-        if len(self._sound) < self.length:
+        ready = sum(len(self._sound) >= length for length in self.lengths)
+        if ready <= self._round:
             return None
-        sound, self._sound = self._sound[: self.length], None
-        return number * self.slot, sound
+        self._round = ready
+        sound = self._sound[: self.lengths[ready - 1]]
+        if ready == len(self.lengths):
+            self._sound = None
+        return number * self.slot, ready - 1, sound
+
+    def drop(self) -> None:
+        """Leave the slot of now out: we are sending in it."""
+        self._sound = None
+
+
+class Page:
+    """One open browser page."""
+
+    def __init__(self) -> None:
+        self.queue: asyncio.Queue[dict | bytes] = asyncio.Queue()
+        self.waterfall = False
+        self.alive = 0.0  # when it last answered (monotonic)
 
 
 class Digi:
     def __init__(
-        self, server: Callable[[], ScuLanServer | None], folder: Path = FOLDER, model: Callable[[], str] | None = None
-    ) -> None:
+        self, server: Callable[[], ScuLanServer | None], folder: Path = FOLDER, model: Callable[[], str] | None = None,
+        hub: AudioHub | None = None, rig: Callable[[], dict] | None = None, log_: logbook.Logbook | None = None,
+        kept: Path | None = None,
+    ) -> None:  # fmt: skip
+        """``rig`` gives {"hz": the dial, "mode": its MD code, "why": "" or why the web may not key it now};
+        ``kept`` is the file for the settings."""
         self._server = server
+        self._hub, self._rig, self._log, self._file = hub, rig or (lambda: {"hz": 0, "mode": "", "why": ""}), log_, kept
+        self._tx = digi_tx.Transmitter(hub) if hub is not None else None
+        self.qso = digi_qso.Qso()
+        self.kept = dict(KEPT) | self._read_kept()
+        self.waterfall = Waterfall(self._tell_row)
+        self._grids: dict[str, str] = {}  # what stations said about their locator
+        self.enabled = False  # transmitting in our slots
+        self.sending = ""  # the message on the air now
+        self.tuning = False
+        self.why = ""  # why transmitting stopped by itself
+        self.pending: dict | None = None  # a finished QSO that waits for the operator to log it
+        self.driver: Page | None = None  # the page that enabled transmitting
+        self._news = 0.0  # for the watchdog (monotonic)
+        self._last_sent = -1  # the number of the slot we last sent in
+        self._sender: asyncio.Task | None = None
         self._folder = folder
         self._model = model or (lambda: detect.pi_model())
         self.mode = ""  # "FT8", "FT4" or "" when it does not run
         self.messages: deque[dict] = deque(maxlen=KEEP)
-        self.pages: set[asyncio.Queue[dict]] = set()
+        self.pages: set[Page] = set()
         self._recorder: Recorder | None = None
         self._attached: ScuLanServer | None = None
         self._heard = 0.0
         self._running: asyncio.Task | None = None
         self._decoding: asyncio.Task | None = None
+        self._rounds: asyncio.Queue[tuple[int, array]] | None = None  # of the slot that is decoded now
+        self._slot = 0.0  # its start
+        self._work: Path | None = None  # jt9 keeps its preparations here, which saves up to 2 s a round
 
     @property
     def supported(self) -> bool:
@@ -166,20 +232,354 @@ class Digi:
             "problem": self.problem(),
             "clock": CLOCK_SET.exists(),
             "sound": time.monotonic() - self._heard < SILENCE,
+            **self.kept,
+            "station": self._station(),
+            "enabled": self.enabled,
+            "sending": self.sending,
+            "tuning": self.tuning,
+            "why": self.why,
+            "pending": self.pending,
+            "messages": self.qso.messages(),
+            "step": self.qso.step,
+            "waiting": self.qso.waiting,
+            "cq": self.qso.cq,
+            "free": self.qso.free,
+            "dx": self.qso.dx,
+            "dx_grid": self.qso.dx_grid,
+            "sent": self.qso.sent,
+            "received": self.qso.received,
         }
 
-    def join(self) -> asyncio.Queue[dict]:
-        page: asyncio.Queue[dict] = asyncio.Queue()
+    def _station(self) -> dict | None:
+        """The station of the logbook in use: who we are on the air."""
+        book = self._log.current if self._log is not None else None
+        me, grid = (book["station"], book["locator"]) if book else ("", "")
+        if (me, grid) != (self.qso.me, self.qso.grid):
+            self.qso.me, self.qso.grid = me, grid
+        return {"call": me, "locator": grid, "logbook": book["name"]} if book else None
+
+    def _read_kept(self) -> dict:
+        try:
+            data = json.loads(self._file.read_text())
+            return {k: data[k] for k, v in KEPT.items() if type(data.get(k)) is type(v)}
+        except (AttributeError, OSError, ValueError):
+            return {}
+
+    def _keep(self) -> None:
+        if self._file is not None:
+            try:
+                self._file.write_text(json.dumps(self.kept))
+            except OSError as exc:
+                log.warning("cannot keep the FT8 settings: %s", exc)
+
+    def join(self) -> Page:
+        page = Page()
         self.pages.add(page)
         return page
 
-    def leave(self, page: asyncio.Queue[dict]) -> None:
+    def leave(self, page: Page) -> None:
         self.pages.discard(page)
+        self._watch()
+        if page is self.driver:
+            self.driver = None
+            self.halt("the page that was transmitting closed")
+
+    def _watch(self) -> None:
+        """The waterfall runs while a page shows it."""
+        on = any(p.waterfall for p in self.pages)
+        self.waterfall.watch(on)
+        if on:
+            self._attach(self._server())
+        elif not self.mode:
+            self._attach(None)
 
     def _tell(self, message: dict) -> None:
         for page in self.pages:
-            if page.qsize() < KEEP:  # a page that does not read misses some
-                page.put_nowait(message)
+            if page.queue.qsize() < KEEP:  # a page that does not read misses some
+                page.queue.put_nowait(message)
+
+    def _tell_row(self, row: bytes) -> None:
+        for page in self.pages:
+            if page.waterfall and page.queue.qsize() < 20:
+                page.queue.put_nowait((b"\1" if self.sending or self.tuning else b"\0") + row)
+
+    # ------------------------------------------------------------- the operator
+
+    async def command(self, page: Page, data: dict) -> None:
+        """One request of a page; raises ValueError or audio.Refused with the reason."""
+        page.alive = time.monotonic()
+        if "mode" in data:
+            if not isinstance(data["mode"], str):
+                raise ValueError("no such mode")
+            await self.set_mode(data["mode"])
+        if "waterfall" in data:
+            page.waterfall = bool(data["waterfall"]) and self.supported
+            self._watch()
+        if isinstance(data.get("set"), dict):
+            self._set(data["set"])
+        if isinstance(data.get("call"), dict):
+            self._pick(page, data["call"])
+        if "tx" in data:
+            self._enable(page) if data["tx"] else self._disable()
+        if "tune" in data:
+            await self._tune(page, bool(data["tune"]))
+        if data.get("halt"):
+            await self.halt_now()
+        if "log" in data:
+            if isinstance(data["log"], dict):
+                await self._to_log(data["log"])  # when that fails the question stays
+            self.pending = None
+
+    def _set(self, wanted: dict) -> None:
+        self._station()
+        q, kept = self.qso, dict(self.kept)
+        for key, value in wanted.items():
+            if key in ("rx_hz", "tx_hz") and isinstance(value, (int, float)):
+                self.kept[key] = max(TX_LOW, min(TX_HIGH, round(value)))
+            elif key == "level" and isinstance(value, (int, float)):
+                self.kept[key] = max(0, min(100, round(value)))
+            elif key in ("first", "hold", "call_first", "auto_log"):
+                self.kept[key] = bool(value)
+            elif key == "step" and value in range(1, 7):
+                if not q.messages()[value]:
+                    raise ValueError("fill in the DX call first")
+                q.step, q.waiting = value, False
+            elif key == "cq":
+                text = str(value).strip().upper()
+                if text and not digi_qso.CQ_WHO.fullmatch(text):
+                    raise ValueError("after CQ: up to 4 letters, or 3 digits")
+                q.cq = text
+            elif key == "free":
+                text = str(value).strip().upper()
+                if text and not digi_qso.FREE.fullmatch(text):
+                    raise ValueError("a free text has at most 13 characters: A-Z 0-9 + - . / ?")
+                q.free = text
+            elif key == "dx":
+                call = str(value).strip().upper()
+                if call and not digi_qso.CALL.fullmatch(call):
+                    raise ValueError(f"{call} is not a callsign")
+                if call != q.dx:
+                    q.clear()
+                    q.dx, q.dx_grid = call, self._grids.get(call, "")
+                    q.step = 1 if call else 6
+            elif key == "dx_grid":
+                q.dx_grid = str(value).strip().upper()[:6]
+            elif key == "sent" and re.fullmatch(r"[+-]?\d{1,2}", str(value).strip()):
+                q.sent = digi_qso.report_of(int(value))
+            else:
+                raise ValueError(f"unknown setting {key!r}")
+        self._news = time.monotonic()
+        if kept != self.kept:
+            self._keep()
+
+    def _pick(self, page: Page, message: dict) -> None:
+        """A message that was double-clicked: answer the station that sent it."""
+        text, at, hz, snr = (message.get(k) for k in ("text", "at", "hz", "snr"))
+        if not (isinstance(text, str) and all(isinstance(v, (int, float)) for v in (at, hz, snr)) and self.mode):
+            raise ValueError("choose FT8 or FT4 first")
+        heard = digi_qso.take_apart(text)
+        if heard is None or heard.de == self.qso.me:
+            raise ValueError("no station to answer in this message")
+        self._answer(heard, int(snr), at, int(hz))
+        self._enable(page)
+
+    def _answer(self, heard: digi_qso.Heard, snr: int, at: float, hz: int) -> None:
+        self._station()
+        self.qso.answer(heard, snr, time.time())
+        self.qso.dx_grid = self.qso.dx_grid or self._grids.get(heard.de, "")
+        self.kept["first"] = int(at // MODES[self.mode][0]) % 2 == 1  # they were in the other one
+        self.kept["rx_hz"] = max(TX_LOW, min(TX_HIGH, hz))
+        if not self.kept["hold"]:
+            self.kept["tx_hz"] = self.kept["rx_hz"]
+        self._keep()
+
+    def _check_tx(self) -> None:
+        """Raises when we may not transmit now."""
+        if self._tx is None or not self.mode:
+            raise ValueError("choose FT8 or FT4 first")
+        if self._station() is None:
+            raise ValueError("make a logbook first: your callsign and locator come from it")
+        if not CLOCK_SET.exists():
+            raise ValueError("the Pi's clock has not been set over the internet: no transmitting")
+        rig = self._rig()
+        if rig["why"]:
+            raise Refused(rig["why"])
+        if rig["mode"] not in RADIO_MODES:
+            raise ValueError("set the radio to DATA-U first")
+
+    def _enable(self, page: Page) -> None:
+        self._check_tx()
+        if not self.qso.next():
+            if not self.qso.waiting:
+                raise ValueError("there is no message to send")
+            self.qso.waiting = False
+        page.alive = self._news = time.monotonic()
+        self.driver, self.why, self.enabled = page, "", True
+        if self._sender is None or self._sender.done() or self._sender.cancelling():
+            self._sender = asyncio.create_task(self._send(), name="digi-send")
+
+    def _disable(self) -> None:
+        """No more transmissions; the one on the air is finished."""
+        self.enabled = False
+
+    def halt(self, why: str = "") -> None:
+        """Off the air at once."""
+        if self.enabled or self.sending or self.tuning:
+            self.why = why
+            log.info("transmitting stopped: %s", why or "by the operator")
+        self.enabled = False
+        if self._sender is not None:
+            self._sender.cancel()
+
+    async def halt_now(self, why: str = "") -> None:
+        self.halt(why)
+        if self._sender is not None:
+            await asyncio.gather(self._sender, return_exceptions=True)
+            self._sender = None
+
+    def _amplitude(self) -> float:
+        return digi_tx.TOP * self.kept["level"] / 100
+
+    async def _tune(self, page: Page, on: bool) -> None:
+        if not on:
+            if self.tuning:
+                await self.halt_now()
+            return
+        self._check_tx()
+        await self.halt_now()
+        page.alive = time.monotonic()
+        self.driver, self.why = page, ""
+        self._sender = asyncio.create_task(self._send_tone(), name="digi-tune")
+
+    async def _send_tone(self) -> None:
+        self.tuning = True
+        try:
+            await self._guarded(digi_tx.Tone(self.kept["tx_hz"], self._amplitude, TUNE_TIME), time.time())
+        except Refused as exc:
+            self.why = str(exc)
+        finally:
+            self.tuning = False
+
+    async def _guarded(self, sound: digi_tx.Wave | digi_tx.Tone, begin: float) -> None:
+        """Sends, and stops as soon as the page that asked for it does not answer."""
+        sending = asyncio.create_task(self._tx.send(sound, begin), name="digi-tx")
+        try:
+            while not sending.done():
+                await asyncio.wait([sending], timeout=0.25)
+                if self._gone():
+                    raise Refused("the page that was transmitting does not answer")
+            sending.result()
+        finally:
+            sending.cancel()
+            await asyncio.gather(sending, return_exceptions=True)
+
+    def _gone(self) -> bool:
+        return self.driver is None or time.monotonic() - self.driver.alive > DRIVER_GONE
+
+    async def _send(self) -> None:
+        """While enabled: sends the message that is due in each of our slots."""
+        try:
+            while self.enabled:
+                slot, late = MODES[self.mode][0], LATE[self.mode]
+                now = time.time()
+                number, into = int(now // slot), now % slot
+                ours = number % 2 == (0 if self.kept["first"] else 1)
+                if self.qso.waiting and number - self._last_sent > 3:  # RR73 sent and nothing came: done
+                    self.enabled = False
+                    return
+                if self._gone():
+                    raise Refused("the page that was transmitting does not answer")
+                if time.monotonic() - self._news > WATCHDOG:
+                    raise Refused(f"nothing new for {WATCHDOG / 60:.0f} minutes")
+                # Late enough for the last messages of the slot before.
+                if not ours or number == self._last_sent or not 0.18 <= into < late or not self.qso.next():
+                    await asyncio.sleep(min(0.1, max(0.02, slot - into)))
+                    continue
+                self._check_tx()
+                self._last_sent = number
+                await self._send_message(number * slot)
+        except (Refused, ValueError, OSError) as exc:
+            self.why = str(exc)
+            log.warning("transmitting stopped: %s", exc)
+        finally:  # however it ended
+            if self._sender is asyncio.current_task():
+                self.enabled = False
+
+    async def _send_message(self, start: float) -> None:
+        q, mode, step = self.qso, self.mode, self.qso.step
+        text = q.next()
+        tones = await self._encode(mode, text)
+        begin = start + digi_tx.START - digi_tx.LEAD
+        late = max(0.0, time.time() - begin)
+        sound = digi_tx.Wave(mode, tones, self.kept["tx_hz"], self._amplitude, round(late * digi_tx.RATE))
+        q.started = q.started or start
+        if q.complete:
+            self._finished(start)
+        self.sending = text
+        message = {"type": "message", "at": start, "mode": mode, "tx": True, "snr": 0, "dt": 0.0,
+                   "hz": self.kept["tx_hz"], "text": text}  # fmt: skip
+        self.messages.append(message)
+        self._tell(message)
+        try:
+            await self._guarded(sound, begin + late)
+        finally:
+            self.sending = ""
+        if q.step == step and step in (digi_qso.RRR, digi_qso.BYE):
+            if step == digi_qso.BYE:
+                self.enabled = False  # the QSO is done
+            q.waiting = True  # RR73 again only when the other repeats its report
+
+    async def _encode(self, mode: str, text: str) -> list[int]:
+        """The tones of a message. Raises when the other side would read something else."""
+        if not re.fullmatch(r"[A-Z0-9+./?<][A-Z0-9 +\-./?<>]*", text):
+            raise ValueError(f"{text} cannot be sent")
+        program = self._folder / "usr/bin" / f"{mode.lower()}code"
+        proc = await asyncio.create_subprocess_exec(
+            *self.encoder(program, text), env=self._env(), stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)  # fmt: skip
+        output, _ = await proc.communicate()
+        read, tones = digi_tx.parse_code(output.decode(errors="replace"), digi_tx.WAVE[mode][2])
+        if read != text:
+            raise ValueError(f"{text} does not fit in a message: it would be read as {read}")
+        return tones
+
+    def encoder(self, program: Path, text: str) -> list[str]:
+        return [str(program), text]
+
+    # ------------------------------------------------------------------ logging
+
+    def _finished(self, now: float) -> None:
+        """The QSO is complete: log it, or ask the operator."""
+        q = self.qso
+        if q.logged:
+            return
+        q.logged = True
+        self._news = time.monotonic()
+        hz = self._rig()["hz"]
+        ft4 = self.mode == "FT4"
+        fields = {
+            "callsign": q.dx, "locator": q.dx_grid, "sent": q.sent, "received": q.received,
+            "mode": "MFSK" if ft4 else "FT8", "submode": "FT4" if ft4 else "",
+            "freq": str(hz + self.kept["tx_hz"]) if hz else "", "band": logbook.band_of(hz),
+            "start": time.strftime(logbook.TIME, time.gmtime(q.started)), "end": time.strftime(logbook.TIME, time.gmtime(now)),
+        }  # fmt: skip
+        if self.kept["auto_log"]:
+            self._logging = asyncio.create_task(self._auto_log(fields), name="digi-log")
+        else:
+            self.pending = fields
+
+    async def _auto_log(self, fields: dict) -> None:
+        try:
+            await self._to_log(fields)
+        except ValueError as exc:
+            log.warning("cannot log the QSO with %s: %s", fields["callsign"], exc)
+            self.pending = fields
+
+    async def _to_log(self, fields: dict) -> None:
+        if self._log is None:
+            raise ValueError("there is no logbook")
+        await asyncio.to_thread(self._log.add, fields)
+        self._tell({"type": "logged", "callsign": fields["callsign"]})
 
     # ------------------------------------------------------------- start, stop
 
@@ -197,7 +597,13 @@ class Digi:
             self._running = asyncio.create_task(self._run(), name="digi")
             log.info("%s: decoding", mode)
 
+    async def close(self) -> None:
+        """The program ends."""
+        await self.stop()
+        await self.waterfall.stop()
+
     async def stop(self) -> None:
+        await self.halt_now()
         if self.mode:
             log.info("%s: stopped", self.mode)
         self.mode, self._recorder = "", None
@@ -206,7 +612,10 @@ class Digi:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        self._attach(None)
+        self._watch()
+        if self._work is not None:
+            shutil.rmtree(self._work, ignore_errors=True)
+            self._work = None
 
     async def _run(self) -> None:
         while True:  # saving the settings makes a new server
@@ -226,57 +635,111 @@ class Digi:
 
     def _feed(self, chunk: bytes) -> None:
         self._heard = time.monotonic()
+        mono = array("h", chunk)[0::2]  # channel 0: the main receiver
+        self.waterfall.feed(mono.tobytes())
         if self._recorder is None:
             return
-        full = self._recorder.feed(array("h", chunk)[0::2], time.time())  # channel 0: the main receiver
+        full = self._recorder.feed(mono, time.time())
+        if self.sending:
+            self._recorder.drop()
+            return
         if full is None:
             return
-        start, sound = full
+        start, number, sound = full
+        if self._rounds is not None and start == self._slot:
+            self._rounds.put_nowait((number, sound))
+            return
         if self._decoding is not None and not self._decoding.done():
             log.warning("%s: still decoding, a slot is skipped", self.mode)
-            self._tell({"type": "slot", "at": start, "found": 0, "skipped": True})
+            self._tell({"type": "slot", "at": start, "found": 0, "early": 0, "more": False, "skipped": True})
             return
-        self._decoding = asyncio.create_task(self._decode(self.mode, start, sound), name="digi-decode")
+        self._slot, self._rounds = start, asyncio.Queue()
+        self._rounds.put_nowait((number, sound))
+        self._decoding = asyncio.create_task(self._decode(self.mode, start, self._rounds), name="digi-decode")
 
-    async def _decode(self, mode: str, start: float, sound: array) -> None:
-        slot, _, options, parts = MODES[mode]
-        begin = time.monotonic()
-        seen: set[str] = set()
-        skipped = False
-        folder = Path(await asyncio.to_thread(tempfile.mkdtemp, prefix="piscu-digi-"))
+    async def _decode(self, mode: str, start: float, queue: asyncio.Queue[tuple[int, array]]) -> None:
+        """One slot: a round for each piece of sound in ``queue``, up to the last round."""
+        slot, rounds, _ = MODES[mode]
+        seen: dict[str, float] = {}  # message -> when it was found
+        more, skipped = True, False
         try:
-            path = folder / "slot.wav"
-            await asyncio.to_thread(_write, path, sound)
-            step = (HIGH - LOW) / parts
-            jobs = []
-            for n in range(parts):
-                low = round(LOW + n * step) - (OVERLAP if n else 0)
-                high = round(LOW + (n + 1) * step) + (OVERLAP if n < parts - 1 else 0)
-                jobs.append(self._part(mode, start, seen, folder / str(n), [*options, "-L", str(low), "-H", str(high)], path))
-            # Done before the next slot is full, or it is given up.
-            async with asyncio.timeout(slot - 1):
-                await asyncio.gather(*jobs)
+            # Done before the first round of the next slot, or it is given up.
+            async with asyncio.timeout(slot - 0.5):
+                while more:
+                    number, sound = await queue.get()
+                    await self._round(mode, start, seen, rounds[number][1], sound)
+                    more = number < len(rounds) - 1
+                    if more:
+                        self._tell_slot(start, slot, seen, more=True)
         except TimeoutError:
             skipped = True
             log.warning("%s: decoding takes too long, stopped", mode)
         except OSError as exc:
             log.error("%s: cannot decode: %s", mode, exc)
-        finally:
-            shutil.rmtree(folder, ignore_errors=True)
-        self._tell({"type": "slot", "at": start, "found": len(seen), "skipped": skipped,
-                    "took": round(time.monotonic() - begin, 1)})  # fmt: skip
+        self._tell_slot(start, slot, seen, skipped=skipped)
 
-    def command(self, options: list[str], folder: Path, path: Path) -> list[str]:
+    def _tell_slot(
+        self, start: float, slot: float, seen: dict[str, float], more: bool = False, skipped: bool = False
+    ) -> None:
+        """``early``: how many were there before the next slot began, so in time to answer."""
+        early = sum(at < start + slot for at in seen.values())
+        self._tell({"type": "slot", "at": start, "found": len(seen), "early": early, "more": more, "skipped": skipped})
+
+    async def _round(
+        self, mode: str, start: float, seen: dict[str, float], options: tuple[str, ...], sound: array
+    ) -> None:
+        if self._work is None:
+            self._work = Path(tempfile.mkdtemp(prefix="piscu-digi-"))
+        path = self._work / "slot.wav"
+        await asyncio.to_thread(_write, path, sound)
+        parts, q = MODES[mode][2], self.qso
+        if q.me:  # jt9 then finds weaker messages for us
+            options = (*options, "-c", q.me, "-G", q.grid[:4] or "AA00")
+        step = (HIGH - LOW) / parts
+        jobs = []
+        for n in range(parts):
+            low = round(LOW + n * step) - (OVERLAP if n else 0)
+            high = round(LOW + (n + 1) * step) + (OVERLAP if n < parts - 1 else 0)
+            band = ("-L", str(low), "-H", str(high))
+            jobs.append(self._part(mode, start, seen, self._work / str(n), [*options, *band], path))
+        await asyncio.gather(*jobs)
+
+    def _env(self) -> dict[str, str]:
+        libs = ":".join(str(p) for p in self._folder.glob("usr/lib/*-linux-gnu*"))
+        return {**os.environ, "LC_ALL": "C", "OMP_NUM_THREADS": "1", "LD_LIBRARY_PATH": libs}
+
+    def _heard_message(self, start: float, found: dict) -> dict:
+        """What a decoded message means for our QSO; returns what the page is told besides it."""
+        heard = digi_qso.take_apart(found["text"])
+        if heard is None:
+            return {}
+        if heard.grid:
+            if len(self._grids) > 5000:
+                self._grids.clear()
+            self._grids[heard.de] = heard.grid
+        self._station()
+        if self.enabled and not found.get("unsure"):
+            calling = self.qso.step == digi_qso.CQ
+            if self.qso.heard(heard, found["snr"], time.time(), self.kept["call_first"]):
+                self._news = time.monotonic()
+                if self.qso.waiting:  # their 73 after our last message
+                    self.enabled = False
+                if calling:  # someone answered our CQ
+                    self.kept["rx_hz"] = max(TX_LOW, min(TX_HIGH, found["hz"]))
+        band = logbook.band_of(self._rig()["hz"])
+        return {"de": heard.de, "new": self._log is not None and (heard.de, band) not in self._log.worked}
+
+    def decoder(self, options: list[str], folder: Path, path: Path) -> list[str]:
         # The service runs at nice -10; this ends up at 19, the lowest.
         return ["nice", "-n", "29", str(self.jt9), *options, "-a", str(folder), "-t", str(folder), str(path)]
 
-    async def _part(self, mode: str, start: float, seen: set[str], folder: Path, options: list[str], path: Path) -> None:
-        folder.mkdir()
-        libs = ":".join(str(p) for p in self._folder.glob("usr/lib/*-linux-gnu*"))
-        env = {**os.environ, "LC_ALL": "C", "OMP_NUM_THREADS": "1", "LD_LIBRARY_PATH": libs}
+    async def _part(
+        self, mode: str, start: float, seen: dict[str, float], folder: Path, options: list[str], path: Path
+    ) -> None:
+        folder.mkdir(exist_ok=True)
         try:
             proc = await asyncio.create_subprocess_exec(
-                *self.command(options, folder, path), cwd=folder, env=env,
+                *self.decoder(options, folder, path), cwd=folder, env=self._env(),
                 stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
             )  # fmt: skip
         except OSError as exc:
@@ -286,10 +749,10 @@ class Digi:
             assert proc.stdout is not None
             async for line in proc.stdout:
                 found = parse_line(line.decode(errors="replace"))
-                if found is None or found["text"] in seen:  # twice: where two parts overlap
+                if found is None or found["text"] in seen:  # from the first round, or where two parts overlap
                     continue
-                seen.add(found["text"])
-                message = {"type": "message", "at": start, "mode": mode, **found}
+                seen[found["text"]] = time.time()
+                message = {"type": "message", "at": start, "mode": mode, **found, **self._heard_message(start, found)}
                 self.messages.append(message)
                 self._tell(message)
             if code := await proc.wait():

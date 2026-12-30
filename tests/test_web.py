@@ -545,7 +545,7 @@ def test_reset_to_defaults_starts_the_wizard_again(tmp_path):
         assert {k: saved[k] for k in settings.DEFAULTS} == settings.DEFAULTS
         assert app.server is None  # the radio is free, nobody can connect
         # This browser goes on with the wizard; every other login has ended.
-        assert await browser("/api/state") == (200, {"new": True, "login": True, "version": __version__, "update": False, "hotspot": False, "setup": "code"})
+        assert await browser("/api/state") == (200, {"new": True, "login": True, "version": __version__, "update": False, "hotspot": False, "digi": False, "setup": "code"})
         assert (await other("/api/status"))[0] == 401
         assert (await other("/api/login", {"username": "oper", "password": "long enough"}))[0] == 403
         assert (await Browser(browser.port)("/api/login", {"code": answer["code"]}))[0] == 200

@@ -91,18 +91,33 @@ def slots(mode, start, seconds, lost=()):
 
 @pytest.mark.parametrize("mode", ["FT8", "FT4"])
 def test_slots_on_the_clock(mode):
-    slot, length, *_ = MODES[mode]
+    slot, rounds, _ = MODES[mode]
     found = slots(mode, 1_800_000_000 - 4, 4 + 2 * slot)  # joined halfway a slot: that one is left out
-    assert [start for _, start, _ in found] == [1_800_000_000, 1_800_000_000 + slot]
-    for now, start, sound in found:
+    first = 1_800_000_000
+    assert [(start, n) for _, start, n, _ in found] == [(first, 0), (first, 1), (first + slot, 0), (first + slot, 1)]
+    for now, start, n, sound in found:
+        length = rounds[n][0]
         assert len(sound) == round(length * RATE) and now - start == pytest.approx(length, abs=0.02)
 
 
 def test_lost_sound_keeps_its_place():
-    (now, _, sound), = slots("FT4", 1_800_000_000, 7.5, lost=range(200, 300))  # one second missing
+    _, (now, _, _, sound) = slots("FT4", 1_800_000_000, 7.5, lost=range(200, 300))  # one second missing
     assert now - 1_800_000_000 == pytest.approx(6.1, abs=0.15) and len(sound) == round(6.1 * RATE)
     assert max(sound[2 * RATE + 500 : 3 * RATE - 500]) == 0
     assert sound[round(3.5 * RATE)] == pytest.approx(350, abs=12)
+
+
+def test_sound_lost_over_the_first_round_leaves_one_round():
+    (_, _, number, sound), = slots("FT4", 1_800_000_000, 7.5, lost=range(300, 650))
+    assert number == 1 and len(sound) == round(6.1 * RATE)
+
+
+def one_slot(mode):
+    """What the recorder gives for a slot of silence."""
+    queue = asyncio.Queue()
+    for n, (length, _) in enumerate(MODES[mode][1]):
+        queue.put_nowait((n, array("h", bytes(2 * round(length * RATE)))))
+    return queue
 
 
 def ready(d, tmp_path, script=FAKE_JT9):
@@ -112,7 +127,7 @@ def ready(d, tmp_path, script=FAKE_JT9):
     d._model, d._folder = lambda: PI4, tmp_path / "ft8"
     d.jt9.parent.mkdir(parents=True)
     d.jt9.touch()
-    d.command = lambda options, folder, path: [sys.executable, str(fake), *options, str(path)]
+    d.decoder = lambda options, folder, path: [sys.executable, str(fake), *options, str(path)]
 
 
 def test_decoding_a_slot(tmp_path):
@@ -120,33 +135,43 @@ def test_decoding_a_slot(tmp_path):
         d = Digi(lambda: None)
         ready(d, tmp_path)
         page = d.join()
-        await d._decode("FT8", 1_800_000_000.0, array("h", bytes(2 * round(14.4 * RATE))))
+        begin = time.time()
+        await d._decode("FT8", begin, one_slot("FT8"))
         texts = [m["text"] for m in d.messages]
-        # Three parts of the band; what two of them find counts once.
-        assert sorted(texts) == ["CQ K1ABC FN42", "K1ABC W9XYZ 1083", "K1ABC W9XYZ 200", "K1ABC W9XYZ 2017", "LENGTH 14.4"]
-        told = [page.get_nowait() for _ in range(page.qsize())]
-        assert told[-1]["type"] == "slot" and told[-1]["found"] == 5 and not told[-1]["skipped"]
+        # Three parts of the band and two rounds; what is found again counts once.
+        both = ["CQ K1ABC FN42", "K1ABC W9XYZ 1083", "K1ABC W9XYZ 200", "K1ABC W9XYZ 2017"]
+        assert sorted(texts) == [*both, "LENGTH 11.8", "LENGTH 13.5"] and texts[-1] == "LENGTH 13.5"
+        told = [page.queue.get_nowait() for _ in range(page.queue.qsize())]
+        slot = {"type": "slot", "at": begin, "skipped": False}
+        assert [m for m in told if m["type"] == "slot"] == [
+            {**slot, "found": 5, "early": 5, "more": True}, {**slot, "found": 6, "early": 6, "more": False}]  # fmt: skip
+        assert told[-1]["type"] == "slot" and told.index({**slot, "found": 5, "early": 5, "more": True}) == 5
+        work = d._work
+        assert work.is_dir()  # kept for the next slot
+        await d.stop()
+        assert not work.exists()
 
     asyncio.run(test())
 
 
 def test_a_decoder_that_hangs_is_stopped(tmp_path, monkeypatch):
-    monkeypatch.setitem(MODES, "FT4", (2.0, 1.0, ("-5",), 1))
+    monkeypatch.setitem(MODES, "FT4", (2.0, ((1.0, ("-5",)),), 1))
 
     async def test():
         d = Digi(lambda: None)
         ready(d, tmp_path, "import time\ntime.sleep(30)\n")
         page = d.join()
         begin = time.monotonic()
-        await d._decode("FT4", 0.0, array("h", [0] * RATE))
+        await d._decode("FT4", 0.0, one_slot("FT4"))
+        await d.stop()
         assert time.monotonic() - begin < 5
-        assert page.get_nowait()["skipped"]
+        assert page.queue.get_nowait()["skipped"]
 
     asyncio.run(test())
 
 
 def test_over_the_web_socket(tmp_path, monkeypatch):
-    monkeypatch.setitem(MODES, "FT4", (3.0, 0.5, ("-5",), 1))
+    monkeypatch.setitem(MODES, "FT4", (4.0, ((0.5, ("-5",)), (1.0, ("-5",))), 1))
 
     async def test(app, browser, path):
         _, head = await Client.open(app.port, "/api/ws/digi")
@@ -163,7 +188,7 @@ def test_over_the_web_socket(tmp_path, monkeypatch):
 
         async def until(test):
             for _ in range(100):
-                message = json.loads((await asyncio.wait_for(c.receive(), 10))[1])
+                message = json.loads((await c.receive(10))[1])
                 if test(message):
                     return message
             raise AssertionError("not seen")
@@ -186,7 +211,8 @@ def test_over_the_web_socket(tmp_path, monkeypatch):
         playing = asyncio.create_task(sound())
         try:
             assert (await until(lambda m: m["type"] == "message"))["text"] == "CQ K1ABC FN42"
-            await until(lambda m: m["type"] == "slot")
+            await until(lambda m: m["type"] == "slot" and m["more"])
+            assert not (await until(lambda m: m["type"] == "slot" and not m["more"]))["skipped"]
         finally:
             playing.cancel()
         await c.send(0x1, b'{"mode": ""}')

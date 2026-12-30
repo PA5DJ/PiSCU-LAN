@@ -1,5 +1,6 @@
-// The FT8 / FT4 window (a trial), receiving only. The Pi decodes; here is only the list.
-// Uses app.js: $, rcEl, rcSend, rig, showError.
+// The FT8 / FT4 page (a trial). The Pi decodes, keeps the QSO going and transmits; this page shows it and
+// passes on what the operator chooses. Its socket stays open on the other radio pages, so a QSO goes on there.
+// Uses app.js: $, rcEl, rcSend, rcTune, rcHz, rcBar, rcSetBar, rcWarn, rcInput, rv, rig, showError; and logbook.js.
 
 // Dial frequencies in kHz, USB.
 const DIGI_DIALS = {
@@ -7,89 +8,270 @@ const DIGI_DIALS = {
   FT4: { "80m": 3575, "40m": 7047.5, "30m": 10140, "20m": 14080, "17m": 18104, "15m": 21140, "12m": 24919, "10m": 28180, "6m": 50318 },
 };
 const DIGI_SLOT = { FT8: 15, FT4: 7.5 };
+const DIGI_WIDE = { FT8: 50, FT4: 83 }; // Hz of one signal
 const DIGI_ROWS = 300;
-let digi = null; // { ws, mode, problem, clock, sound, skew, last }
+const DIGI_TOP = 3000; // Hz shown in the waterfall
+const DIGI_BIN = 16000 / 2048; // Hz per level of a row
+const DIGI_NEAR = 10; // Hz: this close to the RX marker counts as on it
+let digi = null; // { ws, last, floor, shown and the Pi's state }
 let digiTimer = 0;
+let digiShown = false; // this page is in front: the waterfall runs
+let digiClick = "rx";
+let digiSlotSeen = 0;
 
 const digiTime = (at) => new Date(at * 1000).toISOString().slice(11, 19);
-const digiCall = () => $("digi-call").value.trim().toUpperCase();
+const digiCall = () => digi?.station?.call ?? "";
+const digiNow = () => Date.now() / 1000 + (digi?.skew ?? 0);
 
-function digiOpen() {
-  digiClose();
+function digiSend(request) {
+  if (digi?.ws.readyState === WebSocket.OPEN) digi.ws.send(JSON.stringify(request));
+}
+function digiSet(values) {
+  showError(null);
+  digiSend({ set: values });
+}
+
+function digiOpen(shown) {
+  if (shown && !digiShown) for (const id of ["digi-list", "digi-mine"]) $(id).scrollTop = $(id).scrollHeight; // the newest
+  digiShown = shown;
+  if (digi) {
+    digiSend({ waterfall: shown ? 1 : 0 });
+    digiTick();
+    return digiShow();
+  }
+  clearTimeout(digiTimer);
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/ws/digi`);
-  digi = { ws, mode: "", problem: "", clock: true, sound: true, skew: 0, last: "" };
+  ws.binaryType = "arraybuffer";
+  digi = { ws, mode: "", problem: "", clock: true, sound: true, skew: 0, last: "", floor: 0, messages: {}, messages_: [] };
+  ws.onopen = () => digiSend({ waterfall: digiShown ? 1 : 0 });
   ws.onmessage = (event) => {
+    if (event.data instanceof ArrayBuffer) return digiRow(new Uint8Array(event.data));
     const m = JSON.parse(event.data);
-    if (m.type === "state") {
+    if (m.type === "beat") digiSend({ alive: 1 }); // without this the Pi stops transmitting
+    else if (m.type === "state") {
       if (m.mode !== digi.mode) digi.last = "";
       Object.assign(digi, m, { skew: m.now - Date.now() / 1000 });
       digiShow();
     } else if (m.type === "messages") {
       $("digi-rows").replaceChildren();
+      digi.messages_ = m.messages;
       for (const one of m.messages) digiAdd(one);
-    } else if (m.type === "message") digiAdd(m);
-    else if (m.type === "slot") {
-      digi.last = `${digiTime(m.at)}: ` + (m.skipped ? "the Pi was too busy, not everything was decoded" : `${m.found} decoded in ${m.took} s`);
+      digiMine();
+    } else if (m.type === "message") {
+      digi.messages_.push(m);
+      digi.messages_.splice(0, digi.messages_.length - DIGI_ROWS);
+      digiAdd(m);
+      if (digiIsMine(m)) digiPut($("digi-mine-rows"), $("digi-mine"), m);
+    } else if (m.type === "slot") {
+      digi.last = `${digiTime(m.at)}: ` + (m.skipped ? "the Pi was too busy, not everything was decoded" :
+        m.more ? `${m.found} decoded, looking for weaker ones…` :
+        `${m.found} decoded, ${m.early} of them before the next slot began`);
       digiShow();
-    } else if (m.type === "error") showError(new Error(m.text));
+    } else if (m.type === "logged") logChanged(m.callsign);
+    else if (m.type === "error") showError(new Error(m.text));
   };
-  ws.onclose = () => { digi = null; digiShow(); if (!$("digi").hidden) digiTimer = setTimeout(digiOpen, 3000); };
+  ws.onclose = () => {
+    digi = null;
+    digiShow();
+    if (rigShown()) digiTimer = setTimeout(() => digiOpen(digiShown), 3000);
+  };
   digiTick();
 }
 
 function digiClose() {
   clearTimeout(digiTimer);
+  logAsk(null);
   if (!digi) return;
-  digi.ws.onclose = digi.ws.onmessage = null;
+  digi.ws.onclose = digi.ws.onmessage = digi.ws.onopen = null;
   digi.ws.close();
   digi = null;
 }
 
-// The part of the slot that has passed, on the Pi's clock.
+// The clock and the part of the slot that has passed, on the Pi's clock.
+let digiTicking = 0;
 function digiTick() {
-  if (!digi || $("digi").hidden) return;
-  const slot = DIGI_SLOT[digi.mode];
-  $("digi-slot").style.width = slot ? `${((Date.now() / 1000 + digi.skew) % slot) / slot * 100}%` : "0%";
-  setTimeout(digiTick, 200);
+  clearTimeout(digiTicking);
+  if (!digi || !digiShown) return;
+  const slot = DIGI_SLOT[digi.mode], now = digiNow();
+  $("digi-slot").style.width = slot ? `${(now % slot) / slot * 100}%` : "0%";
+  $("digi-clock").textContent = `${digiTime(now)} UTC`;
+  digiTicking = setTimeout(digiTick, 200);
 }
 
-function digiMark(row) {
-  const words = row.dataset.text.split(" "), call = digiCall();
-  row.classList.toggle("cq", words[0] === "CQ");
-  row.classList.toggle("me", Boolean(call) && words.some((w) => w.replace(/[<>]/g, "") === call));
+// ------------------------------------------------------------- the waterfall
+
+const digiContrast = () => Number($("digi-contrast").value);
+
+// One row: a byte that is 1 while the Pi sends, then levels of half a dB. The noise is made equally dark all the time.
+function digiRow(data) {
+  const canvas = $("digi-water"), c = canvas.getContext("2d", { alpha: false }), slot = DIGI_SLOT[digi.mode];
+  const bins = Math.min(data.length - 1, Math.round(DIGI_TOP / DIGI_BIN)), sending = data[0] === 1;
+  const levels = data.subarray(1, 1 + bins);
+  if (!sending) {
+    const middle = Float32Array.from(levels.subarray(26)).sort()[Math.floor((bins - 26) * 0.4)]; // from 200 Hz on
+    digi.floor = digi.floor ? digi.floor + (middle - digi.floor) * 0.1 : middle;
+  }
+  digi.line ??= new ImageData(bins, 1);
+  for (let i = 0; i < bins; i++) {
+    const at = Math.max(0, Math.min(255, 36 + (levels[i] - digi.floor) * digiContrast()));
+    const [r, g, b] = sending ? [60, 12, 12] : COLOURS[Math.round(at)];
+    digi.line.data.set([r, g, b, 255], i * 4);
+  }
+  digi.strip ??= Object.assign(document.createElement("canvas"), { width: bins, height: 1 });
+  digi.strip.getContext("2d").putImageData(digi.line, 0, 0);
+  c.drawImage(canvas, 0, 0, canvas.width, canvas.height - 1, 0, 1, canvas.width, canvas.height - 1);
+  c.drawImage(digi.strip, 0, 0, bins, 1, 0, 0, canvas.width, 1);
+  // A line where a slot begins, with its time under it a little later: there is room for it then.
+  const now = digiNow(), number = slot ? Math.floor(now / slot) : 0;
+  if (slot && number !== digiSlotSeen) {
+    digiSlotSeen = number;
+    c.fillStyle = "#ffffffb0";
+    c.fillRect(0, 0, canvas.width, 1);
+    digi.label = { rows: 0, text: digiTime(number * slot) };
+  } else if (digi.label && ++digi.label.rows === 14) {
+    c.font = "12px ui-monospace, Consolas, monospace";
+    c.fillStyle = "#000a";
+    c.fillRect(0, 1, 62, 13);
+    c.fillStyle = "#fff";
+    c.fillText(digi.label.text, 3, 12);
+    digi.label = null;
+  }
 }
 
-function digiAdd(m) {
-  const list = $("digi-list"), rows = $("digi-rows");
+// The scale, with a bracket as wide as a signal at the RX (green) and TX (red) frequency.
+function digiScale() {
+  const canvas = $("digi-scale"), c = canvas.getContext("2d"), w = canvas.width, h = canvas.height, x = (hz) => hz / DIGI_TOP * w;
+  c.fillStyle = "#10181b";
+  c.fillRect(0, 0, w, h);
+  c.fillStyle = c.strokeStyle = "#cfd8dc";
+  c.font = "12px system-ui, sans-serif";
+  c.textAlign = "center";
+  for (let hz = 100; hz < DIGI_TOP; hz += 100) {
+    c.fillRect(x(hz), h - (hz % 500 ? 4 : 8), 1, 8);
+    if (hz % 500 === 0) c.fillText(hz, x(hz), h - 11);
+  }
+  const wide = DIGI_WIDE[digi?.mode] ?? 50;
+  for (const [hz, colour, y, id] of [[digi?.rx_hz, "#35d06a", h - 6, "digi-rx-line"], [digi?.tx_hz, "#ff5a4d", 2, "digi-tx-line"]]) {
+    $(id).hidden = !hz;
+    if (!hz) continue;
+    c.fillStyle = colour;
+    c.fillRect(x(hz), y, x(wide), 4);
+    c.fillRect(x(hz) - 1, y, 3, id === "digi-tx-line" ? 12 : -10);
+    c.fillRect(x(hz + wide) - 1, y, 3, id === "digi-tx-line" ? 12 : -10);
+    $(id).style.left = `${hz / DIGI_TOP * 100}%`;
+    $(id).style.width = `${wide / DIGI_TOP * 100}%`;
+  }
+}
+
+// ------------------------------------------------------------- the messages
+
+// To me, from me, or on the RX frequency.
+const digiForMe = (m) => Boolean(digiCall()) && m.text.split(" ").some((w) => w.replace(/[<>]/g, "") === digiCall());
+const digiIsMine = (m) => m.tx || digiForMe(m) || Math.abs(m.hz - (digi?.rx_hz ?? -99)) <= DIGI_NEAR;
+
+function digiPut(rows, list, m) {
   const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
   const row = document.createElement("tr");
-  for (const text of [digiTime(m.at), m.snr > 0 ? `+${m.snr}` : m.snr, m.dt.toFixed(1), m.hz, m.text]) {
+  const cells = m.tx ? [digiTime(m.at), "TX", "", m.hz, m.text] :
+    [digiTime(m.at), m.snr > 0 ? `+${m.snr}` : m.snr, m.dt.toFixed(1), m.hz, m.text + (m.unsure ? " ?" : "")];
+  for (const text of cells) {
     const cell = document.createElement("td");
     cell.textContent = text;
     row.append(cell);
   }
-  row.dataset.text = m.text;
-  row.dataset.at = m.at;
-  row.classList.toggle("first", rows.lastElementChild?.dataset.at !== String(m.at));
-  digiMark(row);
+  const cq = m.text.startsWith("CQ ");
+  row.classList.toggle("tx", Boolean(m.tx));
+  row.classList.toggle("cq", cq && !m.tx);
+  row.classList.toggle("new", cq && Boolean(m.new) && !m.tx);
+  row.classList.toggle("me", !m.tx && digiForMe(m));
+  row.classList.toggle("first", rows.lastElementChild?.message.at !== m.at);
+  row.message = m;
+  if (cq && !m.tx && digi?.station) row.title = m.new ? "Not worked on this band yet" : "Worked before on this band";
   rows.append(row);
   while (rows.children.length > DIGI_ROWS) rows.firstElementChild.remove();
   if (atEnd) list.scrollTop = list.scrollHeight;
 }
+const digiAdd = (m) => digiPut($("digi-rows"), $("digi-list"), m);
 
+function digiMine() {
+  $("digi-mine-rows").replaceChildren();
+  for (const m of digi?.messages_ ?? []) if (digiIsMine(m)) digiPut($("digi-mine-rows"), $("digi-mine"), m);
+}
+
+// ------------------------------------------------------------- the QSO
+
+const DIGI_STEPS = ["", "Tx 1", "Tx 2", "Tx 3", "Tx 4", "Tx 5", "Tx 6"];
+
+function digiSteps() {
+  const box = $("digi-messages");
+  if (!box.children.length) {
+    for (let step = 1; step <= 6; step++) {
+      const key = rcEl("button", { type: "button", className: "rc-key" });
+      key.setAttribute("role", "radio");
+      key.append(rcEl("b", { textContent: DIGI_STEPS[step] }), rcEl("span"));
+      key.onclick = () => digiSet({ step });
+      box.append(key);
+    }
+  }
+  [...box.children].forEach((key, i) => {
+    const text = digi?.messages?.[i + 1] ?? "", next = digi?.step === i + 1;
+    key.lastElementChild.textContent = text || "–";
+    key.disabled = !text;
+    key.classList.toggle("on", next);
+    key.setAttribute("aria-checked", next);
+  });
+}
+
+// Shows a value the Pi has, unless the operator is typing there.
+function digiFill(id, value) {
+  const field = $(id);
+  if (document.activeElement !== field && field.value !== String(value ?? "")) field.value = value ?? "";
+}
+
+let digiMineKey = "";
 function digiShow() {
-  const status = $("digi-status"), mode = digi?.mode ?? "";
+  const mode = digi?.mode ?? "", status = $("digi-status");
   for (const key of document.querySelectorAll("#digi [data-mode]")) {
     key.classList.toggle("on", key.dataset.mode === mode && mode !== "");
     key.disabled = !digi || Boolean(digi.problem) || (key.dataset.mode === "" && !mode);
   }
-  $("rc-digi").classList.toggle("on", !$("digi").hidden);
-  const warn = !digi ? "" : digi.problem ||
+  const warn = !digi ? "" : digi.problem || (digi.why ? `Transmitting stopped: ${digi.why}.` : "") ||
     (mode && !digi.sound ? "No sound from the radio." : "") ||
     (mode && !digi.clock ? "The Pi's clock has not been set over the internet: decoding needs it right within 1 to 2 seconds." : "");
   status.classList.toggle("warn", Boolean(warn));
-  status.textContent = !digi ? "Connecting…" : warn || (!mode ? "Choose FT8 or FT4 to start decoding." : digi.last || `Listening for ${mode}: the first whole slot is being recorded.`);
+  status.classList.toggle("sending", Boolean(digi?.sending || digi?.tuning));
+  status.textContent = !digi ? "Connecting…" : digi.tuning ? "Transmitting a tuning tone" :
+    digi.sending ? `Transmitting: ${digi.sending}` : warn || (!mode ? "Choose FT8 or FT4 to start decoding." :
+    digi.last || `Listening for ${mode}: the first whole slot is being recorded.`);
+  if (!digi || digi.rx_hz === undefined) return;
+  const station = $("digi-station");
+  station.replaceChildren(digi.station ? `${digi.station.call} ${digi.station.locator}` : rcEl("a", { href: "#logbook", textContent: "Make a logbook with your callsign to transmit" }));
+  digiFill("digi-rx", digi.rx_hz);
+  digiFill("digi-tx", digi.tx_hz);
+  digiFill("digi-dx", digi.dx);
+  digiFill("digi-grid", digi.dx_grid);
+  digiFill("digi-sent", Number(digi.sent));
+  digiFill("digi-cqwho", digi.cq);
+  digiFill("digi-free", digi.free);
+  digiFill("digi-first", digi.first ? 1 : 0);
+  if (document.activeElement !== $("digi-level")) $("digi-level").value = digi.level;
+  $("digi-level-out").textContent = `${digi.level} %`;
+  const names = mode === "FT4" ? ["1st slot (0, 15, 30, 45)", "2nd slot (7.5, 22.5 …)"] : ["1st slot (00, 30)", "2nd slot (15, 45)"];
+  names.forEach((name, i) => { $("digi-first").options[i].textContent = name; });
+  for (const box of document.querySelectorAll("#digi [data-kept]")) box.checked = digi[box.dataset.kept];
+  $("digi-enable").classList.toggle("on", digi.enabled);
+  $("digi-enable").setAttribute("aria-pressed", digi.enabled);
+  $("digi-enable").disabled = !mode;
+  $("digi-tune").classList.toggle("on", digi.tuning);
+  $("digi-tune").disabled = !mode;
+  $("digi-halt").disabled = !(digi.enabled || digi.sending || digi.tuning);
+  $("digi-logkey").disabled = !digi.dx;
+  digiSteps();
+  digiScale();
   digiBands();
+  const key = `${digi.rx_hz} ${digiCall()}`;
+  if (key !== digiMineKey) { digiMineKey = key; digiMine(); }
+  logAsk(digi.pending);
 }
 
 function digiBands() {
@@ -103,17 +285,37 @@ function digiBands() {
   pick.title = pick.disabled ? "Start control first" : `The ${mode} frequency, in DATA-U`;
 }
 
-// This file comes before app.js, so this waits for both.
+const DIGI_METERS = [["PWR", "po", "#4696f5", 1], ["ALC", "alc", "#3ccd6e", 120 / 255], ["SWR", "swr", "#ebbe3c", 1]];
+
+// app.js calls this whenever the state of the radio changed.
+function digiRig() {
+  if (!rig) return;
+  const start = $("digi-start");
+  start.textContent = $("rc-start").textContent;
+  start.disabled = $("rc-start").disabled;
+  start.classList.toggle("on", Boolean(rig.control));
+  const mode = RC_MODE_KEYS.find(([, code]) => code === String(rv("mode0")))?.[0] ?? "";
+  $("digi-dial").textContent = `${rcHz(rcFreq(0))} ${mode}`;
+  $("digi-dial").classList.toggle("warn", Boolean(mode) && mode !== "DATA-U");
+  const box = $("digi-meters");
+  if (!box.children.length) {
+    for (const [name, , colour, red] of DIGI_METERS)
+      box.append(rcEl("div", { className: "rc-meter" }, rcEl("b", { textContent: name }), rcBar(colour, red), rcEl("output")));
+  }
+  DIGI_METERS.forEach(([name, key, , red], i) => {
+    const [, bar, out] = box.children[i].children, v = rv(key) ?? 0, on = Boolean(rv("tx"));
+    rcSetBar(bar, on ? v / (name === "ALC" ? 255 / 120 * RC_ALC_TOP : 255) : 0, red);
+    out.textContent = !on ? "–" : name === "PWR" ? `${Math.round(v / 255 * rig.model.max_power)} W` : name === "SWR" ? rcSwr(v) : `${Math.round(v / RC_ALC_TOP * 100)} %`;
+  });
+  const input = rcInput(true);
+  $("digi-input").hidden = !rig.control || input === undefined || input >= 2; // USB, or AUTO on the FT-710
+  digiBands();
+}
+
 addEventListener("DOMContentLoaded", () => {
-  $("rc-digi").onclick = () => {
-    const panel = $("digi");
-    panel.hidden = !panel.hidden;
-    $("rc-digi").setAttribute("aria-expanded", !panel.hidden);
-    if (panel.hidden) digiClose(); else digiOpen();
-    digiShow();
-  };
+  $("digi-start").onclick = () => $("rc-start").click();
   for (const key of document.querySelectorAll("#digi [data-mode]"))
-    key.onclick = () => { showError(null); digi?.ws.send(JSON.stringify({ mode: key.dataset.mode })); };
+    key.onclick = () => { showError(null); digiSend({ mode: key.dataset.mode }); };
   $("digi-band").onchange = () => {
     const hz = Number($("digi-band").value);
     $("digi-band").value = "";
@@ -121,18 +323,59 @@ addEventListener("DOMContentLoaded", () => {
     rcSend({ set: "mode", value: "DATA-U", rx: 0 });
     rcTune(hz, undefined, 0);
   };
-  $("digi-call").value = localStorage.getItem("piscu-call") ?? "";
-  $("digi-call").oninput = () => {
-    try { localStorage.setItem("piscu-call", digiCall()); } catch { /* only for this page */ }
-    for (const row of $("digi-rows").children) digiMark(row);
-  };
-  $("digi-cq").onchange = () => $("digi-list").classList.toggle("cq-only", $("digi-cq").checked);
-  $("digi-clear").onclick = () => $("digi-rows").replaceChildren();
-});
+  $("digi-usb").onclick = () => rcSend({ set: "mod_input", value: 2, data: true });
 
-// app.js calls this when the radio panel has connected.
-function digiPage(supported) {
-  $("rc-digi").hidden = !supported;
-  if (!supported) $("digi").hidden = true;
-  else if (!$("digi").hidden && !digi) digiOpen();
-}
+  // Markers: a click sets what "Click sets" says; Shift sets TX and Ctrl both, as in WSJT-X.
+  const clicks = document.querySelectorAll("#digi [data-click]");
+  const showClick = () => { for (const key of clicks) { key.classList.toggle("on", key.dataset.click === digiClick); key.setAttribute("aria-pressed", key.dataset.click === digiClick); } };
+  for (const key of clicks) key.onclick = () => { digiClick = key.dataset.click; showClick(); };
+  showClick();
+  $("digi-fall").onclick = (event) => {
+    const box = $("digi-fall").getBoundingClientRect();
+    const hz = Math.round((event.clientX - box.left) / box.width * DIGI_TOP - (DIGI_WIDE[digi?.mode] ?? 50) / 2);
+    const what = event.ctrlKey || event.metaKey ? "both" : event.shiftKey ? "tx" : digiClick;
+    digiSet({ ...(what !== "tx" ? { rx_hz: hz } : {}), ...(what !== "rx" ? { tx_hz: hz } : {}) });
+  };
+  for (const [id, name] of [["digi-rx", "rx_hz"], ["digi-tx", "tx_hz"]])
+    $(id).onchange = () => { if ($(id).value) digiSet({ [name]: Number($(id).value) }); };
+  $("digi-same").onclick = () => digiSet({ tx_hz: digi.rx_hz });
+  $("digi-contrast").value = localStorage.getItem("digi-contrast") ?? 4;
+  $("digi-contrast").oninput = () => { try { localStorage.setItem("digi-contrast", $("digi-contrast").value); } catch { /* only now */ } };
+
+  for (const rows of [$("digi-rows"), $("digi-mine-rows")]) {
+    rows.onclick = (event) => {
+      const m = event.target.closest("tr")?.message;
+      if (m && event.detail === 1) digiSet({ rx_hz: m.hz });
+    };
+    rows.ondblclick = (event) => {
+      const m = event.target.closest("tr")?.message;
+      if (!m || m.tx) return;
+      getSelection().removeAllRanges();
+      showError(null);
+      digiSend({ call: { text: m.text, at: m.at, hz: m.hz, snr: m.snr } });
+    };
+  }
+  $("digi-cq").onchange = () => $("digi-list").classList.toggle("cq-only", $("digi-cq").checked);
+  $("digi-clear").onclick = () => { $("digi-rows").replaceChildren(); if (digi) digi.messages_ = []; digiMine(); };
+
+  for (const [id, name] of [["digi-dx", "dx"], ["digi-grid", "dx_grid"], ["digi-sent", "sent"], ["digi-cqwho", "cq"], ["digi-free", "free"]]) {
+    $(id).onchange = () => digiSet({ [name]: $(id).value });
+    $(id).onkeydown = (event) => { if (event.key === "Enter") $(id).blur(); };
+  }
+  $("digi-first").onchange = () => { digiSet({ first: $("digi-first").value === "1" }); $("digi-first").blur(); };
+  $("digi-level").oninput = () => { $("digi-level-out").textContent = `${$("digi-level").value} %`; digiSet({ level: Number($("digi-level").value) }); };
+  $("digi-level").onchange = () => $("digi-level").blur();
+  for (const box of document.querySelectorAll("#digi [data-kept]")) box.onchange = () => digiSet({ [box.dataset.kept]: box.checked });
+
+  $("digi-enable").onclick = () => { showError(null); digiSend({ tx: digi.enabled ? 0 : 1 }); };
+  $("digi-halt").onclick = () => digiSend({ halt: 1 });
+  $("digi-tune").onclick = async () => {
+    showError(null);
+    if (digi.tuning) return digiSend({ tune: 0 });
+    if (await rcWarn("TUNE sends a steady tone on the TX frequency, 15 seconds at most.", "Transmit the tone")) digiSend({ tune: 1 });
+  };
+  $("digi-logkey").onclick = () => logAsk({
+    ...logFromRadio(), start: logNow(), end: "", callsign: digi.dx, locator: digi.dx_grid, sent: digi.sent, received: digi.received,
+    mode: digi.mode === "FT4" ? "MFSK" : "FT8", submode: digi.mode === "FT4" ? "FT4" : "" }, true);
+  addEventListener("keydown", (event) => { if (event.key === "Escape" && digiShown && (digi?.enabled || digi?.sending || digi?.tuning)) digiSend({ halt: 1 }); });
+});

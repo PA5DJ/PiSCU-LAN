@@ -16,6 +16,7 @@ import logging
 import re
 import secrets
 import socket
+import sqlite3
 import struct
 import time
 import tomllib
@@ -41,6 +42,8 @@ from .http import HttpError, Request, Response, Upgrade, WebSocket, serve
 from .audio import AudioHub
 from .audio import Refused as PttRefused
 from .digi import Digi
+from .logbook import Logbook, LogError
+from .qrz import Qrz, QrzError
 from .rig import RigLink
 
 log = logging.getLogger(__name__)
@@ -79,6 +82,8 @@ STATIC = {
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     "/digi.js": ("digi.js", "text/javascript; charset=utf-8"),
     "/digi.css": ("digi.css", "text/css; charset=utf-8"),
+    "/logbook.css": ("logbook.css", "text/css; charset=utf-8"),
+    "/logbook.js": ("logbook.js", "text/javascript; charset=utf-8"),
     "/microphone.js": ("microphone.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
 }
@@ -188,7 +193,11 @@ class WebApp:
         self.sockets: set[WebSocket] = set()
         self.rig = RigLink(lambda: self.server, lambda: self.config.radio.model)
         self.audio = AudioHub(lambda: self.server, self._may_transmit)
-        self.digi = Digi(lambda: self.server)
+        # systemd makes a folder for what must outlive an update (StateDirectory); elsewhere: next to the settings.
+        folder = Path(os.environ.get("STATE_DIRECTORY") or path.parent)
+        self.logbook = Logbook(folder / "logbook.db")
+        self.qrz = Qrz(folder / "qrz.json")
+        self.digi = Digi(lambda: self.server, hub=self.audio, rig=self._dial, log_=self.logbook, kept=folder / "digi.json")
 
     @property
     def new(self) -> bool:
@@ -211,6 +220,10 @@ class WebApp:
 
     async def start(self) -> None:
         logging.getLogger().addHandler(self.log)
+        try:
+            await asyncio.to_thread(self.logbook.open)
+        except (LogError, OSError, sqlite3.Error) as exc:
+            log.error("the logbook cannot be opened: %s", exc)
         web = self.config.web
         self.https = await self._start_https(web)
         self._http = await serve(self.handle if self.https is None else self._to_https, web.bind, web.port)
@@ -264,7 +277,8 @@ class WebApp:
             self._http.close()
         for ws in list(self.sockets):
             await ws.close(1001)
-        await self.digi.stop()
+        await self.digi.close()
+        await asyncio.to_thread(self.logbook.close)
         await self._stop_server()
         logging.getLogger().removeHandler(self.log)
 
@@ -355,6 +369,8 @@ class WebApp:
         login = self._logged_in(request)
         state = {"new": self.new, "login": login, "version": __version__, "update": login and self.update_waits()}
         state["hotspot"] = self.hotspot.active
+        if login:
+            state["digi"] = self.digi.supported
         return Response.json(state | ({"setup": self.setup} if self.new else {}))
 
     def update_waits(self) -> bool:
@@ -513,6 +529,12 @@ class WebApp:
             return "transmit audio is off: switch it on under Configuration, Radio and ports"
         return ""
 
+    def _dial(self) -> dict:
+        """For FT8: the frequency and mode of the main receiver, and why the web may not key it now."""
+        v = self.rig.state.values
+        on_b = not self.rig.model.two_rx and v.get("vfo") == 1
+        return {"hz": int(v.get("freq_b" if on_b else "freq_a", 0)), "mode": str(v.get("mode0", "")), "why": self._may_transmit()}
+
     async def audio_socket(self, request: Request) -> Upgrade:
         """Sound: sends the radio's RX audio (20 ms of 16 kHz S16LE mono per binary message) and
         {"type": "ptt", "on": ...} when this page's transmission starts or stops. Takes {"ptt": 1/0}
@@ -626,41 +648,49 @@ class WebApp:
         return Upgrade(run)
 
     async def digi_socket(self, request: Request) -> Upgrade:
-        """FT8 and FT4 (web/digi.py). Sends {"type": "state", "mode": ..., "problem": ..., "clock": ...,
-        "sound": ..., "now": the Pi's time} at the start and when it changes, {"type": "messages", ...} with
-        those decoded earlier, then each {"type": "message", ...} and {"type": "slot", ...} as they come.
-        Takes {"mode": "FT8", "FT4" or ""}. It keeps decoding when the page closes."""
+        """FT8 and FT4 (web/digi.py). Sends {"type": "state", ... (Digi.state), "now": the Pi's time} at the
+        start and when it changes, {"type": "messages", ...} with those decoded earlier, then each
+        {"type": "message", ...} and {"type": "slot", ...} as they come, {"type": "logged", "callsign": ...},
+        and the waterfall as binary messages: a byte that is 1 while sending, then a row (web/waterfall.py).
+        Every second while transmitting is enabled {"type": "beat"}, which the page answers with {"alive": 1}.
+        Takes {"mode": "FT8", "FT4" or ""}, {"waterfall": 1/0}, {"set": {...}}, {"call": a decoded message},
+        {"tx": 1/0}, {"tune": 1/0}, {"halt": 1} and {"log": the QSO, or null not to log it}. It keeps decoding
+        when the page closes, but does not keep transmitting."""
         if not request.same_origin():
             raise HttpError(403, "another site")
         if len(self.sockets) >= MAX_SOCKETS:
             raise HttpError(503, "too many open pages")
 
-        async def listen(ws: WebSocket) -> None:
+        async def listen(ws: WebSocket, page) -> None:
             while True:
                 message = await ws.receive()
                 if not self._logged_in(request):
                     return
                 try:
                     data = json.loads(message)
-                    if not isinstance(data, dict) or not isinstance(data.get("mode"), str):
-                        raise ValueError("a mode expected")
-                    await self.digi.set_mode(data["mode"])
-                except (TypeError, ValueError) as exc:
+                    if not isinstance(data, dict):
+                        raise ValueError("a JSON object expected")
+                    await self.digi.command(page, data)
+                except (TypeError, ValueError, PttRefused) as exc:
                     await ws.send(json.dumps({"type": "error", "text": str(exc)}))
 
         async def run(ws: WebSocket) -> None:
             self.sockets.add(ws)
             page = self.digi.join()
-            listening = asyncio.create_task(listen(ws), name="digi-listen")
-            sent = None
+            listening = asyncio.create_task(listen(ws, page), name="digi-listen")
+            sent, beat = None, 0.0
             try:
                 await ws.send(json.dumps({"type": "messages", "messages": list(self.digi.messages)}))
                 while self._logged_in(request) and not listening.done():
                     if (state := self.digi.state()) != sent:
                         sent = state
                         await ws.send(json.dumps(state | {"now": time.time()}))
+                    if page is self.digi.driver and time.monotonic() - beat > 1:
+                        beat = time.monotonic()
+                        await ws.send('{"type": "beat"}')
                     try:
-                        await ws.send(json.dumps(await asyncio.wait_for(page.get(), 0.3)))
+                        item = await asyncio.wait_for(page.queue.get(), 0.2)
+                        await ws.send(item if isinstance(item, bytes) else json.dumps(item))
                     except TimeoutError:
                         if ws.closed.is_set():
                             return
@@ -673,6 +703,48 @@ class WebApp:
                 self.sockets.discard(ws)
 
         return Upgrade(run)
+
+    async def log_request(self, request: Request) -> Response:
+        """The logbooks (web/logbook.py): {"do": ...} with what it needs; most answer with the new state."""
+        data, book = request.json(), self.logbook
+        fields = data.get("fields") if isinstance(data.get("fields"), dict) else {}
+        jobs = {
+            "books": lambda: None,
+            "create": lambda: book.create(fields),
+            "change": lambda: book.change(data.get("book"), fields),
+            "choose": lambda: book.choose(data.get("book")),
+            "remove-book": lambda: book.remove_book(data.get("book"), data.get("name")),
+            "add": lambda: book.add(fields),
+            "edit": lambda: book.edit(data.get("uid"), fields),
+            "remove": lambda: book.remove(data.get("uid")),
+            "qrz-login": lambda: self.qrz.set_login(data.get("username"), data.get("password")),
+        }
+        try:
+            if data.get("do") == "find":
+                return Response.json(await asyncio.to_thread(
+                    book.find, data.get("text"), data.get("offset"), data.get("sort"), data.get("down", True)))  # fmt: skip
+            if data.get("do") == "before":
+                return Response.json({"qsos": await asyncio.to_thread(book.before, data.get("callsign"))})
+            if data.get("do") == "qrz":
+                return Response.json(await asyncio.to_thread(self.qrz.look_up, str(data.get("callsign", ""))))
+            if data.get("do") == "import":
+                return Response.json(await asyncio.to_thread(book.load, str(data.get("text", ""))))
+            if data.get("do") not in jobs:
+                raise LogError("unknown request")
+            if data["do"] == "qrz-login" and self.https is not None and not request.secure:
+                raise HttpError(403, "over HTTPS only")
+            await asyncio.to_thread(jobs[data["do"]])
+            return Response.json(await asyncio.to_thread(book.books) | {"qrz": self.qrz.username})
+        except (LogError, QrzError) as exc:
+            raise HttpError(400, str(exc)) from None
+
+    async def log_export(self, request: Request) -> Response:
+        try:
+            text = await asyncio.to_thread(self.logbook.export)
+        except LogError as exc:
+            raise HttpError(400, str(exc)) from None
+        return Response(text.encode("ascii", "replace"), 200, "application/octet-stream",
+                        {"Content-Disposition": 'attachment; filename="piscu-lan.adi"'})  # fmt: skip
 
     async def devices(self, request: Request) -> Response:
         def look(find) -> dict:
@@ -1000,6 +1072,7 @@ class WebApp:
             await self._stop_server()
             self.logins = {key: (self.logins[key][0], "")}
             self._save_logins()
+            await asyncio.to_thread(self.qrz.set_login, "", "")
         log.warning("settings reset to the defaults by %s: the wizard is open, setup code %s", user or "the wizard", code)
         return Response.json({"code": code})
 
@@ -1021,6 +1094,8 @@ class WebApp:
         ("GET", "/api/ws/rig"): ("rig_socket", False),
         ("GET", "/api/ws/audio"): ("audio_socket", False),
         ("GET", "/api/ws/digi"): ("digi_socket", False),
+        ("POST", "/api/logbook"): ("log_request", False),
+        ("GET", "/api/logbook.adi"): ("log_export", False),
         ("GET", "/api/devices"): ("devices", False),
         ("POST", "/api/find-radio"): ("find_radio", False),
         ("GET", "/api/settings"): ("get_settings", False),

@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="digi.css">
+<link rel="stylesheet" href="logbook.css">
 <script src="theme.js"></script>
 </head>
 <body>
@@ -17,6 +18,8 @@
   <nav id="nav" hidden>
     <a href="#home">Home</a>
     <a href="#radio">Rig control</a>
+    <a href="#digi">FT8 / FT4</a>
+    <a href="#logbook">Logbook</a>
     <a href="#status">Status</a>
     <a href="#settings" id="config-link" data-group="config">Configuration</a>
     <button id="logout" type="button">Log out</button>
@@ -165,6 +168,16 @@
         <span>Scope, VFO, modes, filters, meters, audio and PTT</span>
         <small id="tile-radio" class="pill">–</small>
       </a>
+      <a class="tile" href="#digi">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V4M3 20h18"/><path d="M7 16v-5M10.5 16V7M14 16v-7M17.5 16v-3"/></svg>
+        <b>FT8 / FT4</b>
+        <span>Decode on the Pi, waterfall, automatic QSOs</span>
+      </a>
+      <a class="tile" href="#logbook">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h13.5v17H5zM8.5 3.5v17M11.5 8h4M11.5 12h4"/></svg>
+        <b>Logbook</b>
+        <span>Your QSOs in every mode, kept on the Pi, with ADIF</span>
+      </a>
       <a class="tile" href="#status">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12.5h4l2.5-6 4 12 3-8 1.5 2h4"/></svg>
         <b>Status</b>
@@ -207,7 +220,6 @@
       <button type="button" id="rc-sound" class="rc-key">SOUND</button>
       <label class="rc-volume">Volume <input type="range" id="rc-volume" min="0" max="150" value="80"></label>
       <button type="button" id="rc-mic" class="rc-key" aria-expanded="false" aria-controls="rc-mic-panel">MIC</button>
-      <button type="button" id="rc-digi" class="rc-key" aria-expanded="false" aria-controls="digi" hidden>FT8 / FT4</button>
       <p id="rc-status" role="status"></p>
     </div>
     <div id="rc-mic-panel" class="rc-mic" hidden>
@@ -227,27 +239,6 @@
       </fieldset>
       <p class="hint">Aim for peaks around −6 dBFS when you speak; red means clipping. Off is best for SSB: the radio's
         own MIC gain, processor and EQ are under TX. TEST opens the microphone without transmitting.</p>
-    </div>
-    <div id="digi" class="digi" hidden>
-      <div class="digi-bar">
-        <button type="button" class="rc-key" data-mode="FT8">FT8</button>
-        <button type="button" class="rc-key" data-mode="FT4">FT4</button>
-        <button type="button" class="rc-key" data-mode="">STOP</button>
-        <select id="digi-band" aria-label="Go to an FT8 or FT4 frequency"></select>
-        <label>My call <input type="text" id="digi-call" maxlength="11" autocomplete="off" spellcheck="false"></label>
-        <label><input type="checkbox" id="digi-cq"> Only CQ and my call</label>
-        <button type="button" id="digi-clear" class="rc-key">CLEAR</button>
-      </div>
-      <p id="digi-status" role="status"></p>
-      <div class="digi-slot" aria-hidden="true"><i id="digi-slot"></i></div>
-      <div id="digi-list" class="digi-list" tabindex="0" aria-label="Decoded messages">
-        <table>
-          <thead><tr><th>UTC</th><th>dB</th><th>DT</th><th>Hz</th><th>Message</th></tr></thead>
-          <tbody id="digi-rows"></tbody>
-        </table>
-      </div>
-      <p class="hint">Receiving only, for now. The Pi keeps decoding when you close this page, until you press STOP.
-        Use DATA-U and a filter of 3000 Hz or wider, or you only see part of the band.</p>
     </div>
     <div class="rc-scopebar">
       <div id="rc-view" class="rc-view" role="group" aria-label="Scopes shown" hidden></div>
@@ -282,18 +273,136 @@
       <p id="rc-swr-text"></p>
       <button type="button" id="rc-swr-ok" class="rc-key">OK</button>
     </div>
-    <dialog id="rc-warn" aria-labelledby="rc-warn-title">
-      <form method="dialog">
-        <h2 id="rc-warn-title">⚠ The radio will transmit</h2>
-        <p id="rc-warn-text"></p>
-        <p class="rc-warn-check">Using an <strong>external tuner</strong> or an <strong>amplifier</strong>? Make sure they are
-          set for this first: bypass or switch off the amplifier, and check that the antenna and the power are right.</p>
-        <div class="rc-warn-keys">
-          <button type="submit" value="cancel" autofocus>Cancel</button>
-          <button type="submit" value="go" id="rc-warn-go" class="rc-warn-go"></button>
+  </section>
+
+  <section id="digi" class="digi" hidden>
+    <div class="rc-control">
+      <button type="button" id="digi-start" class="rc-key">Start control</button>
+      <button type="button" class="rc-key" data-mode="FT8">FT8</button>
+      <button type="button" class="rc-key" data-mode="FT4">FT4</button>
+      <button type="button" class="rc-key" data-mode="">STOP</button>
+      <select id="digi-band" aria-label="Go to an FT8 or FT4 frequency"></select>
+      <output id="digi-dial"></output>
+      <output id="digi-clock"></output>
+      <span id="digi-station"></span>
+    </div>
+    <p id="digi-status" role="status"></p>
+    <div class="digi-slot" aria-hidden="true"><i id="digi-slot"></i></div>
+    <div class="digi-fall" id="digi-fall">
+      <canvas id="digi-scale" width="1152" height="34" role="img" aria-label="Audio frequencies with the RX and TX markers"></canvas>
+      <canvas id="digi-water" width="1152" height="220" role="img" aria-label="Waterfall of the received sound, newest at the top"></canvas>
+      <i id="digi-rx-line" class="rx"></i><i id="digi-tx-line" class="tx"></i>
+    </div>
+    <div class="digi-bar">
+      <span class="digi-keys" role="group" aria-label="What a click on the waterfall sets">Click sets
+        <button type="button" class="rc-key" data-click="rx">RX</button><button type="button" class="rc-key" data-click="tx">TX</button><button type="button" class="rc-key" data-click="both">RX+TX</button></span>
+      <label>RX <input type="number" id="digi-rx" min="200" max="2900"> Hz</label>
+      <label>TX <input type="number" id="digi-tx" min="200" max="2900"> Hz</label>
+      <button type="button" id="digi-same" class="rc-key" title="Transmit on the RX frequency">TX = RX</button>
+      <label title="Keep the TX frequency when you answer a station"><input type="checkbox" data-kept="hold"> Hold TX frequency</label>
+      <label class="digi-contrast">Contrast <input type="range" id="digi-contrast" min="1" max="8" step="0.5"></label>
+    </div>
+    <div class="digi-lists">
+      <div>
+        <h2>Band activity <label><input type="checkbox" id="digi-cq"> Only CQ and my call</label> <button type="button" id="digi-clear" class="rc-key">CLEAR</button></h2>
+        <div id="digi-list" class="digi-list" tabindex="0" aria-label="Decoded messages">
+          <table><thead><tr><th>UTC</th><th>dB</th><th>DT</th><th>Hz</th><th>Message</th></tr></thead><tbody id="digi-rows"></tbody></table>
+        </div>
+      </div>
+      <div>
+        <h2>RX frequency and my QSO</h2>
+        <div id="digi-mine" class="digi-list" tabindex="0" aria-label="Messages on the RX frequency, to me and from me">
+          <table><thead><tr><th>UTC</th><th>dB</th><th>DT</th><th>Hz</th><th>Message</th></tr></thead><tbody id="digi-mine-rows"></tbody></table>
+        </div>
+      </div>
+    </div>
+    <div class="digi-qso">
+      <div class="digi-keys-tx">
+        <button type="button" id="digi-enable" class="rc-key">ENABLE TX</button>
+        <button type="button" id="digi-halt" class="rc-key" title="Off the air at once (Esc)">HALT TX</button>
+        <button type="button" id="digi-tune" class="rc-key" title="A steady tone, 15 seconds at most">TUNE</button>
+        <button type="button" id="digi-logkey" class="rc-key">LOG QSO</button>
+      </div>
+      <div class="digi-with">
+        <label>DX call <input type="text" id="digi-dx" maxlength="20" autocomplete="off" spellcheck="false"></label>
+        <label>DX grid <input type="text" id="digi-grid" maxlength="6" autocomplete="off" spellcheck="false"></label>
+        <label>Report <input type="number" id="digi-sent" min="-50" max="49"></label>
+        <label>Transmit in <select id="digi-first"><option value="1">1st slot (00, 30)</option><option value="0">2nd slot (15, 45)</option></select></label>
+        <label>CQ for <input type="text" id="digi-cqwho" maxlength="4" placeholder="all" autocomplete="off" spellcheck="false" title="For example DX or EU; empty calls everybody"></label>
+        <label>Free text <input type="text" id="digi-free" maxlength="13" autocomplete="off" spellcheck="false" title="Sent instead of the 73 message, 13 characters at most"></label>
+      </div>
+      <div id="digi-messages" class="digi-messages" role="radiogroup" aria-label="Next message"></div>
+      <div class="digi-power">
+        <label>TX audio <output id="digi-level-out"></output><input type="range" id="digi-level" min="0" max="100"></label>
+        <div id="digi-meters"></div>
+        <p id="digi-input" class="warning" hidden>The radio takes its DATA sound from another input. <button type="button" id="digi-usb" class="rc-key">Set DATA MOD to USB</button></p>
+        <label><input type="checkbox" data-kept="call_first"> Answer the first caller to my CQ</label>
+        <label><input type="checkbox" data-kept="auto_log"> Log without asking</label>
+      </div>
+    </div>
+    <p class="hint">Double-click a message to answer that station; a single click only moves the RX marker. Turn the TX audio up until the ALC meter just
+      starts to move, and no further. Transmitting stops when you close this page; decoding goes on until you press STOP.</p>
+  </section>
+
+  <section id="logbook" class="log" hidden>
+    <form id="log-book" class="log-frame" hidden>
+      <h2 id="log-book-title">Make your first logbook</h2>
+      <p id="log-first">A logbook keeps your QSOs on the Pi. FT8 and FT4 also take your callsign and locator from it.</p>
+      <div class="log-fields">
+        <label>Name <input name="name" maxlength="40" required></label>
+        <label>Station callsign <input name="station" maxlength="20" required autocomplete="off" spellcheck="false"></label>
+        <label>Station locator <input name="locator" maxlength="8" placeholder="JO22TC" autocomplete="off" spellcheck="false"></label>
+        <label>Operator callsign <input name="operator" maxlength="20" placeholder="if someone else" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div class="log-keys"><button class="log-go">Save</button><button type="button" id="log-cancel">Cancel</button><button type="button" id="log-remove" class="log-del">Remove this logbook…</button></div>
+    </form>
+    <div id="log-all" hidden>
+      <form id="log-add">
+        <div class="log-entry">
+          <fieldset class="log-mine"><legend>My Station</legend>
+            <span>Station Callsign: <b id="log-station"></b></span><span>Operator: <b id="log-operator"></b></span><span>Station Locator: <b id="log-locator"></b></span>
+          </fieldset>
+          <fieldset class="log-when"><legend>QSO Date &amp; Time (UTC)</legend>
+            <label>Date: <input type="date" name="date" required></label>
+            <label>Time: <input type="time" name="time" step="1" required class="log-time"></label>
+            <label class="log-check"><input type="checkbox" id="log-track-time" checked> Track Time</label>
+          </fieldset>
+          <fieldset class="log-main"><legend>QSO</legend>
+            <label class="log-call">Callsign: <span><input name="callsign" maxlength="20" required autocomplete="off" spellcheck="false"><button type="button" id="log-qrz" title="Look the station up on QRZ.com" aria-label="Look the station up on QRZ.com"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5 21 21"/></svg></button></span></label>
+            <label>Sent: <input name="sent" maxlength="10" autocomplete="off"></label>
+            <label>Received: <input name="received" maxlength="10" autocomplete="off"></label>
+            <label>Locator: <input name="locator" maxlength="8" autocomplete="off" spellcheck="false"></label>
+            <label>Mode: <select name="mode"></select></label>
+            <label>Band: <select name="band"></select></label>
+            <label>Freq (MHz): <input name="mhz" inputmode="decimal" autocomplete="off"></label>
+            <label class="log-check"><input type="checkbox" id="log-track" checked> Track the radio</label>
+            <label class="log-wide">Name: <input name="name" maxlength="100" autocomplete="off"></label>
+            <label>QTH: <input name="qth" maxlength="100" autocomplete="off"></label>
+            <label class="log-wide">Comment: <input name="comment" maxlength="500" autocomplete="off"></label>
+            <label>Power (W): <input name="power" maxlength="10" inputmode="decimal" autocomplete="off"></label>
+          </fieldset>
+          <div class="log-about" id="log-about" role="status"></div>
+        </div>
+        <div class="log-side">
+          <fieldset><legend>Worked Before Lookup</legend>
+            <div class="log-before"><table><thead><tr><th>Date</th><th>Time</th><th>Band</th><th>Mode</th></tr></thead><tbody id="log-before"></tbody></table></div>
+          </fieldset>
+          <button type="button" id="log-wipe" class="log-del" title="Empty the fields"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4 11 13M9 11l4 4c-1 4-5 6-9 5 2-2 1-3 1.5-5C6 13 7.5 11.5 9 11z"/></svg> Wipe</button>
+          <button id="log-save" class="log-go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4H5v16h13v-8M9 15l1-4 8-8 3 3-8 8z"/></svg> Log QSO</button>
         </div>
       </form>
-    </dialog>
+      <h2 class="log-total" id="log-total"></h2>
+      <p id="log-done" role="status"></p>
+      <div class="log-tools">
+        <fieldset><legend>Logbook</legend><select id="log-choose" aria-label="Logbook in use"></select><button type="button" id="log-new">New</button><button type="button" id="log-change">Change</button></fieldset>
+        <fieldset><legend>Search</legend><input type="search" id="log-search" placeholder="Search in log" aria-label="Search in log" autocomplete="off"><button type="button" id="log-reset">Reset View</button></fieldset>
+        <fieldset><legend>QSO</legend><button type="button" id="log-edit" disabled>Edit QSO</button><button type="button" id="log-delete" disabled>Delete QSO</button><button type="button" id="log-page" disabled>Open QRZ Page</button></fieldset>
+        <fieldset><legend>ADIF</legend><label class="log-file log-key">Import<input type="file" id="log-import" accept=".adi,.adif,text/plain"></label><a id="log-export" class="log-key" href="/api/logbook.adi" download="piscu-lan.adi">Export</a></fieldset>
+        <fieldset><legend>QRZ.com</legend><button type="button" id="log-qrz-login">QRZ login…</button></fieldset>
+      </div>
+      <div class="log-table" tabindex="0" aria-label="QSOs"><table><thead><tr id="log-heads"></tr></thead><tbody id="log-rows"></tbody></table></div>
+      <div class="log-keys"><button type="button" id="log-more" hidden>Show more</button></div>
+    </div>
   </section>
 
   <section id="settings" hidden>
@@ -497,8 +606,52 @@
     </div>
   </section>
 </main>
+    <dialog id="rc-warn" aria-labelledby="rc-warn-title">
+      <form method="dialog">
+        <h2 id="rc-warn-title">⚠ The radio will transmit</h2>
+        <p id="rc-warn-text"></p>
+        <p class="rc-warn-check">Using an <strong>external tuner</strong> or an <strong>amplifier</strong>? Make sure they are
+          set for this first: bypass or switch off the amplifier, and check that the antenna and the power are right.</p>
+        <div class="rc-warn-keys">
+          <button type="submit" value="cancel" autofocus>Cancel</button>
+          <button type="submit" value="go" id="rc-warn-go" class="rc-warn-go"></button>
+        </div>
+      </form>
+    </dialog>
+<dialog id="log-qso" class="log" aria-labelledby="log-qso-title">
+  <form>
+    <h2 id="log-qso-title">Log this QSO?</h2>
+    <div class="log-fields"></div>
+    <p class="log-about"></p>
+    <div class="log-keys"><button class="log-go">Log QSO</button><button type="button" class="log-look">Look up on QRZ</button><button type="button" id="log-qso-no">Do not log</button></div>
+  </form>
+</dialog>
+<dialog id="log-edit-qso" class="log" aria-labelledby="log-edit-title">
+  <form>
+    <h2 id="log-edit-title">Edit QSO</h2>
+    <h3>QSO</h3><div class="log-fields"></div>
+    <h3>Worked station</h3><div class="log-fields"></div>
+    <h3>My station</h3><div class="log-fields"></div>
+    <p class="log-problem" role="alert"></p>
+    <div class="log-keys"><button class="log-go">Save</button><button type="button" class="log-look">Look up on QRZ</button><button type="button" class="log-del" id="log-edit-delete">Delete</button><button type="button" id="log-edit-cancel">Cancel</button></div>
+  </form>
+</dialog>
+<dialog id="log-qrz-dialog" class="log" aria-labelledby="log-qrz-title">
+  <form>
+    <h2 id="log-qrz-title">QRZ.com login</h2>
+    <p>For looking stations up. Without a QRZ XML subscription QRZ only gives the name and part of the address. The Pi keeps the login and never shows the
+      password again; whoever has the SD card can read it, so use a password you do not use anywhere else.</p>
+    <div class="log-fields">
+      <label>QRZ username <input name="username" maxlength="200" autocomplete="off" spellcheck="false" required></label>
+      <label>QRZ password <input name="password" type="password" maxlength="200" autocomplete="new-password"></label>
+    </div>
+    <p class="log-problem" role="alert"></p>
+    <div class="log-keys"><button class="log-go">Save</button><button type="button" class="log-del" id="log-qrz-remove">Remove</button><button type="button" id="log-qrz-cancel">Cancel</button></div>
+  </form>
+</dialog>
 <p id="credits">Developed by Björn Pasteuning PA5DJ, <a href="https://www.ham4life.com" target="_blank" rel="noopener noreferrer">www.ham4life.com</a>, <a href="https://www.pa5dj.nl" target="_blank" rel="noopener noreferrer">www.pa5dj.nl</a></p>
 <script src="digi.js"></script>
+<script src="logbook.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
