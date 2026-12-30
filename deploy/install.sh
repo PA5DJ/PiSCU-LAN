@@ -88,10 +88,10 @@ ft8_decoder() { # model
 
 # The names of the DXCC entities behind the decoded messages; without the list they are left out.
 country_list() {
-    [ -x "$APP/ft8/usr/bin/jt9" ] && [ ! -s "$APP/ft8/cty.dat" ] || return 0
+    [ ! -s "$APP/ft8/cty.dat" ] || [ ! -s "$APP/ft8/cty.csv" ] || return 0
     mkdir "$WORK/cty"
     if ! (cd "$WORK/cty" && apt-get download -q hamradio-files && dpkg-deb -x hamradio-files*.deb . &&
-        install -m 644 usr/share/hamradio-files/cty.dat "$APP/ft8/cty.dat"); then
+        install -d "$APP/ft8" && install -m 644 usr/share/hamradio-files/cty.{dat,csv} "$APP/ft8/"); then
         echo "The list of DXCC entities could not be downloaded; the rest works without it."
     fi
 }

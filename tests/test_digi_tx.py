@@ -228,7 +228,7 @@ def run(d, test):
 
 
 def hear(d, text, snr=-8, hz=700):
-    d._heard_message(0.0, {"text": text, "snr": snr, "hz": hz, "dt": 0.1})
+    d._heard_message("FT8", 0.0, {"text": text, "snr": snr, "hz": hz, "dt": 0.1})
 
 
 def test_a_whole_qso(station):
@@ -258,7 +258,8 @@ def test_a_whole_qso(station):
         await d.command(page, {"log": d.pending | {"name": "Bob"}})
         qso = d.log.find()["qsos"][0]
         assert (qso["callsign"], qso["band"], qso["mode"], qso["locator"], qso["name"]) == ("K1ABC", "20m", "FT8", "FN42", "Bob")
-        assert d.pending is None and d._heard_message(0.0, {"text": "CQ K1ABC FN42", "snr": 1, "hz": 1}) == {"de": "K1ABC", "new": False, "country": ""}
+        heard = d._heard_message("FT8", 0.0, {"text": "CQ K1ABC FN42", "snr": 1, "hz": 1})
+        assert d.pending is None and (heard["de"], heard["new"], heard["country"]) == ("K1ABC", False, "")
 
     run(d, test)
 

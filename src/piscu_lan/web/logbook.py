@@ -7,12 +7,17 @@ Every QSO keeps the station data it was made with, and a ``uid`` of its own, so 
 Modes are ADIF's: SSB with submode USB or LSB, FT8, and FT4 as MFSK with submode FT4. An import takes the names
 that other programs write for them too, and keeps every field that the logbook itself has no place for (QSL, LoTW,
 POTA, contests...): the export gives those back as they came.
+
+A logbook can also be one of ShackAssistant's on a database server (web/shackassistant.py). Then the QSOs here are a copy
+of it: sync() fetches what changed there and does there what was changed here. That waits in the table ``waiting``
+until the server has it, so logging works without the server too.
 The methods wait for the SD card: call them through asyncio.to_thread.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 import threading
@@ -24,6 +29,8 @@ from pathlib import Path
 
 from .. import __version__
 from ..rig.models import BANDS
+
+log = logging.getLogger(__name__)
 
 #: What a QSO has, besides its uid and logbook, with ADIF's name (start and end are two fields each there).
 ADIF = {
@@ -64,6 +71,12 @@ NOT_KEPT = {"QSO_DATE", "TIME_ON", "QSO_DATE_OFF", "TIME_OFF", "NAME_INTL", "QTH
 EXTRA = 6000
 #: Rows per page of the list at most.
 PAGE = 200
+#: What ShackAssistant's logbooks have no column for.
+LACKS = ("end", "qth", "power")
+#: Seconds until the server is asked again: all is well, it does not answer, it refused something.
+AGAIN = {"ok": 5, "away": 30, "refused": 60}
+#: Changes that go to the server in one go.
+TOGETHER = 100
 
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -73,6 +86,9 @@ CREATE TABLE IF NOT EXISTS logbook (
 CREATE TABLE IF NOT EXISTS qso (
     uid TEXT PRIMARY KEY, logbook INTEGER NOT NULL REFERENCES logbook(id) ON DELETE CASCADE,
     changed TEXT NOT NULL, extra TEXT NOT NULL DEFAULT '', {", ".join(f'"{f}" TEXT NOT NULL DEFAULT ""'.replace('DEFAULT ""', "DEFAULT ''") for f in FIELDS)});
+CREATE TABLE IF NOT EXISTS waiting (
+    n INTEGER PRIMARY KEY AUTOINCREMENT, logbook INTEGER NOT NULL REFERENCES logbook(id) ON DELETE CASCADE,
+    uid TEXT NOT NULL, what TEXT NOT NULL, fields TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS qso_start ON qso (logbook, start);
 CREATE INDEX IF NOT EXISTS qso_call ON qso (logbook, callsign);
 """
@@ -80,6 +96,10 @@ CREATE INDEX IF NOT EXISTS qso_call ON qso (logbook, callsign);
 
 class LogError(ValueError):
     """A request that cannot be done; the text says why."""
+
+
+class Away(LogError):
+    """The server does not answer; later it may."""
 
 
 def now() -> str:
@@ -248,9 +268,22 @@ class Logbook:
         self.current: dict | None = None
         #: (callsign, band) of the QSOs in the logbook in use.
         self.worked: set[tuple[str, str]] = set()
+        #: Goes up with every change of what was worked.
+        self.version = 0
         #: Called with what happened ("add", "import", "change" or "remove") and the QSO's uid, once it is in the
         #: file; from the thread that did it. For sending QSOs on to other logbooks (docs/PLAN-LOG-UPLOAD.md).
         self.changed: Callable[[str, str], None] = lambda what, uid: None
+        #: Opens a logbook on a server: "host:port" and the database (shackassistant.Servers.open).
+        self.remote: Callable[[str, str], object] | None = None
+        #: Country, DXCC number and zones of a callsign (dxcc.Countries.about).
+        self.about: Callable[[str], dict[str, str]] = lambda call: {}
+        #: How it goes with the server of the logbook in use: "" (none), "reading", "ok", "away" or "refused", and why.
+        self.link = {"state": "", "text": ""}
+        #: Goes up when something came from the server, so a page knows that it has to look again.
+        self.news = 0
+        self._net = threading.Lock()  # one conversation with the server at a time; never taken inside _lock
+        self._open: tuple[str, object] | None = None  # the logbook on a server that is open now
+        self._head = ""
 
     def open(self) -> None:
         with self._lock:
@@ -262,10 +295,19 @@ class Logbook:
             for field in (*FIELDS, "extra"):  # one that a newer version brought
                 if field not in there:
                     db.execute(f"ALTER TABLE qso ADD COLUMN \"{field}\" TEXT NOT NULL DEFAULT ''")
+            there = {row[1] for row in db.execute("PRAGMA table_info(logbook)")}
+            # On a server: "host:port/database", the number of the last change that is here, and which logbook it was.
+            for field, kind in (("server", "TEXT NOT NULL DEFAULT ''"), ("seq", "INTEGER NOT NULL DEFAULT 0"), ("mark", "TEXT NOT NULL DEFAULT ''"),
+                                ("location", "TEXT NOT NULL DEFAULT ''")):  # fmt: skip
+                if field not in there:
+                    db.execute(f"ALTER TABLE logbook ADD COLUMN {field} {kind}")
             self._db = db
             self._use(self._meta("current"))
 
     def close(self) -> None:
+        with self._net:
+            self._hang_up()
+            self.current = None
         with self._lock:
             if self._db is not None:
                 self._db.close()
@@ -289,6 +331,8 @@ class Logbook:
         row = self._run("SELECT * FROM logbook WHERE id = ?", (book,)).fetchone()
         if row is None:
             row = self._run("SELECT * FROM logbook ORDER BY id LIMIT 1").fetchone()
+        if (row["id"] if row else None) != (self.current or {}).get("id"):
+            self.link = {"state": "reading" if row and row["server"] else "", "text": ""}
         self.current = dict(row) if row else None
         if self.current:
             self._run("INSERT OR REPLACE INTO meta VALUES ('current', ?)", (str(self.current["id"]),))
@@ -296,6 +340,7 @@ class Logbook:
 
     def _read_worked(self) -> None:
         book = self.current["id"] if self.current else None
+        self.version += 1
         self.worked = {(r[0], r[1]) for r in self._run("SELECT callsign, band FROM qso WHERE logbook = ?", (book,))}
 
     def _need(self) -> dict:
@@ -308,7 +353,8 @@ class Logbook:
     def books(self) -> dict:
         with self._lock:
             rows = self._run(
-                "SELECT b.*, (SELECT COUNT(*) FROM qso WHERE logbook = b.id) AS qsos FROM logbook b ORDER BY name COLLATE NOCASE"
+                "SELECT b.*, (SELECT COUNT(*) FROM qso WHERE logbook = b.id) AS qsos, "
+                "(SELECT COUNT(*) FROM waiting WHERE logbook = b.id) AS waiting FROM logbook b ORDER BY name COLLATE NOCASE"
             )
             return {"books": [dict(r) for r in rows], "current": self.current["id"] if self.current else None}
 
@@ -327,6 +373,10 @@ class Logbook:
 
     def change(self, book: object, fields: dict) -> None:
         with self._lock:
+            server = self._on_server(book)
+        if server:
+            return self._change_station(book, server, fields)
+        with self._lock:
             done = self._run("UPDATE logbook SET name = ?, station = ?, locator = ?, operator = ? WHERE id = ?",
                              (*self._book(fields), book))  # fmt: skip
             if not done.rowcount:
@@ -338,11 +388,173 @@ class Logbook:
             self._use(book)
 
     def remove_book(self, book: object, name: object) -> None:
-        """Removes a logbook with its QSOs; ``name`` has to be its name, as a safeguard."""
+        """Removes a logbook with its QSOs; ``name`` has to be its name, as a safeguard. Of one on a server only
+        the copy here goes, and what still waits to go there."""
         with self._lock:
             if not self._run("DELETE FROM logbook WHERE id = ? AND name = ?", (book, name)).rowcount:
                 raise LogError("the name is not right: nothing was removed")
             self._use(self.current["id"] if self.current else None)
+
+    # a logbook on a server
+
+    def _on_server(self, book: object) -> str:
+        row = self._run("SELECT server FROM logbook WHERE id = ?", (book,)).fetchone()
+        return row[0] if row else ""
+
+    def _wait(self, book: int, uid: str, what: str, fields: dict[str, str]) -> None:
+        self._run("INSERT INTO waiting (logbook, uid, what, fields) VALUES (?, ?, ?, ?)", (book, uid, what, json.dumps(fields, ensure_ascii=False)))
+
+    def connect(self, server: str, database: str) -> None:
+        """Takes a logbook on a server into use, and fetches its QSOs."""
+        with self._net:
+            self._hang_up()
+            remote = self._dial(f"{server}/{database}")
+            head = remote.head()
+            with self._lock:
+                row = self._run("SELECT id FROM logbook WHERE server = ?", (f"{server}/{database}",)).fetchone()
+                if row is None:
+                    row = (self._run("INSERT INTO logbook (name, station, locator, operator, server) VALUES (?, ?, ?, ?, ?)", (
+                        f"{remote.name} on {remote.host}", head["station"], head["locator"], head["operator"], f"{server}/{database}")).lastrowid,)  # fmt: skip
+                self._use(row[0])
+            self._take_head(row[0], head)
+        self.sync()
+
+    def _change_station(self, book: int, server: str, fields: dict) -> None:
+        """Changes the station in a logbook on a server, so for the other computers as well. Not for later: it needs
+        the server now."""
+        wanted = {"station": call_of(fields.get("station")), "locator": _locator(fields.get("locator")),
+                  "operator": call_of(fields["operator"]) if fields.get("operator") else "",
+                  "location": " ".join(str(fields.get("location") or "").split())}  # fmt: skip
+        if not wanted["locator"] or not wanted["location"]:
+            raise LogError("ShackAssistant needs a locator and a location too")
+        if len(wanted["location"]) > 80:
+            raise LogError("location is too long")
+        with self._net:
+            remote = self._dial(server)
+            try:
+                before = remote.head()
+                if other := {k: v for k, v in wanted.items() if v != before[k]}:
+                    remote.set_station(other)
+                self._take_head(book, wanted)
+            except LogError:
+                self._hang_up()
+                raise
+
+    def _take_head(self, book: int, head: dict[str, str]) -> None:
+        with self._lock:
+            self._run("UPDATE logbook SET station = ?, locator = ?, operator = ?, location = ? WHERE id = ?",
+                      (head["station"], head["locator"], head["operator"], head["location"], book))  # fmt: skip
+            if self.current and self.current["id"] == book:
+                self.current = self.current | head
+
+    def _dial(self, server: str):
+        """The open connection with a logbook; ``_net`` is taken."""
+        if self._open is not None and self._open[0] != server:
+            self._hang_up()
+        if self._open is None:
+            if self.remote is None:
+                raise LogError("no servers here")
+            self._open, self._head = (server, self.remote(*server.split("/", 1))), ""
+        return self._open[1]
+
+    def _hang_up(self) -> None:
+        if self._open is not None:
+            self._open[1].close()
+            self._open = None
+
+    def sync(self) -> float:
+        """Brings the logbook in use and the one on its server up to date with each other. Gives the seconds after
+        which to do it again. Raises nothing: ``link`` tells how it went."""
+        with self._net:
+            book = self.current
+            if not book or not book["server"]:
+                self._hang_up()
+                return 3600
+            state, text, had = "ok", "", self._open is not None
+            try:
+                try:
+                    self._sync(book)
+                except Away:
+                    if not had:
+                        raise
+                    self._hang_up()  # a connection that broke meanwhile: once more, on a new one
+                    self._sync(book)
+            except LogError as exc:
+                self._hang_up()
+                state, text = "away" if isinstance(exc, Away) else "refused", str(exc)
+            except Exception as exc:  # an answer that nobody expected must not stop it for good
+                self._hang_up()
+                log.exception("the logbook on the server")
+                state, text = "refused", f"something went wrong ({type(exc).__name__}): see the log"
+            if self.current and self.current["id"] == book["id"]:
+                if state != self.link["state"]:
+                    log.info("logbook %s: %s", book["name"], text or "up to date")
+                self.link = {"state": state, "text": text}
+            return AGAIN[state]
+
+    def _sync(self, book: dict) -> None:
+        remote, key = self._dial(book["server"]), book["id"]
+        meta = remote.meta()
+        if meta.get("head_rev", "") != self._head or not self._head:
+            head = remote.head()  # also whether it is still one to work in
+            self._take_head(key, head)
+            self._head = meta.get("head_rev", "") or "-"
+        with self._lock:
+            seq, mark = self._run("SELECT seq, mark FROM logbook WHERE id = ?", (key,)).fetchone() or (0, "")
+        # Another logbook under the same name, or an older one that was put back: all over again.
+        if int(meta["n"]) < seq or (mark and meta.get("logbook_id") and mark != meta["logbook_id"]):
+            log.warning("%s was replaced on the server: reading it again", book["name"])
+            with self._lock:
+                self._run("DELETE FROM qso WHERE logbook = ? AND uid NOT IN (SELECT uid FROM waiting WHERE what = 'add')", (key,))
+                self._run("UPDATE logbook SET seq = 0, mark = '' WHERE id = ?", (key,))
+            seq = 0
+        while True:
+            with self._lock:
+                jobs = self._run("SELECT n, what, uid, fields FROM waiting WHERE logbook = ? ORDER BY n LIMIT ?", (key, TOGETHER)).fetchall()
+            if not jobs:
+                break
+            remote.write([(j["what"], j["uid"].partition(":")[2], json.loads(j["fields"])) for j in jobs])
+            with self._lock:
+                self._run("DELETE FROM waiting WHERE logbook = ? AND n <= ?", (key, jobs[-1]["n"]))
+        fetched = False
+        while changes := remote.changes(seq):
+            seq = changes[-1][0]
+            self._take(key, changes, seq)
+            fetched = True
+        with self._lock:
+            if meta.get("logbook_id"):
+                self._run("UPDATE logbook SET mark = ? WHERE id = ?", (meta["logbook_id"], key))
+            if fetched and self.current and self.current["id"] == key:
+                self._read_worked()
+        if fetched:
+            self.news += 1
+
+    def _take(self, book: int, changes: list, seq: int) -> None:
+        """Puts what changed on the server in the copy; what was changed here since then stays on top of it."""
+        with self._lock:
+            if not self._on_server(book):
+                raise LogError("the logbook was removed")
+            self._run("BEGIN")
+            try:
+                later: dict[str, list] = {}
+                for uid, what, fields in self._run("SELECT uid, what, fields FROM waiting WHERE logbook = ? ORDER BY n", (book,)):
+                    later.setdefault(uid, []).append((what, json.loads(fields)))
+                for _, uid, qso in changes:
+                    uid = f"{book}:{uid}"
+                    mine = later.get(uid, [])
+                    if qso is None or any(what == "remove" for what, _ in mine):
+                        self._run("DELETE FROM qso WHERE uid = ?", (uid,))
+                        continue
+                    for _, fields in mine:
+                        qso |= {k: v for k, v in fields.items() if k in qso}
+                    names = ", ".join(f'"{f}"' for f in qso)
+                    self._run(f"INSERT OR REPLACE INTO qso (uid, logbook, changed, {names}) VALUES (?, ?, ?{', ?' * len(qso)})",
+                              (uid, book, now(), *qso.values()))  # fmt: skip
+                self._run("UPDATE logbook SET seq = ? WHERE id = ?", (seq, book))
+                self._run("COMMIT")
+            except BaseException:
+                self._run("ROLLBACK")
+                raise
 
     # QSOs
 
@@ -351,10 +563,15 @@ class Logbook:
         qso = {"station": book["station"], "my_locator": book["locator"], "operator": book["operator"]} | {
             k: v for k, v in qso.items() if v} | {"extra": extra}  # fmt: skip
         uid = uuid.uuid4().hex
+        if book["server"]:
+            uid = f"{book['id']}:{uid}"  # the same QSO may be in two logbooks there
+            qso = self.about(qso["callsign"]) | {k: v for k, v in qso.items() if v and k not in LACKS} | {"end": qso["start"]}
+            self._wait(book["id"], uid, "add", qso | {"my_location": book["location"]})
         names = ", ".join(f'"{f}"' for f in qso)
         self._run(f"INSERT INTO qso (uid, logbook, changed, {names}) VALUES (?, ?, ?{', ?' * len(qso)})",
                   (uid, book["id"], now(), *qso.values()))  # fmt: skip
         self.worked.add((qso["callsign"], qso["band"]))
+        self.version += 1
         return uid
 
     def add(self, fields: dict) -> str:
@@ -370,6 +587,10 @@ class Logbook:
             if row is None:
                 raise LogError("that QSO is not in the logbook")
             qso = check({f: row[f] for f in FIELDS} | {f: v for f, v in fields.items() if f in FIELDS})
+            if self._on_server(row["logbook"]):
+                qso = {f: v for f, v in qso.items() if f not in LACKS} | {"end": qso["start"]}
+                if other := {f: v for f, v in qso.items() if v != row[f]}:
+                    self._wait(row["logbook"], row["uid"], "change", other)
             names = ", ".join(f'"{f}" = ?' for f in qso)
             self._run(f"UPDATE qso SET changed = ?, {names} WHERE uid = ?", (now(), *qso.values(), uid))
             self._read_worked()
@@ -377,8 +598,12 @@ class Logbook:
 
     def remove(self, uid: object) -> None:
         with self._lock:
-            if not self._run("DELETE FROM qso WHERE uid = ?", (uid,)).rowcount:
+            row = self._run("SELECT logbook FROM qso WHERE uid = ?", (uid,)).fetchone()
+            if row is None:
                 raise LogError("that QSO is not in the logbook")
+            if self._on_server(row[0]):
+                self._wait(row[0], str(uid), "remove", {})
+            self._run("DELETE FROM qso WHERE uid = ?", (uid,))
             self._read_worked()
         self.changed("remove", str(uid))
 
@@ -401,6 +626,12 @@ class Logbook:
                              [*values, PAGE, offset])  # fmt: skip
             return {"count": count, "qsos": [{k: r[k] for k in ("uid", *FIELDS)} for r in rows]}
 
+    def stations(self) -> list[tuple[str, str, str, str]]:
+        """(callsign, band, locator, DXCC number) of every QSO in the logbook in use."""
+        with self._lock:
+            book = self.current["id"] if self.current else None
+            return [tuple(r) for r in self._run("SELECT DISTINCT callsign, band, locator, dxcc FROM qso WHERE logbook = ?", (book,))]
+
     def before(self, call: object) -> list[dict]:
         """The latest QSOs with a station, newest first."""
         with self._lock:
@@ -411,7 +642,7 @@ class Logbook:
     def export(self, end: bool = True) -> str:
         with self._lock:
             book = self._need()
-            rows = self._run("SELECT * FROM qso WHERE logbook = ? ORDER BY start, uid", (book["id"],)).fetchall()
+            rows = self._run("SELECT * FROM qso WHERE logbook = ? AND start <> '' ORDER BY start, uid", (book["id"],)).fetchall()
         head = {"ADIF_VER": "3.1.4", "CREATED_TIMESTAMP": datetime.now(timezone.utc).strftime("%Y%m%d %H%M%S"),
                 "PROGRAMID": "PiSCU-LAN", "PROGRAMVERSION": __version__}  # fmt: skip
         lines = [f"PiSCU-LAN logbook {_ascii(book['name']).replace('<', '(')}", *(f"<{t}:{len(v)}>{v}" for t, v in head.items()), "<EOH>\n"]

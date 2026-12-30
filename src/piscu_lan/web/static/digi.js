@@ -4,7 +4,7 @@
 
 // Dial frequencies in kHz, USB.
 const DIGI_DIALS = {
-  FT8: { "160m": 1840, "80m": 3573, "60m": 5357, "40m": 7074, "30m": 10136, "20m": 14074, "17m": 18100, "15m": 21074, "12m": 24915, "10m": 28074, "6m": 50313 },
+  FT8: { "160m": 1840, "80m": 3573, "60m": 5357, "40m": 7074, "30m": 10136, "20m": 14074, "17m": 18100, "15m": 21074, "12m": 24915, "10m": 28074, "6m": 50313, "4m": 70154 },
   FT4: { "80m": 3575, "40m": 7047.5, "30m": 10140, "20m": 14080, "17m": 18104, "15m": 21140, "12m": 24919, "10m": 28180, "6m": 50318 },
 };
 const DIGI_SLOT = { FT8: 15, FT4: 7.5 };
@@ -186,11 +186,70 @@ function digiPut(rows, list, m) {
   row.classList.toggle("me", !m.tx && digiForMe(m));
   row.classList.toggle("first", rows.lastElementChild?.message.at !== m.at);
   row.message = m;
-  if (cq && !m.tx && digi?.station) row.title = m.new ? "Not worked on this band yet" : "Worked before on this band";
+  digiPaint(row);
   rows.append(row);
   while (rows.children.length > DIGI_ROWS) rows.firstElementChild.remove();
   if (atEnd) list.scrollTop = list.scrollHeight;
 }
+
+// The colours: the first kind in the operator's list that is on and that the message is of.
+const DIGI_KINDS = {
+  me: "My callsign", tx: "Transmitted message", cq: "CQ", dxcc: "New DXCC", dxcc_band: "New DXCC on this band", call: "New callsign",
+  call_band: "New callsign on this band", grid: "New grid", grid_band: "New grid on this band", cont: "New continent", cont_band: "New continent on this band",
+  cqz: "New CQ zone", cqz_band: "New CQ zone on this band", ituz: "New ITU zone", ituz_band: "New ITU zone on this band",
+};
+function digiPaint(row) {
+  const m = row.message, kinds = m.tx ? ["tx"] : [...(digiForMe(m) ? ["me"] : []), ...(m.text.startsWith("CQ ") ? ["cq"] : []), ...(m.kinds ?? [])];
+  const mine = digi?.station?.call && kinds.length ? kinds : kinds.filter((k) => k === "cq" || k === "tx"); // without a logbook everything is new
+  const paint = digi?.colours?.find(([kind, on]) => on && mine.includes(kind));
+  row.classList.toggle("painted", Boolean(paint));
+  row.style.background = paint?.[2] ?? "";
+  row.style.color = paint?.[3] ?? "";
+  row.title = mine.map((k) => DIGI_KINDS[k]).join(", ");
+}
+
+let digiPainted = "";
+function digiRepaint() {
+  const key = JSON.stringify([digi.colours, digiCall()]);
+  if (key === digiPainted) return;
+  digiPainted = key;
+  for (const row of document.querySelectorAll("#digi-rows tr, #digi-mine-rows tr")) digiPaint(row);
+}
+
+// The list in the dialog; every change goes to the Pi at once.
+function digiColours() {
+  const list = digi.colours.map((c) => [...c]), send = () => { digi.colours = list; digiSet({ colours: list }); digiRepaint(); digiColours(); };
+  $("digi-colour-rows").replaceChildren(...list.map((one, i) => {
+    const [kind, on, back, text] = one, name = DIGI_KINDS[kind];
+    const box = rcEl("input", { type: "checkbox", checked: on }), sample = rcEl("span", { className: "digi-sample", textContent: name });
+    sample.style.background = back;
+    sample.style.color = text;
+    sample.classList.toggle("off", !on);
+    box.setAttribute("aria-label", name);
+    box.onchange = () => { one[1] = box.checked; send(); };
+    const picks = [[2, "Background"], [3, "Text"]].map(([at, what]) => {
+      const pick = rcEl("input", { type: "color", value: one[at], title: what });
+      pick.setAttribute("aria-label", `${what} of ${name}`);
+      pick.oninput = () => { sample.style[at === 2 ? "background" : "color"] = pick.value; };
+      pick.onchange = () => { one[at] = pick.value; send(); };
+      return pick;
+    });
+    const moves = [[-1, "▲", "Up"], [1, "▼", "Down"]].map(([way, textContent, what]) => {
+      const key = rcEl("button", { type: "button", className: "rc-key", textContent, disabled: !list[i + way], title: `${what}: ${way < 0 ? "more" : "less"} important` });
+      key.setAttribute("aria-label", `${name} ${what.toLowerCase()}`);
+      key.onclick = () => { [list[i], list[i + way]] = [list[i + way], list[i]]; send(); };
+      return key;
+    });
+    return rcEl("div", { className: "digi-colour" }, box, sample, ...picks, ...moves);
+  }));
+}
+
+function digiPsk() {
+  const s = digi.psk_state, note = $("digi-psk-note");
+  note.textContent = !digi.psk ? "" : s.problem ? `${s.problem}; ${s.waiting} reports wait.` : !digi.station?.locator ? "Needs a logbook with your callsign and locator." :
+    s.sent ? `${s.sent} reports sent, last at ${digiTime(s.at)} UTC.` : digi.mode ? `${s.waiting} reports wait: they go together, every five minutes.` : "Starts when decoding starts.";
+}
+
 const digiAdd = (m) => digiPut($("digi-rows"), $("digi-list"), m);
 
 function digiMine() {
@@ -269,6 +328,8 @@ function digiShow() {
   $("digi-tune").disabled = !mode;
   $("digi-halt").disabled = !(digi.enabled || digi.sending || digi.tuning);
   $("digi-logkey").disabled = !digi.dx;
+  digiRepaint();
+  digiPsk();
   digiSteps();
   digiScale();
   digiBands();
@@ -370,6 +431,17 @@ addEventListener("DOMContentLoaded", () => {
   $("digi-level").oninput = () => { $("digi-level-out").textContent = `${$("digi-level").value} %`; digiSet({ level: Number($("digi-level").value) }); };
   $("digi-level").onchange = () => $("digi-level").blur();
   for (const box of document.querySelectorAll("#digi [data-kept]")) box.onchange = () => digiSet({ [box.dataset.kept]: box.checked });
+
+  $("digi-paint").onclick = () => { if (digi?.colours) { digiColours(); $("digi-colours").showModal(); } };
+  $("digi-colours-close").onclick = () => $("digi-colours").close();
+  $("digi-colours-first").onclick = () => {
+    digiSet({ colours: [] });
+    setTimeout(() => { if (digi?.colours) digiColours(); }, 500);
+  };
+  $("digi-psk").onclick = () => {
+    const call = digiCall();
+    open(`https://pskreporter.info/pskmap.html#preset${call ? `&callsign=${encodeURIComponent(call)}` : ""}&mode=${digi?.mode || "FT8"}&timerange=3600`, "_blank", "noopener,width=1280,height=860");
+  };
 
   $("digi-enable").onclick = () => { showError(null); digiSend({ tx: digi.enabled ? 0 : 1 }); };
   $("digi-halt").onclick = () => digiSend({ halt: 1 });

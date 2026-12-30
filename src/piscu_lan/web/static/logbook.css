@@ -63,6 +63,14 @@ main:has(> #logbook:not([hidden])) { max-width: 1500px; }
 .log-table td:last-child { max-width: 320px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 
 dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y: auto; padding: 14px 18px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 30px #0006; }
+.log-link { margin: 0 0 8px; color: var(--good); font-weight: 600; }
+.log-link:is([data-state="away"], [data-state="refused"]) { color: var(--warn); }
+.log-link[data-state="reading"] { color: inherit; }
+#log-sql-books { display: grid; gap: 6px; margin-top: 10px; max-height: 40vh; overflow: auto; }
+#log-sql-books[aria-busy] { opacity: .5; }
+.log-sql-book { display: flex; align-items: center; gap: 6px 12px; }
+.log-sql-book b { overflow-wrap: anywhere; }
+.log-sql-book span { margin-left: auto; white-space: nowrap; }
 .log-problem { margin: 8px 0 0; color: var(--warn); font-weight: 600; }
 /* "Log this QSO?": in a corner, so the page stays in sight and in use. */
 #log-qso { position: fixed; z-index: 15; inset: auto 12px 12px auto; margin: 0; width: min(680px, calc(100vw - 24px)); border: 2px solid var(--good); }

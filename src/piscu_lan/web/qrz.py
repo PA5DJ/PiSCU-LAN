@@ -27,6 +27,14 @@ class QrzError(ValueError):
     """No answer; the text says why, and never holds the login."""
 
 
+def write_private(path: Path, data: object) -> None:
+    """Writes JSON that only the service can read."""
+    temporary = path.with_suffix(".new")
+    with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(temporary, path)
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None  # the login goes to QRZ and nowhere else
@@ -106,10 +114,7 @@ class Qrz:
                 raise QrzError("fill in the QRZ username and password")
             login = {"username": username, "password": password}
             key = self._log_in(login)
-            temporary = self._path.with_suffix(".new")
-            with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-                json.dump(login, f)
-            os.replace(temporary, self._path)
+            write_private(self._path, login)
             self._login, self._key = login, key
             self._known.clear()
 

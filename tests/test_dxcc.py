@@ -38,6 +38,16 @@ def test_the_entity_of_a_callsign(call, name):
     assert dxcc.Countries(CTY).of(call) == name
 
 
+def test_what_a_logbook_wants_to_have():
+    csv = "DL,Fed. Rep. of Germany,230,EU,14,28,51.00,-10.00,-1.0,DA DB;\nKL,Alaska,6,NA,1,1,61.40,148.87,8.0,KL;\n*IT9,Sicily,248,EU,15,28,37.50,-14.00,-1.0,IT9;\n"
+    known = dxcc.Countries(CTY, csv)
+    assert known.about("DL1ABC/P") == {"country": "Fed. Rep. of Germany", "dxcc": "230", "cqz": "14", "ituz": "28"}
+    assert known.about("NL7X") == {"country": "Alaska", "dxcc": "6", "cqz": "1", "ituz": "2"}
+    assert known.about("IT9ABC")["country"] == "Sicily" and known.about("IT9ABC")["dxcc"] == "248"
+    assert known.about("R9ABC") == {"country": "Asiatic Russia", "cqz": "17", "ituz": "30"}  # no number known
+    assert known.about("DL1ABC/MM") == {}
+
+
 def test_without_the_list(tmp_path):
     assert dxcc.load(tmp_path / "cty.dat") is None
     (tmp_path / "cty.dat").write_text("not a list")

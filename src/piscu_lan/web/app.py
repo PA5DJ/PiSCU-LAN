@@ -8,6 +8,7 @@ printed by the installer, so nobody else on the network can claim the Pi.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -37,13 +38,14 @@ from ..probe import probe_radio
 from ..quietlog import NoRepeats
 from ..server.udp import ScuLanServer
 from ..rig.control import Refused
-from . import tls
+from . import digi, dxcc, tls
 from .http import HttpError, Request, Response, Upgrade, WebSocket, serve
 from .audio import AudioHub
 from .audio import Refused as PttRefused
 from .digi import Digi
 from .logbook import Logbook, LogError
 from .qrz import Qrz, QrzError
+from .shackassistant import Servers
 from .rig import RigLink
 
 log = logging.getLogger(__name__)
@@ -197,6 +199,12 @@ class WebApp:
         folder = Path(os.environ.get("STATE_DIRECTORY") or path.parent)
         self.logbook = Logbook(folder / "logbook.db")
         self.qrz = Qrz(folder / "qrz.json")
+        self.servers = Servers(folder / "sql.json")
+        self.logbook.remote = self.servers.open
+        self.logbook.about = self._about
+        self._countries: dxcc.Countries | None = None  # read at the first QSO for a logbook on a server
+        self._log_news = asyncio.Event()  # something for the logbook's server
+        self._syncing: asyncio.Task | None = None
         self.digi = Digi(lambda: self.server, hub=self.audio, rig=self._dial, log_=self.logbook, kept=folder / "digi.json")
 
     @property
@@ -224,6 +232,9 @@ class WebApp:
             await asyncio.to_thread(self.logbook.open)
         except (LogError, OSError, sqlite3.Error) as exc:
             log.error("the logbook cannot be opened: %s", exc)
+        loop = asyncio.get_running_loop()
+        self.logbook.changed = lambda what, uid: loop.call_soon_threadsafe(self._log_news.set)
+        self._syncing = asyncio.create_task(self._sync_logbook(), name="logbook-server")
         web = self.config.web
         self.https = await self._start_https(web)
         self._http = await serve(self.handle if self.https is None else self._to_https, web.bind, web.port)
@@ -267,7 +278,7 @@ class WebApp:
         return Response(b"", 307, "text/plain", {"Location": target})
 
     async def stop(self) -> None:
-        for task in (self._watching, self._hotspotting):
+        for task in (self._watching, self._hotspotting, self._syncing):
             if task is not None:
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
@@ -704,6 +715,19 @@ class WebApp:
 
         return Upgrade(run)
 
+    def _about(self, call: str) -> dict[str, str]:
+        if self._countries is None:
+            self._countries = dxcc.load(digi.FOLDER / "cty.dat") or dxcc.Countries("")
+        return self._countries.about(call)
+
+    async def _sync_logbook(self) -> None:
+        """Keeps a logbook on a server up to date: at once when something was logged, and every few seconds."""
+        while True:
+            self._log_news.clear()
+            again = await asyncio.to_thread(self.logbook.sync)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._log_news.wait(), again)
+
     async def log_request(self, request: Request) -> Response:
         """The logbooks (web/logbook.py): {"do": ...} with what it needs; most answer with the new state."""
         data, book = request.json(), self.logbook
@@ -717,6 +741,9 @@ class WebApp:
             "add": lambda: book.add(fields),
             "edit": lambda: book.edit(data.get("uid"), fields),
             "remove": lambda: book.remove(data.get("uid")),
+            "sql-login": lambda: self.servers.log_in(*(data.get(k) for k in ("host", "port", "user", "password"))),
+            "sql-open": lambda: book.connect(str(data.get("server")), str(data.get("database"))),
+            "sql-forget": lambda: self.servers.forget(data.get("server")),
             "qrz-login": lambda: self.qrz.set_login(data.get("username"), data.get("password")),
         }
         try:
@@ -727,14 +754,19 @@ class WebApp:
                 return Response.json({"qsos": await asyncio.to_thread(book.before, data.get("callsign"))})
             if data.get("do") == "qrz":
                 return Response.json(await asyncio.to_thread(self.qrz.look_up, str(data.get("callsign", ""))))
+            if data.get("do") == "sql-find":
+                return Response.json({"books": await asyncio.to_thread(self.servers.find, data.get("server"))})
             if data.get("do") == "import":
                 return Response.json(await asyncio.to_thread(book.load, str(data.get("text", ""))))
             if data.get("do") not in jobs:
                 raise LogError("unknown request")
-            if data["do"] == "qrz-login" and self.https is not None and not request.secure:
+            if data["do"] in ("qrz-login", "sql-login") and self.https is not None and not request.secure:
                 raise HttpError(403, "over HTTPS only")
             await asyncio.to_thread(jobs[data["do"]])
-            return Response.json(await asyncio.to_thread(book.books) | {"qrz": self.qrz.username})
+            if data["do"] in ("change", "choose", "remove-book", "sql-login"):
+                self._log_news.set()
+            more = {"qrz": self.qrz.username, "servers": self.servers.known(), "link": book.link, "news": book.news}
+            return Response.json(await asyncio.to_thread(book.books) | more)
         except (LogError, QrzError) as exc:
             raise HttpError(400, str(exc)) from None
 
@@ -1091,6 +1123,7 @@ class WebApp:
             self.logins = {key: (self.logins[key][0], "")}
             self._save_logins()
             await asyncio.to_thread(self.qrz.set_login, "", "")
+            await asyncio.to_thread(self.servers.forget)
         log.warning("settings reset to the defaults by %s: the wizard is open, setup code %s", user or "the wizard", code)
         return Response.json({"code": code})
 

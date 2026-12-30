@@ -34,7 +34,7 @@ from pathlib import Path
 
 from .. import clock, detect
 from ..server.udp import ScuLanServer
-from . import digi_qso, digi_tx, dxcc, logbook
+from . import digi_kinds, digi_qso, digi_tx, dxcc, logbook, pskreporter
 from .audio import AudioHub, Refused
 from .waterfall import Waterfall
 
@@ -71,7 +71,8 @@ TUNE_TIME = 15.0
 #: The radio modes this sends in: DATA-U and USB (MD codes).
 RADIO_MODES = ("C", "2")
 #: What is kept over a restart, with its first value.
-KEPT = {"rx_hz": 1500, "tx_hz": 1500, "first": True, "hold": False, "level": 25, "call_first": True, "auto_log": False}
+KEPT = {"rx_hz": 1500, "tx_hz": 1500, "first": True, "hold": False, "level": 25, "call_first": True, "auto_log": False,
+        "psk": False, "colours": []}  # fmt: skip
 LINE = re.compile(r"^\d{4,6}\s+(-?\d+)\s+(-?[\d.]+)\s+(\d+)\s+[~+]\s+(.*\S)")
 
 
@@ -188,6 +189,10 @@ class Digi:
         self.kept = dict(KEPT) | self._read_kept()
         self.waterfall = Waterfall(self._tell_row)
         self._countries: dxcc.Countries | None = None  # read when decoding starts
+        self._worked: digi_kinds.Worked | None = None  # what is in the logbook, for the colours
+        self._worked_version = -1
+        self.psk = pskreporter.Reporter()
+        self._dial, self._moved = 0, 0.0  # the radio's frequency, and when it last changed
         self._grids: dict[str, str] = {}  # what stations said about their locator
         self.enabled = False  # transmitting in our slots
         self.sending = ""  # the message on the air now
@@ -235,6 +240,8 @@ class Digi:
             "clock": clock.is_set(),
             "sound": time.monotonic() - self._heard < SILENCE,
             **self.kept,
+            "colours": digi_kinds.colours(self.kept["colours"]),
+            "psk_state": self.psk.state(),
             "station": self._station(),
             "enabled": self.enabled,
             "sending": self.sending,
@@ -340,8 +347,12 @@ class Digi:
                 self.kept[key] = max(TX_LOW, min(TX_HIGH, round(value)))
             elif key == "level" and isinstance(value, (int, float)):
                 self.kept[key] = max(0, min(100, round(value)))
-            elif key in ("first", "hold", "call_first", "auto_log"):
+            elif key in ("first", "hold", "call_first", "auto_log", "psk"):
                 self.kept[key] = bool(value)
+                if key == "psk" and not value:
+                    self.psk.forget()
+            elif key == "colours":
+                self.kept[key] = digi_kinds.colours(value) if value else []
             elif key == "step" and value in range(1, 7):
                 if not q.messages()[value]:
                     raise ValueError("fill in the DX call first")
@@ -632,6 +643,7 @@ class Digi:
         """The program ends."""
         await self.stop()
         await self.waterfall.stop()
+        self.psk.close()
 
     async def stop(self) -> None:
         await self.halt_now()
@@ -653,7 +665,31 @@ class Digi:
             self._countries = await asyncio.to_thread(dxcc.load, self._folder / "cty.dat")
         while True:  # saving the settings makes a new server
             self._attach(self._server())
+            hz = self._rig()["hz"]
+            if hz != self._dial:
+                self._dial, self._moved = hz, time.time()
+            if self._log is not None and self._log.version != self._worked_version:
+                await self._read_worked()
+            if self.kept["psk"] and (station := self._station()):
+                await self.psk.tick(station["call"], station["locator"])
             await asyncio.sleep(1)
+
+    async def _read_worked(self) -> None:
+        version = self._log.version
+        try:
+            self._worked = await asyncio.to_thread(lambda: digi_kinds.Worked(self._log.stations(), self._countries))
+        except logbook.LogError as exc:
+            log.warning("cannot tell what was worked before: %s", exc)
+        self._worked_version = version
+
+    def _report(self, mode: str, start: float, heard: digi_qso.Heard, found: dict) -> None:
+        """For PSK Reporter. As in WSJT-X only who gives a locator, and only when it is sure on which frequency."""
+        rig = self._rig()
+        if (not self.kept["psk"] or not heard.grid or heard.de == self.qso.me or found.get("unsure") or "<" in found["text"] or not clock.is_set()
+                or rig["mode"] not in RADIO_MODES or rig["hz"] != self._dial or start < self._moved):  # fmt: skip
+            return
+        if band := logbook.band_of(self._dial):
+            self.psk.heard(heard.de, band, self._dial + found["hz"], found["snr"], mode, heard.grid, start)
 
     def _attach(self, server: ScuLanServer | None) -> None:
         if server is self._attached:
@@ -741,7 +777,7 @@ class Digi:
         libs = ":".join(str(p) for p in self._folder.glob("usr/lib/*-linux-gnu*"))
         return {**os.environ, "LC_ALL": "C", "OMP_NUM_THREADS": "1", "LD_LIBRARY_PATH": libs}
 
-    def _heard_message(self, start: float, found: dict) -> dict:
+    def _heard_message(self, mode: str, start: float, found: dict) -> dict:
         """What a decoded message means for our QSO; returns what the page is told besides it."""
         heard = digi_qso.take_apart(found["text"])
         if heard is None:
@@ -751,6 +787,7 @@ class Digi:
                 self._grids.clear()
             self._grids[heard.de] = heard.grid
         self._station()
+        self._report(mode, start, heard, found)
         if self.enabled and not found.get("unsure"):
             calling, waiting = self.qso.step == digi_qso.CQ and not self.qso.waiting, self.qso.waiting
             if self.qso.heard(heard, found["snr"], time.time(), self.kept["call_first"]):
@@ -761,7 +798,8 @@ class Digi:
                     self.kept["rx_hz"] = max(TX_LOW, min(TX_HIGH, found["hz"]))
         band = logbook.band_of(self._rig()["hz"])
         return {"de": heard.de, "new": self._log is not None and (heard.de, band) not in self._log.worked,
-                "country": self._countries.of(heard.de) if self._countries else ""}  # fmt: skip
+                "country": self._countries.of(heard.de) if self._countries else "",
+                "kinds": self._worked.new(heard.de, band, heard.grid) if self._worked else []}  # fmt: skip
 
     def decoder(self, options: list[str], folder: Path, path: Path) -> list[str]:
         # The service runs at nice -10; this ends up at 19, the lowest.
@@ -786,7 +824,7 @@ class Digi:
                 if found is None or found["text"] in seen:  # from the first round, or where two parts overlap
                     continue
                 seen[found["text"]] = time.time()
-                message = {"type": "message", "at": start, "mode": mode, **found, **self._heard_message(start, found)}
+                message = {"type": "message", "at": start, "mode": mode, **found, **self._heard_message(mode, start, found)}
                 self.messages.append(message)
                 self._tell(message)
             if code := await proc.wait():

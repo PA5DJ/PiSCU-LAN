@@ -41,7 +41,8 @@ const LOG_BANDS = [["160m", 1.8, 2], ["80m", 3.5, 4], ["60m", 5.06, 5.45], ["40m
   ["15m", 21, 21.45], ["12m", 24.89, 24.99], ["10m", 28, 29.7], ["6m", 50, 54], ["4m", 70, 71], ["2m", 144, 148], ["70cm", 420, 450], ["23cm", 1240, 1300], ["13cm", 2300, 2450], ["3cm", 10000, 10500]];
 const logBand = (mhz) => LOG_BANDS.find(([, low, high]) => mhz >= low && mhz <= high)?.[0] ?? "";
 const logMode = (mode, submode) => Object.keys(LOG_MODES).find((k) => LOG_MODES[k][0] === mode && LOG_MODES[k][1] === submode) ?? (submode || mode);
-let logState = { books: [], current: null, qrz: "" };
+let logState = { books: [], current: null, qrz: "", servers: [], link: { state: "" }, news: 0 };
+const LOG_LACKS = ["end", "qth", "power"]; // no place for these in ShackAssistant's logbooks
 let logChangingBook = false; // the logbook form changes one, instead of making one
 let logQsos = [], logPicked = null, logSort = "start", logDown = true;
 
@@ -112,6 +113,14 @@ function logFromRadio() {
 // ------------------------------------------------------------- QRZ.com
 
 // Looks the callsign of a form up and fills in what is still empty. ``by`` is the key that was pressed, if any.
+// Another callsign: what QRZ told about the one before goes, what the operator typed stays.
+function logForget(form) {
+  for (const [name, value] of Object.entries(form.filled ?? {})) if (form.elements[name].value === value) form.elements[name].value = "";
+  form.filled = {};
+  form.found = {};
+  form.looked = "";
+}
+
 async function logLookUp(form, by) {
   const f = form.elements, call = f.callsign.value.trim().toUpperCase();
   if (!call) return;
@@ -119,14 +128,21 @@ async function logLookUp(form, by) {
     if (by) logQrzLogin();
     return;
   }
-  const found = await logApi({ do: "qrz", callsign: call });
-  if (f.callsign.value.trim().toUpperCase() !== call) return; // typed on meanwhile
-  form.found = {};
-  for (const [name, value] of Object.entries(found)) {
-    if (f[name]) f[name].value ||= value;
-    else form.found[name] = value;
+  logForget(form);
+  form.looked = call;
+  let found;
+  try {
+    found = await logApi({ do: "qrz", callsign: call });
+  } catch (error) {
+    form.looked = "";
+    throw error;
   }
-  if (found.locator && f.locator.value.length === 4 && found.locator.startsWith(f.locator.value.toUpperCase())) f.locator.value = found.locator; // FT8 gives four
+  if (f.callsign.value.trim().toUpperCase() !== call) return; // typed on meanwhile
+  for (const [name, value] of Object.entries(found)) {
+    if (!f[name]) form.found[name] = value;
+    else if (!f[name].value) f[name].value = form.filled[name] = value;
+  }
+  if (found.locator && f.locator.value.length === 4 && found.locator.startsWith(f.locator.value.toUpperCase())) f.locator.value = form.filled.locator = found.locator; // FT8 gives four
   logAbout();
 }
 
@@ -186,7 +202,7 @@ async function logWorked() {
 function logWipe() {
   const form = $("log-add"), f = form.elements;
   for (const name of ["callsign", "locator", "name", "qth", "comment"]) f[name].value = "";
-  form.found = {};
+  logForget(form);
   logSeen = null;
   $("log-before").replaceChildren();
   logPut(form, { start: logNow() });
@@ -227,19 +243,73 @@ function logShowBooks(state) {
   $("log-station").textContent = book?.station ?? "";
   $("log-operator").textContent = book ? book.operator || book.station : "";
   $("log-locator").textContent = book?.locator || "–";
+  for (const form of [$("log-add"), $("log-qso").querySelector("form"), $("log-edit-qso").querySelector("form")]) {
+    for (const name of LOG_LACKS) if (form.elements[name]) form.elements[name].closest("label").hidden = Boolean(book?.server);
+  }
+  logShowLink();
   if (!book) logBookForm(false);
 }
 
+// How it goes with the server that the logbook is on.
+function logShowLink() {
+  const book = logBook(), place = $("log-link"), { state, text } = logState.link;
+  place.hidden = !book?.server;
+  if (!book?.server) return;
+  const waits = book.waiting ? `${book.waiting} ${book.waiting === 1 ? "change waits" : "changes wait"} here and will go there by itself.` : "";
+  place.dataset.state = state;
+  place.textContent = state === "ok" ? (book.waiting ? "Sending to the server…" : "Up to date with the server.")
+    : state === "away" ? `${text}. ${waits || "You can go on logging."}`
+      : state === "refused" ? `${text}. ${waits}` : "Reading the logbook from the server…";
+}
+
+// What other computers logged comes in by itself.
+let logLooking = false;
+setInterval(async () => {
+  if (logLooking || $("logbook").hidden || document.hidden || !logBook()?.server) return;
+  logLooking = true;
+  try {
+    const news = logState.news, count = logBook().qsos, state = await logApi({ do: "books" });
+    if (state.current !== logState.current) return;
+    const same = (b) => [b.qsos, b.station, b.operator, b.locator].join(), there = state.books.find((b) => b.id === state.current);
+    if (state.news === news && same(logBook()) === same(there) && state.books.length === logState.books.length) {
+      logState = state;
+      logShowLink();
+    } else {
+      logShowBooks(state);
+      if (logQsos.length <= 200) await logFind(); // not while somebody looks further down
+      else $("log-total").textContent = `Total of ${logBook().qsos ?? count} QSOs in logbook`;
+      await logWorked();
+    }
+  } catch { /* the next time */ } finally { logLooking = false; }
+}, 3000);
+
+function logSqlOpen() {
+  const box = $("log-sql-dialog"), f = box.querySelector("form").elements, known = logState.servers[0];
+  f.host.value = known?.host ?? "";
+  f.port.value = known?.port ?? 3306;
+  f.user.value = known?.user ?? "";
+  f.password.value = "";
+  f.password.placeholder = known ? "saved" : "";
+  $("log-sql-forget").hidden = !known;
+  $("log-sql-books").replaceChildren();
+  box.querySelector(".log-problem").textContent = "";
+  box.showModal();
+}
+
 function logBookForm(change) {
-  const book = logBook(), form = $("log-book");
+  const book = logBook(), form = $("log-book"), there = change && Boolean(book?.server);
   logChangingBook = change;
+  $("log-book-server").hidden = !there;
+  form.elements.name.readOnly = there;
+  $("log-book-location").hidden = !there;
+  form.elements.location.value = there ? book.location : "";
   $("log-book-title").textContent = change ? "Change the logbook" : book ? "New logbook" : "Make your first logbook";
   for (const name of ["name", "station", "locator", "operator"]) form.elements[name].value = change || name !== "name" ? book?.[name] ?? "" : "";
   $("log-first").hidden = $("log-cancel").hidden = Boolean(book);
   $("log-cancel").hidden = !book;
   $("log-remove").hidden = !change;
   form.hidden = false;
-  if (book) form.elements.name.focus();
+  if (book) form.elements[there ? "station" : "name"].focus();
 }
 
 function logHeads() {
@@ -289,7 +359,7 @@ async function logAfter(state, text) {
 function logEdit(qso) {
   const box = $("log-edit-qso"), form = box.querySelector("form");
   form.qso = qso;
-  form.found = {};
+  logForget(form);
   logPut(form, qso);
   box.querySelector(".log-problem").textContent = "";
   box.showModal();
@@ -323,7 +393,7 @@ function logAsk(qso, byHand = false) {
   logAsked = key;
   logByHand = byHand;
   form.reset();
-  form.found = {};
+  logForget(form);
   logPut(form, qso);
   if (!box.open) box.show();
   // The name and the rest from QRZ, when there is a login. Without an answer the QSO can be logged all the same.
@@ -368,12 +438,15 @@ addEventListener("DOMContentLoaded", () => {
     f.callsign.focus();
   });
   let typing = 0;
+  for (const one of [form, ask, edit]) one.elements.callsign.addEventListener("input", () => logForget(one));
   f.callsign.oninput = () => {
-    form.found = {};
     clearTimeout(typing);
     typing = setTimeout(() => logWorked().catch(showError), 250);
   };
-  f.callsign.onchange = () => { if (logState.qrz) logLookUp(form).catch((error) => { $("log-about").textContent = error.message; }); };
+  // Also when the same callsign was typed once more, which is no "change".
+  f.callsign.onchange = f.callsign.onblur = () => {
+    if (logState.qrz && form.looked !== f.callsign.value.trim().toUpperCase()) logLookUp(form).catch((error) => { $("log-about").textContent = error.message; });
+  };
   f.locator.oninput = logAbout;
   f.mhz.addEventListener("input", () => { $("log-track").checked = false; logAbout(); });
   f.band.addEventListener("change", () => { $("log-track").checked = false; logAbout(); });
@@ -396,7 +469,9 @@ addEventListener("DOMContentLoaded", () => {
   });
   $("log-remove").onclick = () => {
     const book = logBook();
-    const name = prompt(`This removes "${book.name}" with ${book.qsos} QSOs for good. Export it first if you want to keep them. Type the name of the logbook to go on:`);
+    const name = prompt(book.server
+      ? `This takes "${book.name}" off the Pi. On the server nothing is removed.${book.waiting ? ` But ${book.waiting} changes did not get there yet, and those are lost.` : ""} Type the name of the logbook to go on:`
+      : `This removes "${book.name}" with ${book.qsos} QSOs for good. Export it first if you want to keep them. Type the name of the logbook to go on:`);
     if (name === null) return;
     run($("log-remove"), async () => {
       const state = await logApi({ do: "remove-book", book: book.id, name });
@@ -428,7 +503,7 @@ addEventListener("DOMContentLoaded", () => {
     const problem = box.querySelector(".log-problem"), keys = [...box.querySelectorAll("button")];
     problem.textContent = "";
     for (const key of keys) key.disabled = true;
-    try { await action(); } catch (error) { problem.textContent = error.message; } finally { for (const key of keys) key.disabled = false; }
+    try { await action(); } catch (error) { problem.textContent = error.message; } finally { for (const key of box.querySelectorAll("button")) key.disabled = Boolean(key.dataset.off); }
   };
   const editBox = $("log-edit-qso"), qrzBox = $("log-qrz-dialog"), login = qrzBox.querySelector("form");
   edit.onsubmit = inside(editBox, async () => {
@@ -442,6 +517,42 @@ addEventListener("DOMContentLoaded", () => {
   });
   $("log-edit-delete").onclick = () => logDelete(edit.qso, $("log-edit-delete"));
   $("log-edit-cancel").onclick = () => editBox.close();
+  $("log-sql").onclick = $("log-sql-first").onclick = logSqlOpen;
+  const sqlBox = $("log-sql-dialog"), sql = sqlBox.querySelector("form");
+  sql.onsubmit = inside(sqlBox, async () => {
+    const s = sql.elements, server = `${s.host.value.trim().toLowerCase()}:${Number(s.port.value)}`;
+    $("log-sql-books").replaceChildren();
+    logState = await logApi({ do: "sql-login", host: s.host.value, port: s.port.value, user: s.user.value, password: s.password.value });
+    s.password.value = "";
+    s.password.placeholder = "saved";
+    $("log-sql-forget").hidden = false;
+    const { books } = await logApi({ do: "sql-find", server });
+    if (!books.length) throw new Error("This account sees no ShackAssistant logbooks on that server.");
+    $("log-sql-books").replaceChildren(...books.map((b) => {
+      const key = rcEl("button", { type: "button", textContent: b.contest ? "Contest" : "Open" });
+      if (b.contest) key.title = "ShackAssistant hands out the serial numbers of a contest: log in it from there";
+      key.onclick = inside(sqlBox, async () => {
+        $("log-sql-books").setAttribute("aria-busy", "true");
+        try {
+          logShowBooks(await logApi({ do: "sql-open", server, database: b.database }));
+        } finally { $("log-sql-books").removeAttribute("aria-busy"); }
+        sqlBox.close();
+        $("log-book").hidden = true;
+        logWipe();
+        await logFind();
+      });
+      key.dataset.off = b.contest ? "1" : "";
+      key.disabled = b.contest;
+      return rcEl("div", { className: "log-sql-book" }, rcEl("b", { textContent: b.name }), rcEl("span", { textContent: `${b.station || "no callsign"}, ${b.qsos} QSOs` }), key);
+    }));
+  });
+  $("log-sql-forget").onclick = inside(sqlBox, async () => {
+    const s = sql.elements;
+    logState = await logApi({ do: "sql-forget", server: `${s.host.value.trim().toLowerCase()}:${Number(s.port.value)}` });
+    sqlBox.close();
+    $("log-done").textContent = "The login of the server was removed from the Pi.";
+  });
+  $("log-sql-cancel").onclick = () => sqlBox.close();
   $("log-qrz-login").onclick = logQrzLogin;
   login.onsubmit = inside(qrzBox, async () => {
     logState = await logApi({ do: "qrz-login", username: login.elements.username.value, password: login.elements.password.value });
