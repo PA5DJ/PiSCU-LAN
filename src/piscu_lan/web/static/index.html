@@ -308,26 +308,37 @@
       <label title="Keep the TX frequency when you answer a station"><input type="checkbox" data-kept="hold"> Hold TX frequency</label>
       <label class="digi-contrast">Contrast <input type="range" id="digi-contrast" min="1" max="8" step="0.5"></label>
     </div>
-    <div class="digi-lists">
-      <div>
-        <h2>Band activity <label><input type="checkbox" id="digi-cq"> Only CQ and my call</label> <button type="button" id="digi-paint" class="rc-key">COLOURS</button> <button type="button" id="digi-clear" class="rc-key">CLEAR</button></h2>
+    <div class="digi-work">
+      <div class="digi-bar digi-acts">
+        <button type="button" id="digi-enable" class="rc-key">ENABLE TX</button>
+        <button type="button" id="digi-halt" class="rc-key" title="Off the air at once (Esc)">HALT TX</button>
+        <button type="button" id="digi-tune" class="rc-key" title="A steady tone, 15 seconds at most">TUNE</button>
+        <button type="button" id="digi-logkey" class="rc-key">LOG QSO</button>
+        <i></i>
+        <button type="button" id="digi-clear" class="rc-key" title="Empty the list of messages">CLEAR</button>
+        <button type="button" id="digi-paint" class="rc-key">COLOURS</button>
+        <button type="button" id="digi-psk" class="rc-key" title="Opens the map of pskreporter.info in a window of its own">PSK REPORTER</button>
+      </div>
+      <div class="digi-all">
+        <h2>Band activity <label><input type="checkbox" id="digi-cq"> Only CQ and my call</label></h2>
         <div id="digi-list" class="digi-list" tabindex="0" aria-label="Decoded messages">
           <table><thead><tr><th>UTC</th><th>dB</th><th>DT</th><th>Hz</th><th>Message</th><th>DXCC</th></tr></thead><tbody id="digi-rows"></tbody></table>
         </div>
       </div>
-      <div>
+      <div class="digi-rx">
         <h2>RX frequency and my QSO</h2>
         <div id="digi-mine" class="digi-list" tabindex="0" aria-label="Messages on the RX frequency, to me and from me">
           <table><thead><tr><th>UTC</th><th>dB</th><th>DT</th><th>Hz</th><th>Message</th><th>DXCC</th></tr></thead><tbody id="digi-mine-rows"></tbody></table>
         </div>
       </div>
-    </div>
-    <div class="digi-qso">
-      <div class="digi-keys-tx">
-        <button type="button" id="digi-enable" class="rc-key">ENABLE TX</button>
-        <button type="button" id="digi-halt" class="rc-key" title="Off the air at once (Esc)">HALT TX</button>
-        <button type="button" id="digi-tune" class="rc-key" title="A steady tone, 15 seconds at most">TUNE</button>
-        <button type="button" id="digi-logkey" class="rc-key">LOG QSO</button>
+      <div class="digi-power">
+        <label>TX audio <output id="digi-level-out"></output><input type="range" id="digi-level" min="0" max="100"></label>
+        <div id="digi-meters"></div>
+        <p id="digi-input" class="warning" hidden>The radio takes its DATA sound from another input. <button type="button" id="digi-usb" class="rc-key">Set DATA MOD to USB</button></p>
+        <label><input type="checkbox" data-kept="call_first"> Answer the first caller to my CQ</label>
+        <label><input type="checkbox" data-kept="auto_log"> Log without asking</label>
+        <label title="Your callsign, locator and what you hear become public on pskreporter.info"><input type="checkbox" data-kept="psk"> Report what I hear to PSK Reporter (public)</label>
+        <p id="digi-psk-note"></p>
       </div>
       <div class="digi-with">
         <label>DX call <input type="text" id="digi-dx" maxlength="20" autocomplete="off" spellcheck="false"></label>
@@ -338,16 +349,6 @@
         <label>Free text <input type="text" id="digi-free" maxlength="13" autocomplete="off" spellcheck="false" title="Sent instead of the 73 message, 13 characters at most"></label>
       </div>
       <div id="digi-messages" class="digi-messages" role="radiogroup" aria-label="Next message"></div>
-      <div class="digi-power">
-        <label>TX audio <output id="digi-level-out"></output><input type="range" id="digi-level" min="0" max="100"></label>
-        <div id="digi-meters"></div>
-        <p id="digi-input" class="warning" hidden>The radio takes its DATA sound from another input. <button type="button" id="digi-usb" class="rc-key">Set DATA MOD to USB</button></p>
-        <label><input type="checkbox" data-kept="call_first"> Answer the first caller to my CQ</label>
-        <label><input type="checkbox" data-kept="auto_log"> Log without asking</label>
-        <label title="Your callsign, locator and what you hear become public on pskreporter.info"><input type="checkbox" data-kept="psk"> Report what I hear to PSK Reporter (public)</label>
-        <p id="digi-psk-note"></p>
-        <button type="button" id="digi-psk" class="rc-key">Open PSK Reporter</button>
-      </div>
     </div>
     <p class="hint">Double-click a message to answer that station; a single click only moves the RX marker. Turn the TX audio up until the ALC meter just
       starts to move, and no further. Transmitting stops when you close this page; decoding goes on until you press STOP.</p>

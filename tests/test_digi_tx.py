@@ -297,7 +297,9 @@ def test_the_page_that_sends_is_gone(station, monkeypatch):
         answering.cancel()  # the browser does not answer any more
         begin = time.monotonic()
         await until(lambda: not d.radio.sessions.ptt.keyed)
-        assert time.monotonic() - begin < 1.0 and not d.enabled and "does not answer" in d.why
+        off = time.monotonic() - begin
+        await until(lambda: not d.enabled, 0.5)  # its task ends just after the PTT
+        assert off < 1.0 and "does not answer" in d.why
         page.alive = time.monotonic()
         await d.command(page, {"tx": 1})
         d.leave(page)  # its socket closed
