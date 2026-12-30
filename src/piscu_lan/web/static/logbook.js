@@ -471,3 +471,22 @@ addEventListener("DOMContentLoaded", () => {
     $("log-qso").close();
   };
 });
+
+// The page fetches the file itself: Chrome's own downloads refuse the Pi's certificate, also after the operator
+// accepted it for the page. This way a refusal is shown as well.
+for (const link of document.querySelectorAll("#logbook a[download]")) {
+  link.addEventListener("click", async (event) => {
+    event.preventDefault();
+    showError(null);
+    try {
+      const response = await fetch(link.href).catch(() => { throw new Error("The Pi does not answer."); });
+      if (response.status === 401) show("login");
+      if (!response.ok) throw new Error((await response.json()).error);
+      const url = URL.createObjectURL(await response.blob());
+      rcEl("a", { href: url, download: link.download }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      showError(error);
+    }
+  });
+}
