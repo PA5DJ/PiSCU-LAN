@@ -210,12 +210,13 @@ main() {
         done
     fi
     install -m 644 "$src"/deploy/piscu-lan{.service,-update.service,-update.path,-country.service,-country.path} \
-        "$src"/deploy/piscu-lan-{ssh,bluetooth,hotspot}.{service,path} /etc/systemd/system/
+        "$src"/deploy/piscu-lan-{ssh,clock,bluetooth,hotspot}.{service,path} /etc/systemd/system/
     install -D -m 755 "$src/deploy/piscu-lan-ssh.sh" /usr/local/sbin/piscu-lan-ssh
+    install -D -m 755 "$src/deploy/piscu-lan-clock.sh" /usr/local/sbin/piscu-lan-clock
     install -D -m 644 "$src/deploy/piscu-lan-watchdog.conf" /etc/systemd/system.conf.d/piscu-lan-watchdog.conf
     [ -n "$IMAGE" ] || systemctl daemon-reexec # reads the units and the watchdog setting
     systemctl enable --quiet piscu-lan piscu-lan-update.path piscu-lan-country.path piscu-lan-ssh.path \
-        piscu-lan-bluetooth.path piscu-lan-hotspot.path
+        piscu-lan-clock.path piscu-lan-bluetooth.path piscu-lan-hotspot.path
     echo "$commit" > "$APP/COMMIT"
     echo "$branch" > "$APP/BRANCH"
     if [ -n "$IMAGE" ]; then
@@ -225,7 +226,7 @@ main() {
     step 90 "Restart"
     systemctl restart piscu-lan
     systemctl restart piscu-lan-update.path piscu-lan-country.path piscu-lan-ssh.path \
-        piscu-lan-bluetooth.path piscu-lan-hotspot.path
+        piscu-lan-clock.path piscu-lan-bluetooth.path piscu-lan-hotspot.path
 
     echo
     if [ "$scope" = pio ] && [ ! -e /dev/pio0 ]; then

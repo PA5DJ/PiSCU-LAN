@@ -101,8 +101,58 @@ function openMenu(open) {
 }
 $("menu").addEventListener("click", () => openMenu(!document.querySelector("header").classList.contains("open")));
 
+// Status, Configuration and Log out are behind the gear, away from the pages that are used while operating.
+function openGear(open) {
+  $("gear-menu").hidden = !open;
+  $("gear").setAttribute("aria-expanded", String(open));
+}
+$("gear").addEventListener("click", () => openGear($("gear-menu").hidden));
+addEventListener("click", (event) => { if (!event.target.closest(".gear")) openGear(false); });
+addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || $("gear-menu").hidden) return;
+  openGear(false);
+  $("gear").focus();
+});
+
+// Every page but the RIG_PAGES ends rig control, so that is asked first: "stay", "tab" or "go".
+const hashPage = () => (location.hash === "#scope" ? "radio" : location.hash.slice(1));
+const hasControl = () => rigShown() && Boolean(rig?.control);
+
+function askLeave(what, go, tab) {
+  const box = $("leave");
+  if (box.open) return Promise.resolve("stay");
+  $("leave-text").textContent = `${what} ends rig control: the scope, the sound and FT8 or FT4 stop.` +
+    (tab ? " In a new tab it goes on." : "");
+  $("leave-go").textContent = go;
+  $("leave-tab").hidden = !tab;
+  box.returnValue = "stay";
+  box.showModal();
+  return new Promise((done) => box.addEventListener("close", () => done(box.returnValue), { once: true }));
+}
+
+let leaving = false; // the operator said yes
+
+async function mayOpen() {
+  if (leaving || !hasControl() || RIG_PAGES.includes(hashPage())) {
+    leaving = false;
+    return true;
+  }
+  const to = location.hash || "#home", here = RIG_PAGES.find((id) => !$(id).hidden);
+  history.replaceState(null, "", `#${here}`);
+  openGear(false);
+  const link = [...document.querySelectorAll("nav a")].find((a) => a.hash === to);
+  const choice = await askLeave(`Opening ${link?.textContent ?? "that page"}`, "Stop control and open", true);
+  if (choice === "tab") open(to, "_blank", "noopener");
+  if (choice === "go") {
+    leaving = true;
+    location.hash = to; // comes back here
+  }
+  return false;
+}
+
 function show(id) {
   openMenu(false);
+  openGear(false);
   if (document.fullscreenElement && id !== "radio") document.exitFullscreen().catch(() => {});
   if (id !== "radio") pttUp();
   if (!rigShown() || !RIG_PAGES.includes(id)) {
@@ -118,8 +168,9 @@ function show(id) {
   for (const section of document.querySelectorAll("main > section")) section.hidden = section.id !== id;
   $("nav").hidden = !PAGES.includes(id);
   // On the home page you first choose with a tile: the bar shows only Log out there.
-  for (const link of document.querySelectorAll("#nav a")) link.hidden = id === "home" || (link.hash === "#digi" && !hasDigi);
+  for (const link of document.querySelectorAll("#nav > a")) link.hidden = id === "home" || (link.hash === "#digi" && !hasDigi);
   $("subnav").hidden = !CONFIG.includes(id);
+  $("gear").toggleAttribute("aria-current", id === "status" || CONFIG.includes(id));
   for (const link of document.querySelectorAll("nav a"))
     link.toggleAttribute("aria-current", link.dataset.group === "config" ? CONFIG.includes(id) : link.hash === "#" + id);
 }
@@ -2207,7 +2258,7 @@ function showChanges(u) {
 }
 
 async function openPage() {
-  const hash = location.hash === "#scope" ? "radio" : location.hash.slice(1); // the scope is part of rig control
+  const hash = hashPage(); // the scope is part of rig control
   settings = await api("settings");
   document.querySelector('nav a[href="#bluetooth"]').hidden = !settings.has_bluetooth;
   const offered = PAGES.includes(hash) && (hash !== "bluetooth" || settings.has_bluetooth) && (hash !== "digi" || hasDigi);
@@ -2232,6 +2283,7 @@ async function openPage() {
     hardware = await api("devices");
     $("s-pinout").hidden = !hardware.board_method;
     if (hardware.board_method) drawHeader($("s-header"), hardware.wiring);
+    await showTime(true);
   } else if (page === "network") {
     $("network-page").append($("network-panel"));
     await showSsh();
@@ -2245,6 +2297,84 @@ async function openPage() {
     await update();
   }
 }
+
+// The Pi's clock. ``ahead``: how far this device is ahead of it (s), from the fastest of a few answers.
+async function askTime(times = 1) {
+  let best = null;
+  for (let i = 0; i < times; i++) {
+    const sent = performance.now(), t = await api("time"), took = performance.now() - sent;
+    if (!best || took < best.took) best = { ...t, took, ahead: Date.now() / 1000 - t.now };
+  }
+  return best;
+}
+
+const timeSpan = (s) => {
+  const a = Math.abs(s);
+  return a < 1 ? `${Math.round(a * 1000)} ms` : a < 100 ? `${a.toFixed(1)} s` : a < 7200 ? `${Math.round(a / 60)} minutes` :
+    a < 172800 ? `${Math.round(a / 3600)} hours` : `${Math.round(a / 86400)} days`;
+};
+
+let timeAhead = 0, timeTick = 0;
+
+async function showTime(first) {
+  const t = await askTime(3);
+  timeAhead = t.ahead;
+  const facts = [["Time on the Pi", ""], ["Set by", { network: `time server ${t.server}`.trim(), device: "a phone or computer" }[t.how] ?? "nothing yet"]];
+  if (t.how === "network") {
+    if (t.offset !== null) facts.push(["Last correction", timeSpan(t.offset)]);
+    facts.push(["Last check", `${timeSpan(Math.max(1, t.now - t.checked))} ago`]);
+  }
+  facts.push(["This device", Math.abs(t.ahead) < 0.1 ? "the same time" : `${timeSpan(t.ahead)} ${t.ahead > 0 ? "ahead of" : "behind"} the Pi`]);
+  $("time-facts").replaceChildren(...facts.flatMap(([name, value]) => [rcEl("dt", { textContent: name }), rcEl("dd", { textContent: value })]));
+  const tick = () => {
+    if ($("settings").hidden) return clearInterval(timeTick);
+    $("time-facts").children[1].textContent = `${new Date(Date.now() - timeAhead * 1000).toISOString().slice(0, 19).replace("T", " ")} UTC`;
+  };
+  clearInterval(timeTick);
+  timeTick = setInterval(tick, 250);
+  tick();
+  $("time-device").disabled = t.how === "network";
+  $("time-hint").textContent = t.how === "network" ? "" :
+    "Without internet the Pi does not know the time after a start. FT8 and FT4 need it right within a second: check that this device has the right time.";
+  if (first) {
+    $("time-server").value = t.own;
+    $("time-state").textContent = "";
+  }
+  return t;
+}
+
+async function setDeviceTime() {
+  await api("time", { shift: (await askTime(5)).ahead });
+  for (let i = 0; i < 10; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    if ((await api("time")).how) return;
+  }
+  throw new Error("The Pi did not change its clock.");
+}
+
+$("time-device").addEventListener("click", () => run($("time-device"), async () => {
+  try {
+    await setDeviceTime();
+    $("time-state").textContent = "The clock is set.";
+  } finally {
+    setTimeout(() => showTime().catch(showError)); // after run() enabled the button again
+  }
+}));
+
+onSubmit($("time"), async () => {
+  $("time-state").textContent = "";
+  const server = $("time-server").value.trim(), before = (await api("time")).checked;
+  await api("time", { server });
+  $("time-state").textContent = "Saved. Asking the time…";
+  let t;
+  for (let i = 0; i < 15; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    t = await showTime();
+    if (t.how === "network" && t.checked !== before && t.server) break;
+  }
+  $("time-state").textContent = t.how !== "network" ? "Saved, but no time server has answered yet." :
+    server && t.server !== server ? `Saved, but ${server} did not answer: the time comes from ${t.server}.` : "Saved.";
+});
 
 async function showSsh() {
   const s = await api("ssh");
@@ -2287,6 +2417,7 @@ $("start-update").addEventListener("click", () => run($("start-update"), async (
   await followUpdate();
 }));
 $("logout").addEventListener("click", () => run($("logout"), async () => {
+  if (hasControl() && (await askLeave("Logging out", "Stop control and log out", false)) !== "go") return;
   await api("logout", {});
   await start();
 }));
@@ -2302,9 +2433,9 @@ for (const section of [$("login"), $("code")]) {
 
 // The Update link blinks while GitHub has a version this Pi has not installed.
 function showUpdateWaits(waits) {
-  for (const link of [document.querySelector('#subnav a[href="#update"]'), $("config-link")]) {
+  for (const link of [document.querySelector('#subnav a[href="#update"]'), $("config-link"), $("gear")]) {
     link.classList.toggle("waiting", waits);
-    link.title = waits ? "A new version is ready" : "";
+    link.title = waits ? "A new version is ready" : link.getAttribute("aria-label") ?? "";
   }
 }
 
@@ -2359,6 +2490,6 @@ async function start() {
 
 for (const select of document.querySelectorAll("[data-models]")) select.append(...MODELS.map((m) => new Option(m)));
 for (const select of document.querySelectorAll("[data-bauds]")) select.append(...BAUDS.map((b) => new Option(b)));
-addEventListener("hashchange", () => start().catch(showError));
+addEventListener("hashchange", async () => { if (await mayOpen()) start().catch(showError); });
 setInterval(() => api("state").then((state) => showUpdateWaits(Boolean(state.update)), () => {}), 15 * 60 * 1000);
 start().catch((error) => { $("loading").hidden = true; showError(error); });

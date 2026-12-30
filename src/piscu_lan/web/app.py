@@ -27,7 +27,7 @@ from dataclasses import replace
 from importlib.resources import files
 from pathlib import Path
 
-from .. import __version__, detect, settings, ssh
+from .. import __version__, clock, detect, settings, ssh
 from ..bluetooth import BluetoothError
 from ..config import Config, ConfigError, parse
 from ..hotspot import ADDRESS, INTERVAL, Hotspot
@@ -961,6 +961,24 @@ class WebApp:
                 log.exception("Wi-Fi hotspot")
             await asyncio.sleep(INTERVAL)
 
+    # ----------------------------------------------------------------- clock
+
+    async def get_time(self, request: Request) -> Response:
+        return Response.json(await asyncio.to_thread(clock.state))
+
+    async def set_time(self, request: Request) -> Response:
+        data = request.json()
+        try:
+            if "server" in data:
+                clock.use_server(data["server"])
+                log.info("time server: %s", data["server"] or "the standard ones")
+            else:
+                clock.shift(data.get("shift"))
+                log.info("clock set from the web interface: %+.3f s", data["shift"])
+        except clock.ClockError as exc:
+            raise HttpError(400, str(exc)) from None
+        return Response.json({"ok": True})
+
     # ------------------------------------------------------------------- SSH
 
     async def get_ssh(self, request: Request) -> Response:
@@ -1115,6 +1133,8 @@ class WebApp:
         ("POST", "/api/wifi/forget"): ("wifi_forget", False),
         ("POST", "/api/wifi/country"): ("wifi_country", False),
         ("POST", "/api/hotspot"): ("set_hotspot", False),
+        ("GET", "/api/time"): ("get_time", False),
+        ("POST", "/api/time"): ("set_time", False),
         ("GET", "/api/ssh"): ("get_ssh", False),
         ("POST", "/api/ssh"): ("set_ssh", False),
         ("GET", "/api/bluetooth"): ("get_bluetooth", False),

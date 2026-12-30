@@ -8,6 +8,7 @@ from array import array
 
 import pytest
 
+from piscu_lan import clock
 from piscu_lan.web import digi, digi_tx, waterfall
 from piscu_lan.web.audio import AudioHub, Refused
 from piscu_lan.web.digi_qso import CQ, Qso, take_apart
@@ -177,7 +178,7 @@ def station(tmp_path, monkeypatch):
     monkeypatch.setitem(digi.MODES, "FT8", (2.0, ((1.0, ("-8",)),), 1))
     monkeypatch.setitem(digi.LATE, "FT8", 0.9)
     monkeypatch.setitem(WAVE, "FT8", (160, 2.0, 79, 20))  # 0.79 s
-    monkeypatch.setattr(digi, "CLOCK_SET", tmp_path)
+    monkeypatch.setattr(clock, "SYNCHRONIZED", tmp_path)
     radio, rig = Radio(), {"hz": 14_074_000, "mode": "C", "why": ""}
     log = Logbook(tmp_path / "logbook.db")
     log.open()

@@ -32,7 +32,7 @@ from collections.abc import Awaitable, Callable
 from operator import mul
 from pathlib import Path
 
-from .. import detect
+from .. import clock, detect
 from ..server.udp import ScuLanServer
 from . import digi_qso, digi_tx, dxcc, logbook
 from .audio import AudioHub, Refused
@@ -42,8 +42,6 @@ log = logging.getLogger(__name__)
 
 #: Where the installer unpacks jt9 and the libraries it needs.
 FOLDER = Path("/opt/piscu-lan/ft8")
-#: systemd-timesyncd makes this file once the clock was set over the network.
-CLOCK_SET = Path("/run/systemd/timesync/synchronized")
 RATE = 12000  # what jt9 takes
 CHUNK = 0.01  # s of sound per call from the server
 #: The band that is searched (Hz), and how far the parts overlap: a signal is 50 (FT8) or 83 Hz (FT4) wide.
@@ -234,7 +232,7 @@ class Digi:
             "type": "state",
             "mode": self.mode,
             "problem": self.problem(),
-            "clock": CLOCK_SET.exists(),
+            "clock": clock.is_set(),
             "sound": time.monotonic() - self._heard < SILENCE,
             **self.kept,
             "station": self._station(),
@@ -405,8 +403,8 @@ class Digi:
             raise ValueError("choose FT8 or FT4 first")
         if self._station() is None:
             raise ValueError("make a logbook first: your callsign and locator come from it")
-        if not CLOCK_SET.exists():
-            raise ValueError("the Pi's clock has not been set over the internet: no transmitting")
+        if not clock.is_set():
+            raise ValueError("the Pi's clock has not been set: no transmitting")
         rig = self._rig()
         if rig["why"]:
             raise Refused(rig["why"])

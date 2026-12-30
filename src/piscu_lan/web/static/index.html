@@ -20,9 +20,14 @@
     <a href="#radio">Rig control</a>
     <a href="#digi">FT8 / FT4</a>
     <a href="#logbook">Logbook</a>
-    <a href="#status">Status</a>
-    <a href="#settings" id="config-link" data-group="config">Configuration</a>
-    <button id="logout" type="button">Log out</button>
+    <div class="gear">
+      <button id="gear" type="button" aria-label="Status, configuration and log out" title="Status, configuration and log out" aria-expanded="false" aria-controls="gear-menu">&#9881;&#65038;</button>
+      <div id="gear-menu" hidden>
+        <a href="#status">Status</a>
+        <a href="#settings" id="config-link" data-group="config">Configuration</a>
+        <button id="logout" type="button">Log out</button>
+      </div>
+    </div>
   </nav>
 </header>
 <main>
@@ -284,6 +289,7 @@
       <select id="digi-band" aria-label="Go to an FT8 or FT4 frequency"></select>
       <output id="digi-dial"></output>
       <output id="digi-clock"></output>
+      <button type="button" id="digi-set-clock" class="rc-key" hidden>Set the Pi's clock from this device</button>
       <span id="digi-station"></span>
     </div>
     <p id="digi-status" role="status"></p>
@@ -441,10 +447,19 @@
       <p class="hint">Saving ends a running connection and starts again with the new settings.</p>
     </form>
     <div class="frames">
+      <form id="time" class="frame wide">
+        <h2>Time</h2>
+        <dl id="time-facts"></dl>
+        <p id="time-state" role="status"></p>
+        <label>Time server of your own <input id="time-server" maxlength="253" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="none"></label>
+        <p class="hint">Not needed with internet. Without it, for example your router. The standard servers on the internet are used when it does not answer.</p>
+        <footer><button>Save</button><button type="button" id="time-device" class="plain">Use the time of this device</button></footer>
+        <p id="time-hint" class="hint"></p>
+      </form>
       <div class="frame wide">
         <h2>Start over</h2>
         <p>Back to the standard settings, and through the wizard again. All users and their passwords are removed.
-          The network settings and Bluetooth pairings stay.</p>
+          The network settings, the time server and Bluetooth pairings stay.</p>
         <footer><button type="button" id="reset" class="plain">Reset to defaults</button></footer>
       </div>
     </div>
@@ -606,6 +621,17 @@
     </div>
   </section>
 </main>
+    <dialog id="leave" aria-labelledby="leave-title">
+      <form method="dialog">
+        <h2 id="leave-title">You are controlling the radio</h2>
+        <p id="leave-text"></p>
+        <div class="rc-warn-keys">
+          <button type="submit" value="stay" autofocus>Stay here</button>
+          <button type="submit" value="tab" id="leave-tab">Open in a new tab</button>
+          <button type="submit" value="go" class="rc-warn-go" id="leave-go"></button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="rc-warn" aria-labelledby="rc-warn-title">
       <form method="dialog">
         <h2 id="rc-warn-title">⚠ The radio will transmit</h2>

@@ -238,13 +238,14 @@ function digiShow() {
   }
   const warn = !digi ? "" : digi.problem || (digi.why ? `Transmitting stopped: ${digi.why}.` : "") ||
     (mode && !digi.sound ? "No sound from the radio." : "") ||
-    (mode && !digi.clock ? "The Pi's clock has not been set over the internet: decoding needs it right within 1 to 2 seconds." : "");
+    (mode && !digi.clock ? "The Pi's clock has not been set, and decoding needs it right within a second." : "");
   status.classList.toggle("warn", Boolean(warn));
   const next = digi?.waiting ? "" : digi?.messages?.[digi.step]; // changed too late for this slot
   status.classList.toggle("sending", Boolean(digi?.sending || digi?.tuning));
   status.textContent = !digi ? "Connecting…" : digi.tuning ? "Transmitting a tuning tone" :
     digi.sending ? `Transmitting: ${digi.sending}${next && next !== digi.sending ? ` (next: ${next})` : ""}` : warn || (!mode ? "Choose FT8 or FT4 to start decoding." :
     digi.last || `Listening for ${mode}: the first whole slot is being recorded.`);
+  $("digi-set-clock").hidden = !digi || digi.clock !== false;
   if (!digi || digi.rx_hz === undefined) return;
   const station = $("digi-station");
   station.replaceChildren(digi.station ? `${digi.station.call} ${digi.station.locator}` : rcEl("a", { href: "#logbook", textContent: "Make a logbook with your callsign to transmit" }));
@@ -315,6 +316,7 @@ function digiRig() {
 }
 
 addEventListener("DOMContentLoaded", () => {
+  $("digi-set-clock").onclick = () => run($("digi-set-clock"), setDeviceTime);
   $("digi-start").onclick = () => $("rc-start").click();
   for (const key of document.querySelectorAll("#digi [data-mode]"))
     key.onclick = () => { showError(null); digiSend({ mode: key.dataset.mode }); };
