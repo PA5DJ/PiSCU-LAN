@@ -66,6 +66,26 @@ fan_overlay() {
         "$begin" "dtoverlay=pwm,pin=13,func=4" "dtoverlay=pwm,pin=13,func=4" "dtoverlay=pwm,pin=13,func=4" "$end" >> "$config"
 }
 
+# FT8 and FT4 (a trial), only on a Pi 4 or later: jt9 of WSJT-X and the libraries that Pi OS Lite lacks,
+# unpacked in a folder of their own and not installed. To remove: rm -r /opt/piscu-lan/ft8
+ft8_decoder() { # model
+    [[ $1 =~ ^Raspberry\ Pi\ (Compute\ Module\ )?([0-9]+) ]] && [ "${BASH_REMATCH[2]}" -ge 4 ] || return 0
+    [ ! -x "$APP/ft8/usr/bin/jt9" ] || return 0
+    mkdir "$WORK/debs" "$WORK/ft8"
+    if ! (cd "$WORK/debs" && apt-get download -q wsjtx libqt5core5t64 libgfortran5 libhamlib4t64); then
+        echo "The FT8 decoder could not be downloaded; the rest works without it."
+        return 0
+    fi
+    local deb
+    for deb in "$WORK"/debs/*.deb; do dpkg-deb -x "$deb" "$WORK/ft8"; done
+    if LD_LIBRARY_PATH=$(echo "$WORK"/ft8/usr/lib/*-linux-gnu) ldd "$WORK/ft8/usr/bin/jt9" | grep "not found"; then
+        echo "The FT8 decoder lacks these libraries; the rest works without it."
+        return 0
+    fi
+    rm -rf "$APP/ft8"
+    cp -r "$WORK/ft8" "$APP/ft8"
+}
+
 # The branch this Pi follows: PISCU_BRANCH, else the one it followed so far, else main.
 follow_branch() {
     local b=${PISCU_BRANCH:-}
@@ -140,6 +160,10 @@ main() {
     install -m 755 "$WORK/piscu-acc-pio" "$APP/bin/"
     scope_overlay "$src" "$scope"
     fan_overlay
+    if [ -z "$IMAGE" ]; then
+        step 75 "FT8 decoder"
+        ft8_decoder "$model"
+    fi
     install -m 755 "$src/deploy/install.sh" "$APP/install.sh"
 
     step 80 "Configuration"

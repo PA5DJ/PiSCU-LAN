@@ -104,6 +104,7 @@ function show(id) {
   clearTimeout(timer);
   closeSocket();
   closeRig();
+  digiClose();
   soundStop();
   $("loading").hidden = true;
   for (const section of document.querySelectorAll("main > section")) section.hidden = section.id !== id;
@@ -755,6 +756,7 @@ function rigConnect() {
     if (m.type === "hello") {
       rig = { model: m.model, values: m.values, user: m.user, refused: m.refused, control: m.control, swr: m.swr };
       rcBuild();
+      digiPage(m.digi);
     } else if (m.type === "state" && rig) {
       Object.assign(rig.values, m.values);
       rig.user = m.user;
@@ -1430,6 +1432,7 @@ function rcShow() {
     "View only. Start control to operate the radio.";
   for (const view of rigViews) view();
   rcSwrShow();
+  digiBands();
 }
 
 $("rc-start").onclick = () => {
@@ -2109,7 +2112,8 @@ onSubmit($("user-add"), async () => {
 });
 
 const UPDATE_STEPS = { Start: "Starting", Packages: "Installing system packages", "Download from GitHub": "Downloading PiSCU-LAN",
-  Program: "Installing PiSCU-LAN", "Scope reader": "Building the scope reader", Configuration: "Saving the configuration",
+  Program: "Installing PiSCU-LAN", "Scope reader": "Building the scope reader",
+  "FT8 decoder": "Fetching the FT8 decoder", Configuration: "Saving the configuration",
   Restart: "Restarting PiSCU-LAN" };
 
 // Follows a running update until it ends. PiSCU-LAN itself restarts meanwhile.

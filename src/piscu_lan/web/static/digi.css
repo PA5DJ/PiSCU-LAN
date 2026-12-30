@@ -1,0 +1,24 @@
+/* The FT8 / FT4 window (a trial). */
+.digi { padding: 8px 10px; margin: -2px 0 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; font-size: 14px; }
+.digi-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.digi-bar .rc-key { min-height: 34px; min-width: 58px; padding: 4px 12px; font-weight: 700; }
+.digi-bar label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; font-size: 13px; }
+.digi-bar :is(select, input[type="text"]) { width: auto; min-height: 34px; margin: 0; padding: 4px 8px; font-size: 14px; }
+.digi-bar input[type="text"] { width: 110px; text-transform: uppercase; }
+.digi-bar input[type="checkbox"] { width: 18px; min-width: 0; height: 18px; min-height: 0; margin: 0; }
+#digi-status { margin: 6px 0 4px; }
+#digi-status.warn { color: var(--warn); font-weight: 600; }
+.digi-slot { height: 4px; background: var(--line); }
+.digi-slot i { display: block; height: 100%; width: 0; background: var(--accent); }
+.digi-list { height: 300px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); background: var(--bg); }
+.digi-list table { display: table; width: 100%; max-width: none; margin: 0; border-collapse: collapse; font: 14px/1.5 ui-monospace, Consolas, monospace; }
+.digi-list :is(th, td) { padding: 1px 8px; border: 0; text-align: right; white-space: nowrap; }
+.digi-list th { position: sticky; top: 0; background: var(--title); font-size: 12px; }
+.digi-list :is(th, td):last-child { width: 100%; text-align: left; }
+.digi-list tr.first td { border-top: 1px solid var(--line); }
+.digi-list tr.cq td:last-child { color: var(--good); font-weight: 700; }
+.digi-list tr.me td { background: #c62828; color: #fff; font-weight: 700; }
+.digi-list.cq-only tbody tr:not(.cq, .me) { display: none; }
+@media (max-width: 600px) { .digi-list :is(th, td):nth-child(3) { display: none; } .digi-list :is(th, td) { padding: 1px 5px; } }
+/* On a phone the keys above are one row of four: this one goes under them. */
+@media (max-width: 760px) { #radio .rc-control #rc-digi { flex: 1 1 100%; } }

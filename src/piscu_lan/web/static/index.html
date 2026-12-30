@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="digi.css">
 <script src="theme.js"></script>
 </head>
 <body>
@@ -206,6 +207,7 @@
       <button type="button" id="rc-sound" class="rc-key">SOUND</button>
       <label class="rc-volume">Volume <input type="range" id="rc-volume" min="0" max="150" value="80"></label>
       <button type="button" id="rc-mic" class="rc-key" aria-expanded="false" aria-controls="rc-mic-panel">MIC</button>
+      <button type="button" id="rc-digi" class="rc-key" aria-expanded="false" aria-controls="digi" hidden>FT8 / FT4</button>
       <p id="rc-status" role="status"></p>
     </div>
     <div id="rc-mic-panel" class="rc-mic" hidden>
@@ -225,6 +227,27 @@
       </fieldset>
       <p class="hint">Aim for peaks around −6 dBFS when you speak; red means clipping. Off is best for SSB: the radio's
         own MIC gain, processor and EQ are under TX. TEST opens the microphone without transmitting.</p>
+    </div>
+    <div id="digi" class="digi" hidden>
+      <div class="digi-bar">
+        <button type="button" class="rc-key" data-mode="FT8">FT8</button>
+        <button type="button" class="rc-key" data-mode="FT4">FT4</button>
+        <button type="button" class="rc-key" data-mode="">STOP</button>
+        <select id="digi-band" aria-label="Go to an FT8 or FT4 frequency"></select>
+        <label>My call <input type="text" id="digi-call" maxlength="11" autocomplete="off" spellcheck="false"></label>
+        <label><input type="checkbox" id="digi-cq"> Only CQ and my call</label>
+        <button type="button" id="digi-clear" class="rc-key">CLEAR</button>
+      </div>
+      <p id="digi-status" role="status"></p>
+      <div class="digi-slot" aria-hidden="true"><i id="digi-slot"></i></div>
+      <div id="digi-list" class="digi-list" tabindex="0" aria-label="Decoded messages">
+        <table>
+          <thead><tr><th>UTC</th><th>dB</th><th>DT</th><th>Hz</th><th>Message</th></tr></thead>
+          <tbody id="digi-rows"></tbody>
+        </table>
+      </div>
+      <p class="hint">Receiving only, for now. The Pi keeps decoding when you close this page, until you press STOP.
+        Use DATA-U and a filter of 3000 Hz or wider, or you only see part of the band.</p>
     </div>
     <div class="rc-scopebar">
       <div id="rc-view" class="rc-view" role="group" aria-label="Scopes shown" hidden></div>
@@ -475,6 +498,7 @@
   </section>
 </main>
 <p id="credits">Developed by Björn Pasteuning PA5DJ, <a href="https://www.ham4life.com" target="_blank" rel="noopener noreferrer">www.ham4life.com</a>, <a href="https://www.pa5dj.nl" target="_blank" rel="noopener noreferrer">www.pa5dj.nl</a></p>
+<script src="digi.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

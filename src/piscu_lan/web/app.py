@@ -40,6 +40,7 @@ from . import tls
 from .http import HttpError, Request, Response, Upgrade, WebSocket, serve
 from .audio import AudioHub
 from .audio import Refused as PttRefused
+from .digi import Digi
 from .rig import RigLink
 
 log = logging.getLogger(__name__)
@@ -68,7 +69,7 @@ SCOPE_HEAD = struct.Struct(">IIIIBBBxI")
 SCOPE_MODE_CODES = {"CENTER": 1, "CURSOR": 2, "FIX": 3}
 #: How often the socket looks for a new scope frame (s).
 SCOPE_PUSH_WAIT = 0.02
-#: Web sockets open at once, from all browsers together (the radio page opens three: scope, panel, sound).
+#: Web sockets open at once, from all browsers together (the radio page opens four: scope, panel, sound, FT8).
 MAX_SOCKETS = 12
 #: The radio panel is told what changed this often (s).
 RIG_PUSH = 0.1
@@ -76,6 +77,8 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/digi.js": ("digi.js", "text/javascript; charset=utf-8"),
+    "/digi.css": ("digi.css", "text/css; charset=utf-8"),
     "/microphone.js": ("microphone.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
 }
@@ -185,6 +188,7 @@ class WebApp:
         self.sockets: set[WebSocket] = set()
         self.rig = RigLink(lambda: self.server, lambda: self.config.radio.model)
         self.audio = AudioHub(lambda: self.server, self._may_transmit)
+        self.digi = Digi(lambda: self.server)
 
     @property
     def new(self) -> bool:
@@ -260,6 +264,7 @@ class WebApp:
             self._http.close()
         for ws in list(self.sockets):
             await ws.close(1001)
+        await self.digi.stop()
         await self._stop_server()
         logging.getLogger().removeHandler(self.log)
 
@@ -561,7 +566,7 @@ class WebApp:
 
     async def rig_socket(self, request: Request) -> Upgrade:
         """The radio panel. Sends {"type": "hello", "model": ..., "values": ..., "user": ..., "refused": ...,
-        "control": ..., "swr": ...} once, then {"type": "state", "values": what changed, "user": who else has the radio,
+        "control": ..., "swr": ..., "digi": whether this Pi can do FT8 and FT4} once, then {"type": "state", "values": what changed, "user": who else has the radio,
         "refused": the client last turned away because the panel has the radio, "control": the web user who
         started control, "" when the panel only shows, "swr": the SWR warning (RigLink.swr) or null} when
         something changed.
@@ -594,7 +599,8 @@ class WebApp:
                 sent = dict(self.rig.state.values)
                 user, refused, control, swr = self.rig.user, self.rig.refused, self.rig.controller, self.rig.swr
                 await ws.send(json.dumps({"type": "hello", "model": self.rig.model.info(), "values": sent,
-                                          "user": user, "refused": refused, "control": control, "swr": swr}))
+                                          "user": user, "refused": refused, "control": control, "swr": swr,
+                                          "digi": self.digi.supported}))
                 while self._logged_in(request) and not listening.done():
                     try:
                         await asyncio.wait_for(ws.closed.wait(), RIG_PUSH)
@@ -616,6 +622,55 @@ class WebApp:
                 await asyncio.gather(listening, return_exceptions=True)
                 self.sockets.discard(ws)
                 await self.rig.close(name)
+
+        return Upgrade(run)
+
+    async def digi_socket(self, request: Request) -> Upgrade:
+        """FT8 and FT4 (web/digi.py). Sends {"type": "state", "mode": ..., "problem": ..., "clock": ...,
+        "sound": ..., "now": the Pi's time} at the start and when it changes, {"type": "messages", ...} with
+        those decoded earlier, then each {"type": "message", ...} and {"type": "slot", ...} as they come.
+        Takes {"mode": "FT8", "FT4" or ""}. It keeps decoding when the page closes."""
+        if not request.same_origin():
+            raise HttpError(403, "another site")
+        if len(self.sockets) >= MAX_SOCKETS:
+            raise HttpError(503, "too many open pages")
+
+        async def listen(ws: WebSocket) -> None:
+            while True:
+                message = await ws.receive()
+                if not self._logged_in(request):
+                    return
+                try:
+                    data = json.loads(message)
+                    if not isinstance(data, dict) or not isinstance(data.get("mode"), str):
+                        raise ValueError("a mode expected")
+                    await self.digi.set_mode(data["mode"])
+                except (TypeError, ValueError) as exc:
+                    await ws.send(json.dumps({"type": "error", "text": str(exc)}))
+
+        async def run(ws: WebSocket) -> None:
+            self.sockets.add(ws)
+            page = self.digi.join()
+            listening = asyncio.create_task(listen(ws), name="digi-listen")
+            sent = None
+            try:
+                await ws.send(json.dumps({"type": "messages", "messages": list(self.digi.messages)}))
+                while self._logged_in(request) and not listening.done():
+                    if (state := self.digi.state()) != sent:
+                        sent = state
+                        await ws.send(json.dumps(state | {"now": time.time()}))
+                    try:
+                        await ws.send(json.dumps(await asyncio.wait_for(page.get(), 0.3)))
+                    except TimeoutError:
+                        if ws.closed.is_set():
+                            return
+                if not ws.closed.is_set():
+                    await ws.close(4001, "log in first")
+            finally:
+                listening.cancel()
+                await asyncio.gather(listening, return_exceptions=True)
+                self.digi.leave(page)
+                self.sockets.discard(ws)
 
         return Upgrade(run)
 
@@ -965,6 +1020,7 @@ class WebApp:
         ("GET", "/api/ws/scope"): ("scope_socket", False),
         ("GET", "/api/ws/rig"): ("rig_socket", False),
         ("GET", "/api/ws/audio"): ("audio_socket", False),
+        ("GET", "/api/ws/digi"): ("digi_socket", False),
         ("GET", "/api/devices"): ("devices", False),
         ("POST", "/api/find-radio"): ("find_radio", False),
         ("GET", "/api/settings"): ("get_settings", False),
