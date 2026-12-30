@@ -17,9 +17,11 @@
 .digi input[type="range"] { padding: 0; border: 0; background: none; accent-color: #1e78d2; }
 .digi-contrast input { width: 110px; }
 .digi-keys { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 13px; }
-#digi-status { margin: 6px 0 4px; min-height: 1.5em; }
+/* As high with every text, so that nothing under it moves when transmitting begins and ends. */
+#digi-status { box-sizing: border-box; min-height: 26px; margin: 6px 0 4px; padding: 2px 8px; line-height: 22px; }
+#digi-status:not(.warn) { height: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #digi-status.warn { color: var(--warn); font-weight: 600; }
-#digi-status.sending { padding: 2px 8px; background: #c62828; color: #fff; font-weight: 700; }
+#digi-status.sending { background: #c62828; color: #fff; font-weight: 700; }
 .digi-slot { height: 4px; background: var(--line); }
 .digi-slot i { display: block; height: 100%; width: 0; background: var(--accent); }
 .digi-fall { position: relative; margin-top: 6px; border: 1px solid var(--line); overflow: hidden; cursor: crosshair; background: #04141a; }
@@ -36,11 +38,13 @@
 .digi-list table { display: table; width: 100%; max-width: none; margin: 0; border-collapse: collapse; font: 14px/1.5 ui-monospace, Consolas, monospace; }
 .digi-list :is(th, td) { padding: 1px 8px; border: 0; text-align: right; white-space: nowrap; }
 .digi-list th { position: sticky; top: 0; background: var(--title); font-size: 12px; }
-.digi-list :is(th, td):last-child { width: 100%; text-align: left; }
+.digi-list :is(th, td):nth-child(n + 5) { text-align: left; }
+.digi-list :is(th, td):last-child { width: 100%; }
+.digi-list td:last-child { color: var(--soft); }
 .digi-list tbody tr { cursor: pointer; }
 .digi-list tr.first td { border-top: 1px solid var(--line); }
-.digi-list tr.cq td:last-child { color: var(--good); }
-.digi-list tr.new td:last-child { font-weight: 700; }
+.digi-list tr.cq td:nth-child(5) { color: var(--good); }
+.digi-list tr.new td:nth-child(5) { font-weight: 700; }
 .digi-list tr.tx td { background: light-dark(#ffe58a, #6b5600); color: light-dark(#000, #fff); }
 .digi-list tr.me td { background: #c62828; color: #fff; font-weight: 700; }
 .digi-list.cq-only tbody tr:not(.cq, .me, .tx) { display: none; }
@@ -53,6 +57,7 @@
 .digi .digi-with :is(input, select) { width: 100%; }
 .digi-messages { display: grid; gap: 4px; align-content: start; }
 .digi-messages .rc-key { display: flex; gap: 12px; text-align: left; }
+.digi-messages .rc-key.air { background: #d22828; border-color: #8a1010; color: #fff; }
 .digi-messages span { overflow: hidden; text-overflow: ellipsis; font-family: ui-monospace, Consolas, monospace; }
 .digi-power { display: grid; gap: 8px; align-content: start; }
 .digi-power label:first-child { display: grid; grid-template-columns: auto auto minmax(0, 1fr); }
@@ -62,6 +67,7 @@
 @media (max-width: 760px) {
   main:has(> #digi:not([hidden])) { padding: 8px 8px 60px; }
   .digi-lists, .digi-qso { grid-template-columns: minmax(0, 1fr); }
+  #digi-status, #digi-status:not(.warn) { height: auto; min-height: 48px; white-space: normal; }
   .digi-list { height: 240px; }
   .digi-list :is(th, td) { padding: 1px 5px; }
   .digi-list :is(th, td):nth-child(3) { display: none; }

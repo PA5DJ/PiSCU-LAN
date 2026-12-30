@@ -86,6 +86,16 @@ ft8_decoder() { # model
     cp -r "$WORK/ft8" "$APP/ft8"
 }
 
+# The names of the DXCC entities behind the decoded messages; without the list they are left out.
+country_list() {
+    [ -x "$APP/ft8/usr/bin/jt9" ] && [ ! -s "$APP/ft8/cty.dat" ] || return 0
+    mkdir "$WORK/cty"
+    if ! (cd "$WORK/cty" && apt-get download -q hamradio-files && dpkg-deb -x hamradio-files*.deb . &&
+        install -m 644 usr/share/hamradio-files/cty.dat "$APP/ft8/cty.dat"); then
+        echo "The list of DXCC entities could not be downloaded; the rest works without it."
+    fi
+}
+
 # The branch this Pi follows: PISCU_BRANCH, else the one it followed so far, else main.
 follow_branch() {
     local b=${PISCU_BRANCH:-}
@@ -163,6 +173,7 @@ main() {
     if [ -z "$IMAGE" ]; then
         step 75 "FT8 decoder"
         ft8_decoder "$model"
+        country_list
     fi
     install -m 755 "$src/deploy/install.sh" "$APP/install.sh"
 

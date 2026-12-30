@@ -62,6 +62,11 @@ class Wave:
         self.total = count * self.n
         self.at = self.first = min(skip, self.total)
 
+    def change(self, tones: list[int]) -> None:
+        """Another message from the next symbol on: where it would have been by now."""
+        k = self.at // self.n + 3  # up to here the tones are in the symbol that is made now
+        self._tones[k:] = (tones[:1] + tones + tones[-1:])[k:]
+
     def read(self, count: int) -> array:
         """The next samples (S16), empty at the end."""
         out = array("h")

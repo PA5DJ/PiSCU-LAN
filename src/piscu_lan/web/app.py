@@ -740,7 +740,7 @@ class WebApp:
 
     async def log_export(self, request: Request) -> Response:
         try:
-            text = await asyncio.to_thread(self.logbook.export)
+            text = await asyncio.to_thread(self.logbook.export, not request.path.endswith("shackassistant.adi"))
         except LogError as exc:
             raise HttpError(400, str(exc)) from None
         return Response(text.encode("ascii", "replace"), 200, "application/octet-stream",
@@ -1096,6 +1096,7 @@ class WebApp:
         ("GET", "/api/ws/digi"): ("digi_socket", False),
         ("POST", "/api/logbook"): ("log_request", False),
         ("GET", "/api/logbook.adi"): ("log_export", False),
+        ("GET", "/api/logbook-shackassistant.adi"): ("log_export", False),
         ("GET", "/api/devices"): ("devices", False),
         ("POST", "/api/find-radio"): ("find_radio", False),
         ("GET", "/api/settings"): ("get_settings", False),

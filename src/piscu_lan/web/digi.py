@@ -28,13 +28,13 @@ import time
 import wave
 from array import array
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from operator import mul
 from pathlib import Path
 
 from .. import detect
 from ..server.udp import ScuLanServer
-from . import digi_qso, digi_tx, logbook
+from . import digi_qso, digi_tx, dxcc, logbook
 from .audio import AudioHub, Refused
 from .waterfall import Waterfall
 
@@ -61,6 +61,9 @@ SILENCE = 2.0
 TX_LOW, TX_HIGH = 200, 2900
 #: Enabled in our own slot: it still starts when no more than this much of the message is lost (s).
 LATE = {"FT8": 4.0, "FT4": 1.5}
+#: Until this long after the start of the slot another message replaces the one on the air (s): measured with
+#: jt9, it still reads the new one at -14 dB after 6 s in FT8, at -11 dB after 2.5 s in FT4. Later the one on the air is finished, and the other one goes in our next slot.
+CHANGE = {"FT8": 5.5, "FT4": 2.2}
 #: Transmitting ends when the page that enabled it does not answer for this long (s).
 DRIVER_GONE = 5.0
 #: Transmitting ends after this long without a new station, a step in the QSO or a key pressed (s).
@@ -186,6 +189,7 @@ class Digi:
         self.qso = digi_qso.Qso()
         self.kept = dict(KEPT) | self._read_kept()
         self.waterfall = Waterfall(self._tell_row)
+        self._countries: dxcc.Countries | None = None  # read when decoding starts
         self._grids: dict[str, str] = {}  # what stations said about their locator
         self.enabled = False  # transmitting in our slots
         self.sending = ""  # the message on the air now
@@ -343,6 +347,8 @@ class Digi:
             elif key == "step" and value in range(1, 7):
                 if not q.messages()[value]:
                     raise ValueError("fill in the DX call first")
+                if value == digi_qso.GRID_ and q.logged:  # once more with the same station
+                    q.received, q.started, q.logged = "", 0.0, False
                 q.step, q.waiting = value, False
             elif key == "cq":
                 text = str(value).strip().upper()
@@ -460,12 +466,17 @@ class Digi:
         finally:
             self.tuning = False
 
-    async def _guarded(self, sound: digi_tx.Wave | digi_tx.Tone, begin: float) -> None:
-        """Sends, and stops as soon as the page that asked for it does not answer."""
+    async def _guarded(
+        self, sound: digi_tx.Wave | digi_tx.Tone, begin: float, meanwhile: Callable[[], Awaitable[None]] | None = None
+    ) -> None:
+        """Sends, and stops as soon as the page that asked for it does not answer. ``meanwhile`` is called
+        all the time."""
         sending = asyncio.create_task(self._tx.send(sound, begin), name="digi-tx")
         try:
             while not sending.done():
-                await asyncio.wait([sending], timeout=0.25)
+                await asyncio.wait([sending], timeout=0.1)
+                if meanwhile is not None and not sending.done():
+                    await meanwhile()
                 if self._gone():
                     raise Refused("the page that was transmitting does not answer")
             sending.result()
@@ -485,7 +496,7 @@ class Digi:
                 number, into = int(now // slot), now % slot
                 ours = number % 2 == (0 if self.kept["first"] else 1)
                 if self.qso.waiting and number - self._last_sent > 3:  # RR73 sent and nothing came: done
-                    self.enabled = False
+                    self.enabled = self.qso.waiting = False
                     return
                 if self._gone():
                     raise Refused("the page that was transmitting does not answer")
@@ -511,23 +522,45 @@ class Digi:
         tones = await self._encode(mode, text)
         begin = start + digi_tx.START - digi_tx.LEAD
         late = max(0.0, time.time() - begin)
-        sound = digi_tx.Wave(mode, tones, self.kept["tx_hz"], self._amplitude, round(late * digi_tx.RATE))
-        q.started = q.started or start
-        if q.complete:
-            self._finished(start)
-        self.sending = text
-        message = {"type": "message", "at": start, "mode": mode, "tx": True, "snr": 0, "dt": 0.0,
-                   "hz": self.kept["tx_hz"], "text": text}  # fmt: skip
-        self.messages.append(message)
-        self._tell(message)
+        hz = self.kept["tx_hz"]
+        sound = digi_tx.Wave(mode, tones, hz, self._amplitude, round(late * digi_tx.RATE))
+        refused = ""
+
+        def on_air() -> None:
+            q.started = q.started or start
+            if q.complete:
+                self._finished(start)
+            self.sending = text
+            message = {"type": "message", "at": start, "mode": mode, "tx": True, "snr": 0, "dt": 0.0,
+                       "hz": hz, "text": text}  # fmt: skip
+            self.messages.append(message)
+            self._tell(message)
+
+        async def follow() -> None:
+            """The operator took another message, or the last round brought an answer: it goes out now."""
+            nonlocal text, step, refused
+            wanted, chosen = q.next(), q.step
+            ours = int(start // MODES[mode][0]) % 2 == (0 if self.kept["first"] else 1)
+            if wanted in ("", text, refused) or not ours or time.time() - start > CHANGE[mode]:
+                return
+            try:
+                tones = await self._encode(mode, wanted)
+            except ValueError:  # it stops transmitting when its turn comes, with the reason
+                refused = wanted
+                return
+            sound.change(tones)
+            text, step = wanted, chosen
+            on_air()
+
+        on_air()
         try:
-            await self._guarded(sound, begin + late)
+            await self._guarded(sound, begin + late, follow)
         finally:
             self.sending = ""
-        if q.step == step and step in (digi_qso.RRR, digi_qso.BYE):
+        if q.step == step and q.next() == text and step in (digi_qso.RRR, digi_qso.BYE):
             if step == digi_qso.BYE:
                 self.enabled = False  # the QSO is done
-            q.waiting = True  # RR73 again only when the other repeats its report
+            q.close()
 
     async def _encode(self, mode: str, text: str) -> list[int]:
         """The tones of a message. Raises when the other side would read something else."""
@@ -618,6 +651,8 @@ class Digi:
             self._work = None
 
     async def _run(self) -> None:
+        if self._countries is None:
+            self._countries = await asyncio.to_thread(dxcc.load, self._folder / "cty.dat")
         while True:  # saving the settings makes a new server
             self._attach(self._server())
             await asyncio.sleep(1)
@@ -719,15 +754,16 @@ class Digi:
             self._grids[heard.de] = heard.grid
         self._station()
         if self.enabled and not found.get("unsure"):
-            calling = self.qso.step == digi_qso.CQ
+            calling, waiting = self.qso.step == digi_qso.CQ and not self.qso.waiting, self.qso.waiting
             if self.qso.heard(heard, found["snr"], time.time(), self.kept["call_first"]):
                 self._news = time.monotonic()
-                if self.qso.waiting:  # their 73 after our last message
+                if waiting and self.qso.step == digi_qso.CQ:  # their 73 after our last message
                     self.enabled = False
                 if calling:  # someone answered our CQ
                     self.kept["rx_hz"] = max(TX_LOW, min(TX_HIGH, found["hz"]))
         band = logbook.band_of(self._rig()["hz"])
-        return {"de": heard.de, "new": self._log is not None and (heard.de, band) not in self._log.worked}
+        return {"de": heard.de, "new": self._log is not None and (heard.de, band) not in self._log.worked,
+                "country": self._countries.of(heard.de) if self._countries else ""}  # fmt: skip
 
     def decoder(self, options: list[str], folder: Path, path: Path) -> list[str]:
         # The service runs at nice -10; this ends up at 19, the lowest.

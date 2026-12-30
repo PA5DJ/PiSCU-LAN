@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from piscu_lan.web.logbook import PAGE, Logbook, LogError, from_adif, to_adif
+from piscu_lan.web.logbook import PAGE, Logbook, LogError, from_adif, mode_of, to_adif
 
 from test_web import with_app
 
@@ -132,6 +132,7 @@ def test_over_the_web(tmp_path):
         assert (await browser("/api/logbook", {"do": "find", "text": "K1"}))[1]["qsos"][0]["name"] == "Zoë"
         status, text = await browser("/api/logbook.adi")
         assert status == 200 and b"<CALL:5>K1ABC" in text
+        assert b"<CALL:5>K1ABC" in (await browser("/api/logbook-shackassistant.adi"))[1]
         assert (await browser("/api/logbook", {"do": "import", "text": text.decode()}))[1]["double"] == 1
         assert (await browser("/api/logbook", {"do": "drop"}))[0] == 400
         assert json.dumps(app.digi.state())  # the station comes from the logbook
@@ -184,3 +185,53 @@ def test_adif_without_the_end(book):
     book.add(QSO)
     text = to_adif(book.find()["qsos"][0], end=False)
     assert "TIME_ON" in text and "_OFF" not in text
+
+
+@pytest.mark.parametrize("written, adif", [
+    (("USB", ""), ("SSB", "USB")), (("SSB", "LSB"), ("SSB", "LSB")), (("FT4", ""), ("MFSK", "FT4")), (("MFSK", "FT4"), ("MFSK", "FT4")),
+    (("ft8", "FT8"), ("FT8", "")), (("PSK31", ""), ("PSK", "PSK31")), (("BPSK", ""), ("BPSK", "")), (("PSK31", "PSK31"), ("PSK", "PSK31")),
+    (("CWR", ""), ("CW", "")), (("RTTYR", ""), ("RTTY", "")), (("DMR", ""), ("DIGITALVOICE", "DMR")), (("D-STAR", ""), ("DIGITALVOICE", "DSTAR")),
+    (("OLIVIA 8/500", ""), ("OLIVIA", "OLIVIA 8/500")), (("JT65B", ""), ("JT65", "JT65B")), (("SSTV", ""), ("SSTV", "")), (("CW", ""), ("CW", "")),
+])  # fmt: skip
+def test_modes_as_other_programs_write_them(written, adif):
+    assert mode_of(*written) == adif
+
+
+# As ShackAssistant writes a QSO (Helpers/AdifHelper.cs).
+SHACK = ("ShackAssistant ADIF Export\r\n<ADIF_VER:5>3.1.6\r\n<EOH>\r\n\r\n"
+         "<CALL:6>DL1ABC <QSO_DATE:8>20261226 <TIME_ON:6>214217 <BAND:3>20m <MODE:3>SSB <SUBMODE:3>USB <FREQ:7>14.2725 <RST_SENT:5>59+30 "
+         "<RST_RCVD:2>57 <NAME:4>Hans <GRIDSQUARE:4>JO62 <COUNTRY:7>Germany <DXCC:3>230 <CQZ:2>14 <ITUZ:2>28 <STATION_CALLSIGN:5>PA5DJ "
+         "<APP_SHACKASSISTANT_MY_LOCATION:4>Home <QSL_SENT:1>Y <QSL_VIA:5>DL5XY <QSL_RCVD:1>N <LOTW_QSL_SENT:1>Y <LOTW_QSLSDATE:8>20261227 "
+         "<POTA_REF:7>DE-0001 <SIG:4>POTA <SIG_INFO:7>DE-0001 <STX:3>001 <CONTEST_ID:9>CQ-WW-SSB <EOR>\r\n")  # fmt: skip
+
+
+def test_shackassistant_there_and_back(book):
+    assert book.load(SHACK)["added"] == 1
+    qso = book.find()["qsos"][0]
+    assert (qso["submode"], qso["freq"], qso["country"], qso["dxcc"], qso["qsl_via"]) == ("USB", "14272500", "Germany", "230", "DL5XY")
+    assert "extra" not in qso
+    book.edit(qso["uid"], {"comment": "QSL came"})
+    before, after = from_adif(SHACK)[0], from_adif(book.export(end=False))[0]
+    before["FREQ"] = "14.272500"
+    assert before | {"COMMENT": "QSL came"} == {k: v for k, v in after.items() if k != "MY_GRIDSQUARE"} and "TIME_OFF" not in after
+    assert book.load(book.export())["double"] == 1
+
+
+def test_the_end_as_the_time_is_the_same_qso(book):
+    book.add(QSO | {"end": "2026-12-30 18:49:00"})
+    text = book.export()
+    assert "<TIME_OFF:6>184900" in text and "_OFF" not in book.export(end=False)
+    moved = text.replace("<TIME_ON:6>184500", "<TIME_ON:6>184900")
+    assert book.load(moved) == {"added": 0, "double": 1, "refused": 0, "why": []}
+
+
+def test_adif_with_odd_things(book):
+    book.load("<EOH><CALL:5>K1ABC<QSO_DATE:8:D>20260102<TIME_ON:6:T>123456<BAND:3>20M<MODE:3>USB<NAME:4>Jose<NAME_INTL:4>José<NOTES:5>a < b"
+              "<MY_RIG:7>FTDX10 <DXCC:3>291<EMPTY:0><EOR>")  # fmt: skip
+    qso = book.find()["qsos"][0]
+    assert (qso["name"], qso["comment"], qso["band"], qso["mode"], qso["submode"]) == ("José", "a < b", "20m", "SSB", "USB")
+    text = book.export()
+    assert "<MY_RIG:6>FTDX10" in text and "<NAME:4>Jose" in text and "EMPTY" not in text and "INTL" not in text
+    assert from_adif(text)[0]["COMMENT"] == "a < b"
+    book.load("<EOH><CALL:5>K1ABD<QSO_DATE:8>20260102<BAND:3>20m<MODE:2>CW<APP_X:9000>" + "x" * 9000 + "<EOR>")
+    assert "APP_X" not in book.export()

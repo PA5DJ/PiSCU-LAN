@@ -89,7 +89,7 @@ class Qso:
 
     def answer(self, heard: Heard, snr: int, now: float) -> None:
         """The operator (or "call first") picks a station: the message that fits what it sent."""
-        if heard.de != self.dx:
+        if heard.de != self.dx or self.logged and heard.step in (CQ, GRID_):
             grid = heard.grid
             self.clear()
             self.dx, self.dx_grid, self.started = heard.de, grid, now
@@ -109,9 +109,26 @@ class Qso:
             self.step = BYE
         self.waiting = False
 
+    def close(self) -> None:
+        """Our RR73 or 73 was sent: CQ is the next message, but after RR73 it stays silent for a while, because the
+        other repeats its report when it did not hear ours."""
+        self.waiting = self.step == RRR
+        self.step = CQ
+
     def heard(self, heard: Heard, snr: int, now: float, call_first: bool) -> bool:
         """A message came in while we work this QSO. Returns whether it changed something."""
         if heard.to != self.me or not self.me:
+            return False
+        if self.step == CQ and heard.de == self.dx and (self.logged or self.waiting):
+            if heard.step == BYE and self.waiting:
+                self.waiting = False
+                return True
+            if heard.step == ROGER or heard.step == RRR and self.waiting:
+                self._reply(heard)
+                return True
+            if self.waiting:
+                return False
+        if self.waiting and self.step == CQ:
             return False
         if self.dx == "" or self.step == CQ:
             if self.step == CQ and call_first and heard.step in (GRID_, REPORT):
@@ -121,8 +138,7 @@ class Qso:
         if heard.de != self.dx:
             return False
         if heard.step == BYE:
-            self.waiting = self.step in (RRR, BYE)
-            return self.waiting
+            return False
         if heard.step == 0 or heard.step == GRID_ and self.step > REPORT:
             return False
         if heard.step == GRID_:

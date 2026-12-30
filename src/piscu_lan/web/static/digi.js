@@ -172,8 +172,8 @@ const digiIsMine = (m) => m.tx || digiForMe(m) || Math.abs(m.hz - (digi?.rx_hz ?
 function digiPut(rows, list, m) {
   const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
   const row = document.createElement("tr");
-  const cells = m.tx ? [digiTime(m.at), "TX", "", m.hz, m.text] :
-    [digiTime(m.at), m.snr > 0 ? `+${m.snr}` : m.snr, m.dt.toFixed(1), m.hz, m.text + (m.unsure ? " ?" : "")];
+  const cells = m.tx ? [digiTime(m.at), "TX", "", m.hz, m.text, ""] :
+    [digiTime(m.at), m.snr > 0 ? `+${m.snr}` : m.snr, m.dt.toFixed(1), m.hz, m.text + (m.unsure ? " ?" : ""), m.country ?? ""];
   for (const text of cells) {
     const cell = document.createElement("td");
     cell.textContent = text;
@@ -218,6 +218,7 @@ function digiSteps() {
     key.lastElementChild.textContent = text || "–";
     key.disabled = !text;
     key.classList.toggle("on", next);
+    key.classList.toggle("air", Boolean(text) && text === digi.sending);
     key.setAttribute("aria-checked", next);
   });
 }
@@ -239,9 +240,10 @@ function digiShow() {
     (mode && !digi.sound ? "No sound from the radio." : "") ||
     (mode && !digi.clock ? "The Pi's clock has not been set over the internet: decoding needs it right within 1 to 2 seconds." : "");
   status.classList.toggle("warn", Boolean(warn));
+  const next = digi?.waiting ? "" : digi?.messages?.[digi.step]; // changed too late for this slot
   status.classList.toggle("sending", Boolean(digi?.sending || digi?.tuning));
   status.textContent = !digi ? "Connecting…" : digi.tuning ? "Transmitting a tuning tone" :
-    digi.sending ? `Transmitting: ${digi.sending}` : warn || (!mode ? "Choose FT8 or FT4 to start decoding." :
+    digi.sending ? `Transmitting: ${digi.sending}${next && next !== digi.sending ? ` (next: ${next})` : ""}` : warn || (!mode ? "Choose FT8 or FT4 to start decoding." :
     digi.last || `Listening for ${mode}: the first whole slot is being recorded.`);
   if (!digi || digi.rx_hz === undefined) return;
   const station = $("digi-station");

@@ -4,12 +4,15 @@ There can be several logbooks, each with the station's callsign, locator and ope
 Every QSO keeps the station data it was made with, and a ``uid`` of its own, so that other logbooks
 (ShackAssistant's, or one on the internet) can be brought up to date from here later on.
 
-Modes are ADIF's: SSB with submode USB or LSB, FT8, and FT4 as MFSK with submode FT4.
+Modes are ADIF's: SSB with submode USB or LSB, FT8, and FT4 as MFSK with submode FT4. An import takes the names
+that other programs write for them too, and keeps every field that the logbook itself has no place for (QSL, LoTW,
+POTA, contests...): the export gives those back as they came.
 The methods wait for the SD card: call them through asyncio.to_thread.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 import threading
@@ -19,6 +22,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .. import __version__
 from ..rig.models import BANDS
 
 #: What a QSO has, besides its uid and logbook, with ADIF's name (start and end are two fields each there).
@@ -35,6 +39,29 @@ LONGEST = {"comment": 500, "name": 100, "qth": 100, "country": 100, "qsl_via": 1
 CALL = re.compile(r"[A-Z0-9]{1,8}(/[A-Z0-9]{1,8}){0,2}")
 LOCATOR = re.compile(r"[A-R]{2}[0-9]{2}([A-X]{2}([0-9]{2})?)?")
 TIME = "%Y-%m-%d %H:%M:%S"
+#: What a program may write in MODE for a submode, by the mode ADIF has it under.
+SUBMODES = {
+    "SSB": "USB|LSB",
+    "MFSK": "FT4|JS8|FST4|FST4W|Q65|JTTY|JTMS|FSQCALL|MFSK[0-9]+L?",
+    "PSK": "Q?PSK[0-9]+(R|F|R?C[0-9]+)?|8PSK[0-9]+(FL?)?|PSKAM[0-9]+",
+    "HELL": "FMHELL|FSKHELL|HELL80|HELLX[59]|HFSK|PSKHELL|SLOWHELL|FSKH(105|245)",
+    "OLIVIA": "OLIVIA [0-9]+/[0-9]+",
+    "DOMINO": "DOMINO(EX|F)|DOM-M|DOM[0-9]+",
+    "THOR": "THOR-M|THOR[0-9]+(X[0-9])?",
+    "THRB": "THROB[124]|THRBX[124]?",
+    "JT65": "JT65[ABC]2?",
+    "JT9": "JT9-.+|JT9[A-H]( FAST)?",
+    "RTTY": "ASCI",
+    "DIGITALVOICE": "C4FM|DMR|DSTAR|M17|FREEDV",
+    "DYNAMIC": "VARA .+|FREEDATA",
+}
+#: Names that are not ADIF's at all.
+ALIASES = {"CWR": "CW", "CW-R": "CW", "CW-U": "CW", "CW-L": "CW", "CWU": "CW", "CWL": "CW", "RTTYR": "RTTY", "RTTY-R": "RTTY", "RTTY-U": "RTTY",
+           "RTTY-L": "RTTY", "D-STAR": "DSTAR", "FUSION": "C4FM", "YSF": "C4FM", "THROB": "THRB", "PHONE": "SSB", "FMN": "FM", "FM-N": "FM", "AM-N": "AM"}  # fmt: skip
+#: Fields that say the same as ours, or that belong to one program's own file.
+NOT_KEPT = {"QSO_DATE", "TIME_ON", "QSO_DATE_OFF", "TIME_OFF", "NAME_INTL", "QTH_INTL", "COMMENT_INTL", "COUNTRY_INTL"}
+#: The most that is kept of them for one QSO (characters).
+EXTRA = 6000
 #: Rows per page of the list at most.
 PAGE = 200
 
@@ -45,7 +72,7 @@ CREATE TABLE IF NOT EXISTS logbook (
     station TEXT NOT NULL, locator TEXT NOT NULL DEFAULT '', operator TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS qso (
     uid TEXT PRIMARY KEY, logbook INTEGER NOT NULL REFERENCES logbook(id) ON DELETE CASCADE,
-    changed TEXT NOT NULL, {", ".join(f'"{f}" TEXT NOT NULL DEFAULT ""'.replace('DEFAULT ""', "DEFAULT ''") for f in FIELDS)});
+    changed TEXT NOT NULL, extra TEXT NOT NULL DEFAULT '', {", ".join(f'"{f}" TEXT NOT NULL DEFAULT ""'.replace('DEFAULT ""', "DEFAULT ''") for f in FIELDS)});
 CREATE INDEX IF NOT EXISTS qso_start ON qso (logbook, start);
 CREATE INDEX IF NOT EXISTS qso_call ON qso (logbook, callsign);
 """
@@ -121,17 +148,28 @@ def _ascii(text: str) -> str:
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
 
 
+def mode_of(mode: str, submode: str) -> tuple[str, str]:
+    """A mode as any program writes it, as ADIF's mode and submode."""
+    mode, submode = (ALIASES.get(m, m) for m in (mode.strip().upper(), submode.strip().upper()))
+    for main, names in SUBMODES.items():
+        if re.fullmatch(names, mode):
+            return main, submode or mode
+    return mode, submode if submode != mode else ""
+
+
 def to_adif(qso: dict, end: bool = True) -> str:
     """One record. Without ``end`` for ShackAssistant, which takes TIME_OFF for the time of the QSO."""
     on, off = (qso[f].replace("-", "").replace(":", "").split(" ") for f in ("start", "end"))
     out = {"QSO_DATE": on[0], "TIME_ON": on[1], "QSO_DATE_OFF": off[0], "TIME_OFF": off[1]}
-    if not end:
+    if not end or on == off:
         del out["QSO_DATE_OFF"], out["TIME_OFF"]
     for field, tag in ADIF.items():
         value = _ascii(qso.get(field, ""))
         if field == "freq" and value:
             value = f"{int(value) / 1e6:.6f}"
         out[tag] = value
+    for tag, value in json.loads(qso.get("extra") or "{}").items():
+        out.setdefault(tag, _ascii(value))
     return " ".join(f"<{tag}:{len(value)}>{value}" for tag, value in out.items() if value) + " <EOR>\n"
 
 
@@ -164,7 +202,11 @@ def _from_record(record: dict[str, str]) -> dict[str, str]:
         clock = (clock + "0000")[:6] if len(clock) >= 4 else "000000"
         return f"{date[:4]}-{date[4:6]}-{date[6:8]} {clock[:2]}:{clock[2:4]}:{clock[4:6]}"
 
-    qso = {field: record[tag] for field, tag in ADIF.items() if tag in record}
+    # What another alphabet needs is in the _INTL field; the plain one is then a transcription.
+    qso = {field: record.get(tag + "_INTL") or record[tag] for field, tag in ADIF.items() if tag in record or tag + "_INTL" in record}
+    if not qso.get("comment") and record.get("NOTES"):
+        qso["comment"] = record["NOTES"]
+    qso["mode"], qso["submode"] = mode_of(qso.get("mode", ""), qso.get("submode", ""))
     if qso.get("freq"):
         try:
             qso["freq"] = str(round(float(qso["freq"].replace(",", ".")) * 1e6))
@@ -182,6 +224,16 @@ def _from_record(record: dict[str, str]) -> dict[str, str]:
     for field in qso:
         qso[field] = qso[field][: LONGEST.get(field, 40)]
     return qso
+
+
+def _extra(record: dict[str, str]) -> str:
+    """The fields the logbook has no place for, as JSON."""
+    known, kept, size = NOT_KEPT | set(ADIF.values()), {}, 0
+    for tag, value in record.items():
+        size += len(tag) + len(value)
+        if tag not in known and value and size <= EXTRA:
+            kept[tag] = value
+    return json.dumps(kept, ensure_ascii=False) if kept else ""
 
 
 # --------------------------------------------------------------- the logbooks
@@ -207,7 +259,7 @@ class Logbook:
             db.execute("PRAGMA foreign_keys = ON")
             db.executescript(SCHEMA)
             there = {row[1] for row in db.execute("PRAGMA table_info(qso)")}
-            for field in FIELDS:  # one that a newer version brought
+            for field in (*FIELDS, "extra"):  # one that a newer version brought
                 if field not in there:
                     db.execute(f"ALTER TABLE qso ADD COLUMN \"{field}\" TEXT NOT NULL DEFAULT ''")
             self._db = db
@@ -294,10 +346,10 @@ class Logbook:
 
     # QSOs
 
-    def _insert(self, qso: dict[str, str]) -> str:
+    def _insert(self, qso: dict[str, str], extra: str = "") -> str:
         book = self._need()
         qso = {"station": book["station"], "my_locator": book["locator"], "operator": book["operator"]} | {
-            k: v for k, v in qso.items() if v}  # fmt: skip
+            k: v for k, v in qso.items() if v} | {"extra": extra}  # fmt: skip
         uid = uuid.uuid4().hex
         names = ", ".join(f'"{f}"' for f in qso)
         self._run(f"INSERT INTO qso (uid, logbook, changed, {names}) VALUES (?, ?, ?{', ?' * len(qso)})",
@@ -356,15 +408,18 @@ class Logbook:
                              "ORDER BY start DESC LIMIT 50", (self._need()["id"], str(call or "").strip().upper()))  # fmt: skip
             return [dict(r) for r in rows]
 
-    def export(self) -> str:
+    def export(self, end: bool = True) -> str:
         with self._lock:
             book = self._need()
             rows = self._run("SELECT * FROM qso WHERE logbook = ? ORDER BY start, uid", (book["id"],)).fetchall()
-        head = f"PiSCU-LAN logbook {_ascii(book['name'])}\n<ADIF_VER:5>3.1.4 <PROGRAMID:9>PiSCU-LAN <EOH>\n"
-        return head + "".join(to_adif(dict(row)) for row in rows)
+        head = {"ADIF_VER": "3.1.4", "CREATED_TIMESTAMP": datetime.now(timezone.utc).strftime("%Y%m%d %H%M%S"),
+                "PROGRAMID": "PiSCU-LAN", "PROGRAMVERSION": __version__}  # fmt: skip
+        lines = [f"PiSCU-LAN logbook {_ascii(book['name']).replace('<', '(')}", *(f"<{t}:{len(v)}>{v}" for t, v in head.items()), "<EOH>\n"]
+        return "\n".join(lines) + "".join(to_adif(dict(row), end) for row in rows)
 
     def load(self, text: str) -> dict:
-        """Adds the QSOs of an ADIF text; one with the same station, band and mode in the same minute is there already."""
+        """Adds the QSOs of an ADIF text; one with the same station, band and mode in the same minute is there already.
+        Its end counts as well: ShackAssistant keeps that as the time."""
         added: list[str] = []
         double = 0
         bad: list[str] = []
@@ -381,10 +436,11 @@ class Logbook:
                     at = datetime.strptime(qso["start"], TIME)
                     near = [(at + timedelta(seconds=s)).strftime(TIME) for s in (-60, 60)]
                     if self._run("SELECT 1 FROM qso WHERE logbook = ? AND callsign = ? AND band = ? AND mode = ? "
-                                 "AND start BETWEEN ? AND ?", (book, qso["callsign"], qso["band"], qso["mode"], *near)).fetchone():  # fmt: skip
+                                 "AND (start BETWEEN ? AND ? OR end BETWEEN ? AND ?)",
+                                 (book, qso["callsign"], qso["band"], qso["mode"], *near, *near)).fetchone():  # fmt: skip
                         double += 1
                         continue
-                    added.append(self._insert(qso))
+                    added.append(self._insert(qso, _extra(record)))
                 self._run("COMMIT")
             except BaseException:
                 self._run("ROLLBACK")

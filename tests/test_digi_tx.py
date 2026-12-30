@@ -10,7 +10,7 @@ import pytest
 
 from piscu_lan.web import digi, digi_tx, waterfall
 from piscu_lan.web.audio import AudioHub, Refused
-from piscu_lan.web.digi_qso import BYE, CQ, Qso, take_apart
+from piscu_lan.web.digi_qso import CQ, Qso, take_apart
 from piscu_lan.web.digi_tx import RATE, WAVE, Wave, parse_code
 from piscu_lan.web.logbook import Logbook
 
@@ -88,10 +88,18 @@ def test_calling_cq():
     assert q.next() == "K1ABC PA5DJ +03"
     assert q.heard(take_apart("PA5DJ K1ABC R-09"), 1, 1, True)
     assert q.next() == "K1ABC PA5DJ RR73" and q.complete
-    q.waiting = True  # sent
-    assert q.next() == ""
+    q.logged = True
+    q.close()  # sent
+    assert q.next() == "" and q.step == CQ
+    assert not q.heard(take_apart("PA5DJ W9XYZ EN37"), 3, 1, True)
     assert q.heard(take_apart("PA5DJ K1ABC R-09"), 1, 1, True) and q.next() == "K1ABC PA5DJ RR73"  # it missed ours
-    assert q.heard(take_apart("PA5DJ K1ABC 73"), 1, 1, True) and q.waiting
+    assert q.heard(take_apart("PA5DJ K1ABC 73"), 1, 1, True) is False  # not after it is sent again
+    q.close()
+    assert q.heard(take_apart("PA5DJ K1ABC 73"), 1, 1, True) and q.next() == "CQ PA5DJ JO22"
+    assert q.heard(take_apart("PA5DJ K1ABC R-09"), 1, 1, False) and q.next() == "K1ABC PA5DJ RR73"  # still not heard
+    q.close()
+    q.waiting = False
+    assert q.heard(take_apart("PA5DJ K1ABC FN42"), 5, 1, True) and not q.logged and q.next() == "K1ABC PA5DJ +05"  # a new QSO
 
 
 def test_the_encoder_tells_what_is_read():
@@ -245,11 +253,11 @@ def test_a_whole_qso(station):
         await until(lambda: d.sending == "K1ABC PA5DJ 73")
         assert d.pending["callsign"] == "K1ABC" and d.pending["received"] == "-03" and d.pending["freq"] == "14075234"
         await until(lambda: not d.sending)
-        assert not d.enabled and d.qso.step == BYE and d.sent[0] == "K1ABC PA5DJ JO22"
+        assert not d.enabled and d.qso.step == CQ and d.qso.next() == "CQ PA5DJ JO22" and d.sent[0] == "K1ABC PA5DJ JO22"
         await d.command(page, {"log": d.pending | {"name": "Bob"}})
         qso = d.log.find()["qsos"][0]
         assert (qso["callsign"], qso["band"], qso["mode"], qso["locator"], qso["name"]) == ("K1ABC", "20m", "FT8", "FN42", "Bob")
-        assert d.pending is None and d._heard_message(0.0, {"text": "CQ K1ABC FN42", "snr": 1, "hz": 1}) == {"de": "K1ABC", "new": False}
+        assert d.pending is None and d._heard_message(0.0, {"text": "CQ K1ABC FN42", "snr": 1, "hz": 1}) == {"de": "K1ABC", "new": False, "country": ""}
 
     run(d, test)
 
@@ -268,8 +276,10 @@ def test_calling_cq_logs_by_itself(station):
         hear(d, "PA5DJ K1ABC R-11")
         await until(lambda: d.sending == "K1ABC PA5DJ RR73", 9)
         await until(lambda: d.log.find()["count"] == 1)
+        await until(lambda: not d.sending)
+        assert d.enabled and d.qso.step == CQ and not d.qso.next()  # CQ is ready, but first K1ABC may repeat
         hear(d, "PA5DJ K1ABC 73")
-        assert not d.enabled and d.pending is None
+        assert not d.enabled and d.pending is None and d.qso.next() == "CQ PA5DJ JO22"
         assert json.loads((d._file).read_text())["auto_log"] is True
 
     run(d, test)
@@ -336,6 +346,41 @@ def test_tuning_ends_by_itself(station, monkeypatch):
         assert not d.radio.sessions.ptt.keyed and not d.tuning
 
     run(d, test)
+
+
+def test_another_message_while_sending(station, monkeypatch):
+    d = station
+    monkeypatch.setitem(digi.CHANGE, "FT8", 1.0)
+    real = Wave.change
+    changed = []
+    monkeypatch.setattr(Wave, "change", lambda self, tones: (changed.append(self.at), real(self, tones)))
+
+    async def test(page, _):
+        await d.command(page, {"set": {"dx": "K1ABC", "sent": "-5"}})
+        await d.command(page, {"tx": 1})
+        await until(lambda: d.sending == "K1ABC PA5DJ JO22" and d.radio.sound)
+        await d.command(page, {"set": {"step": 2}})
+        await until(lambda: d.sending == "K1ABC PA5DJ -05")
+        assert len(changed) == 1 and len(d.radio.keys) == 1  # in the same transmission
+        assert [m["text"] for m in d.messages] == ["K1ABC PA5DJ JO22", "K1ABC PA5DJ -05"]
+        monkeypatch.setitem(digi.CHANGE, "FT8", 0.0)
+        await d.command(page, {"set": {"step": 5}})  # too late: the next slot
+        await until(lambda: not d.sending)
+        assert len(changed) == 1 and d.enabled and d.qso.next() == "K1ABC PA5DJ 73"
+        await until(lambda: d.sending == "K1ABC PA5DJ 73")
+
+    run(d, test)
+
+
+def test_the_sound_of_a_changed_message():
+    old, new = [0] * 79, [5] * 79
+    wave, whole = Wave("FT8", list(old), 1000, lambda: 10000), Wave("FT8", new, 1000, lambda: 10000)
+    n, sound = 2560, wave.read(10 * 2560 + 7)
+    wave.change(new)
+    while part := wave.read(320):
+        sound += part
+    assert len(sound) == 79 * n and wave._tones[13:] == whole._tones[13:] and wave._tones[:13] == [0] * 13
+    assert max(abs(a - b) for a, b in zip(sound[1000:], sound[1001:])) < 10000 * 2 * math.pi * 1040 / RATE  # no click
 
 
 def test_the_watchdog(station, monkeypatch):

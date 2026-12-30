@@ -306,13 +306,13 @@
       <div>
         <h2>Band activity <label><input type="checkbox" id="digi-cq"> Only CQ and my call</label> <button type="button" id="digi-clear" class="rc-key">CLEAR</button></h2>
         <div id="digi-list" class="digi-list" tabindex="0" aria-label="Decoded messages">
-          <table><thead><tr><th>UTC</th><th>dB</th><th>DT</th><th>Hz</th><th>Message</th></tr></thead><tbody id="digi-rows"></tbody></table>
+          <table><thead><tr><th>UTC</th><th>dB</th><th>DT</th><th>Hz</th><th>Message</th><th>DXCC</th></tr></thead><tbody id="digi-rows"></tbody></table>
         </div>
       </div>
       <div>
         <h2>RX frequency and my QSO</h2>
         <div id="digi-mine" class="digi-list" tabindex="0" aria-label="Messages on the RX frequency, to me and from me">
-          <table><thead><tr><th>UTC</th><th>dB</th><th>DT</th><th>Hz</th><th>Message</th></tr></thead><tbody id="digi-mine-rows"></tbody></table>
+          <table><thead><tr><th>UTC</th><th>dB</th><th>DT</th><th>Hz</th><th>Message</th><th>DXCC</th></tr></thead><tbody id="digi-mine-rows"></tbody></table>
         </div>
       </div>
     </div>
@@ -397,7 +397,7 @@
         <fieldset><legend>Logbook</legend><select id="log-choose" aria-label="Logbook in use"></select><button type="button" id="log-new">New</button><button type="button" id="log-change">Change</button></fieldset>
         <fieldset><legend>Search</legend><input type="search" id="log-search" placeholder="Search in log" aria-label="Search in log" autocomplete="off"><button type="button" id="log-reset">Reset View</button></fieldset>
         <fieldset><legend>QSO</legend><button type="button" id="log-edit" disabled>Edit QSO</button><button type="button" id="log-delete" disabled>Delete QSO</button><button type="button" id="log-page" disabled>Open QRZ Page</button></fieldset>
-        <fieldset><legend>ADIF</legend><label class="log-file log-key">Import<input type="file" id="log-import" accept=".adi,.adif,text/plain"></label><a id="log-export" class="log-key" href="/api/logbook.adi" download="piscu-lan.adi">Export</a></fieldset>
+        <fieldset><legend>ADIF</legend><label class="log-file log-key">Import<input type="file" id="log-import" accept=".adi,.adif,text/plain"></label><a id="log-export" class="log-key" href="/api/logbook.adi" download="piscu-lan.adi">Export</a><a class="log-key" href="/api/logbook-shackassistant.adi" download="piscu-lan-shackassistant.adi" title="Without the end times, because ShackAssistant takes the end for the time of the QSO">Export for ShackAssistant</a></fieldset>
         <fieldset><legend>QRZ.com</legend><button type="button" id="log-qrz-login">QRZ login…</button></fieldset>
       </div>
       <div class="log-table" tabindex="0" aria-label="QSOs"><table><thead><tr id="log-heads"></tr></thead><tbody id="log-rows"></tbody></table></div>
