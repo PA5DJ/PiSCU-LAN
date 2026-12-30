@@ -24,7 +24,7 @@
 #digi-status.sending { background: #c62828; color: #fff; font-weight: 700; }
 .digi-slot { height: 4px; background: var(--line); }
 .digi-slot i { display: block; height: 100%; width: 0; background: var(--accent); }
-.digi-fall { position: relative; margin-top: 6px; border: 1px solid var(--line); overflow: hidden; cursor: crosshair; background: #04141a; }
+.digi-fall { position: relative; margin-top: 6px; border: 1px solid var(--line); overflow: hidden; cursor: crosshair; background: #04141a; touch-action: pan-y; user-select: none; }
 .digi-fall canvas { display: block; width: 100%; }
 #digi-scale { height: 34px; }
 #digi-water { height: 220px; }
@@ -51,7 +51,9 @@
 .digi-list tr.new td:nth-child(5) { font-weight: 700; }
 .digi-list tr.me td { font-weight: 700; }
 .digi-list tr.painted td:last-child { color: inherit; }
-#digi-colours { width: min(560px, 94vw); }
+:is(#digi-colours, #digi-setup) { width: min(560px, 94vw); }
+.digi-delay { display: flex; align-items: center; gap: 8px; }
+.log .digi-delay input, .digi-delay input { width: 96px; }
 #digi-colour-rows { display: grid; gap: 4px; max-height: 62vh; overflow: auto; }
 .digi-colour { display: flex; align-items: center; gap: 6px; }
 .digi-colour input[type="checkbox"] { width: 20px; min-width: 20px; height: 20px; min-height: 0; margin: 0; }
@@ -85,7 +87,8 @@
   .digi-work { grid-template-columns: minmax(0, 1fr); }
   .digi-all { grid-row: auto; }
   .digi-work .digi-all .digi-list { flex: none; contain: none; }
-  .digi-acts .rc-key { flex: 1 1 22%; min-width: 0; padding: 3px 2px; font-size: 12px; }
+  .digi-acts { gap: 6px 4px; padding: 6px; }
+  .digi-acts .rc-key { flex: 1 1 21%; min-width: max-content; padding: 3px 2px; font-size: 11.5px; }
   .digi-acts i { display: none; }
   #digi-status, #digi-status:not(.warn) { height: auto; min-height: 48px; white-space: normal; }
   .digi-list, .digi-rx .digi-list { height: 240px; }

@@ -317,6 +317,7 @@ function digiShow() {
   station.replaceChildren(digi.station ? `${digi.station.call} ${digi.station.locator}` : rcEl("a", { href: "#logbook", textContent: "Make a logbook with your callsign to transmit" }));
   digiFill("digi-rx", digi.rx_hz);
   digiFill("digi-tx", digi.tx_hz);
+  digiFill("digi-delay", digi.tx_delay);
   digiFill("digi-dx", digi.dx);
   digiFill("digi-grid", digi.dx_grid);
   digiFill("digi-sent", Number(digi.sent));
@@ -402,12 +403,24 @@ addEventListener("DOMContentLoaded", () => {
   const showClick = () => { for (const key of clicks) { key.classList.toggle("on", key.dataset.click === digiClick); key.setAttribute("aria-pressed", key.dataset.click === digiClick); } };
   for (const key of clicks) key.onclick = () => { digiClick = key.dataset.click; showClick(); };
   showClick();
-  $("digi-fall").onclick = (event) => {
+  // Dragging takes them along; what is on the air moves with TX.
+  const fall = $("digi-fall");
+  let held = null, waits = 0;
+  const place = (event) => {
     const box = $("digi-fall").getBoundingClientRect();
     const hz = Math.round((event.clientX - box.left) / box.width * DIGI_TOP - (DIGI_WIDE[digi?.mode] ?? 50) / 2);
     const what = event.ctrlKey || event.metaKey ? "both" : event.shiftKey ? "tx" : digiClick;
     digiSet({ ...(what !== "tx" ? { rx_hz: hz } : {}), ...(what !== "rx" ? { tx_hz: hz } : {}) });
   };
+  fall.onclick = place; // also where the drag ended
+  fall.onpointerdown = (event) => { if (event.button === 0) { held = event; fall.setPointerCapture(event.pointerId); } };
+  fall.onpointermove = (event) => {
+    if (!held || !digi) return;
+    if (held.type === "pointerdown" && Math.abs(event.clientX - held.clientX) < 4) return; // a click
+    held = event;
+    waits ||= setTimeout(() => { waits = 0; if (held) place(held); }, 100);
+  };
+  fall.onpointerup = fall.onpointercancel = () => { held = null; };
   for (const [id, name] of [["digi-rx", "rx_hz"], ["digi-tx", "tx_hz"]])
     $(id).onchange = () => { if ($(id).value) digiSet({ [name]: Number($(id).value) }); };
   $("digi-same").onclick = () => digiSet({ tx_hz: digi.rx_hz });
@@ -442,6 +455,9 @@ addEventListener("DOMContentLoaded", () => {
   $("digi-level").onchange = () => $("digi-level").blur();
   for (const box of document.querySelectorAll("#digi [data-kept]")) box.onchange = () => digiSet({ [box.dataset.kept]: box.checked });
 
+  $("digi-settings").onclick = () => $("digi-setup").showModal();
+  $("digi-setup-close").onclick = () => $("digi-setup").close();
+  $("digi-delay").onchange = () => { if ($("digi-delay").value) digiSet({ tx_delay: Number($("digi-delay").value) }); };
   $("digi-paint").onclick = () => { if (digi?.colours) { digiColours(); $("digi-colours").showModal(); } };
   $("digi-colours-close").onclick = () => $("digi-colours").close();
   $("digi-colours-first").onclick = () => {

@@ -147,6 +147,7 @@ def test_the_colours_are_the_operators(tmp_path):
         mine = [first[3], *first[:3], *first[4:]]
         mine[0] = [mine[0][0], False, "#123456", "#ffffff"]
         d._set({"colours": mine})
+        await d.close()
         assert digi.Digi(lambda: None, kept=tmp_path / "digi.json").state()["colours"] == mine
         for wrong in (mine[1:], "red", [["me", True, "url(x)", "#000000"], *mine[1:]], [mine[0], mine[0], *mine[2:]]):
             d._set({"colours": wrong})

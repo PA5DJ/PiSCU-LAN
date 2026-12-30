@@ -12,7 +12,7 @@ from piscu_lan import clock
 from piscu_lan.web import digi, digi_tx, waterfall
 from piscu_lan.web.audio import AudioHub, Refused
 from piscu_lan.web.digi_qso import CQ, Qso, take_apart
-from piscu_lan.web.digi_tx import RATE, WAVE, Wave, parse_code
+from piscu_lan.web.digi_tx import RATE, WAVE, Tone, Wave, parse_code
 from piscu_lan.web.logbook import Logbook
 
 PI4 = "Raspberry Pi 4 Model B Rev 1.1"
@@ -116,7 +116,7 @@ def test_the_sound(mode, spacing, seconds):
     tones = [0] * count
     k = count // 2
     tones[k - 2 : k + 3] = [3] * 5
-    wave = Wave(mode, tones, 1000, lambda: 10000)
+    wave = Wave(mode, tones, lambda: 1000, lambda: 10000)
     sound = array("h")
     while part := wave.read(320):
         sound += part
@@ -129,7 +129,7 @@ def test_the_sound(mode, spacing, seconds):
                               sum(v * math.sin(2 * math.pi * hz * i / RATE) for i, v in enumerate(part))) / n  # fmt: skip
 
     assert level(10, 1000) > 9500 and level(k, 1000 + 3 * spacing) > 9500 and level(k, 1000) < 600
-    late = Wave(mode, tones, 1000, lambda: 10000, skip=5000)
+    late = Wave(mode, tones, lambda: 1000, lambda: 10000, skip=5000)
     assert len(late.read(10**6)) == len(sound) - 5000
 
 
@@ -282,7 +282,8 @@ def test_calling_cq_logs_by_itself(station):
         assert d.enabled and d.qso.step == CQ and not d.qso.next()  # CQ is ready, but first K1ABC may repeat
         hear(d, "PA5DJ K1ABC 73")
         assert not d.enabled and d.pending is None and d.qso.next() == "CQ PA5DJ JO22"
-        assert json.loads((d._file).read_text())["auto_log"] is True
+        await until(lambda: d._keeping is None)
+        assert json.loads(d._file.read_text())["auto_log"] is True
 
     run(d, test)
 
@@ -378,13 +379,95 @@ def test_another_message_while_sending(station, monkeypatch):
 
 def test_the_sound_of_a_changed_message():
     old, new = [0] * 79, [5] * 79
-    wave, whole = Wave("FT8", list(old), 1000, lambda: 10000), Wave("FT8", new, 1000, lambda: 10000)
+    wave, whole = Wave("FT8", list(old), lambda: 1000, lambda: 10000), Wave("FT8", new, lambda: 1000, lambda: 10000)
     n, sound = 2560, wave.read(10 * 2560 + 7)
     wave.change(new)
     while part := wave.read(320):
         sound += part
     assert len(sound) == 79 * n and wave._tones[13:] == whole._tones[13:] and wave._tones[:13] == [0] * 13
     assert max(abs(a - b) for a, b in zip(sound[1000:], sound[1001:])) < 10000 * 2 * math.pi * 1040 / RATE  # no click
+
+
+def spectrum(sound, hz):
+    return 2 * math.hypot(sum(v * math.cos(2 * math.pi * hz * i / RATE) for i, v in enumerate(sound)),
+                          sum(v * math.sin(2 * math.pi * hz * i / RATE) for i, v in enumerate(sound))) / len(sound)  # fmt: skip
+
+
+@pytest.mark.parametrize("make", [lambda hz: Wave("FT8", [0] * 79, hz, lambda: 10000), lambda hz: Tone(hz, lambda: 10000, 12.64)])
+def test_the_sound_moves_along(make):
+    hz = [1000]
+    wave = make(lambda: hz[0])
+    sound = wave.read(16000)
+    hz[0] = 1800
+    for _ in range(50):
+        sound += wave.read(320)
+    assert len(sound) == 32000
+    assert spectrum(sound[4000:12000], 1000) > 9500 and spectrum(sound[4000:12000], 1800) < 100
+    assert spectrum(sound[20000:28000], 1800) > 9500 and spectrum(sound[20000:28000], 1000) < 100
+    assert max(abs(a - b) for a, b in zip(sound[1000:], sound[1001:])) < 10000 * 2 * math.pi * 1840 / RATE  # no click
+
+
+def test_enabled_in_the_middle_of_the_slot(station, monkeypatch):
+    monkeypatch.setitem(digi.MODES, "FT8", (4.0, ((3.0, ("-8",)),), 1))
+    monkeypatch.setitem(WAVE, "FT8", (640, 2.0, 79, 20))  # 3.16 s
+    d = station
+
+    async def test(page, _):
+        await d.command(page, {"set": {"dx": "K1ABC", "step": 5}})  # 73, after which it stops
+        await until(lambda: 1.5 < time.time() % 4 < 1.8)
+        d._set({"first": int(time.time() // 4) % 2 == 0})
+        pressed = time.time()
+        await d.command(page, {"tx": 1})
+        await until(lambda: d.sending)
+        assert time.time() - pressed < 0.3
+        await d.command(page, {"halt": 1})
+        await d.command(page, {"tx": 1})  # and once more in the same slot
+        await until(lambda: d.sending)
+        assert time.time() - pressed < 0.8
+        await until(lambda: not d.sending)
+        assert time.time() % 4 < 3.99 and int(time.time() // 4) == int(pressed // 4)
+        assert d.enabled and d.qso.next() == "K1ABC PA5DJ 73"  # half of it does not count
+        await until(lambda: d.sending, 10)
+        await until(lambda: not d.sending)
+        assert not d.enabled and int(time.time() // 4) == int(pressed // 4) + 2
+
+    run(d, test)
+
+
+def test_the_delay_of_the_sound(station):
+    d = station
+
+    async def test(page, _):
+        await d.command(page, {"set": {"tx_delay": 9000}})
+        assert d.kept["tx_delay"] == 500
+        await d.command(page, {"set": {"tx_delay": 400}})
+        await until(lambda: 0.95 < time.time() % 2 < 1.2)
+        await d.command(page, {"tx": 1})
+        await until(lambda: d.sending and len(d.radio.sound) > 2 * 320 * 20)
+        sound = array("h", d.radio.sound)
+        assert not any(sound[:3200]) and any(sound[3200:3600])  # 0.2 s on top of what the way takes
+        assert d.radio.keys[0][1] % 2 == pytest.approx(0.08, abs=0.06)  # so the message itself is on time
+
+    run(d, test)
+
+
+def test_moving_while_sending(station, monkeypatch):
+    monkeypatch.setitem(WAVE, "FT8", (320, 2.0, 79, 20))  # long enough, 1.6 s, also when it begins late
+    d = station
+
+    async def test(page, _):
+        await d.command(page, {"set": {"tx_hz": 1000, "rx_hz": 700}})
+        await d.command(page, {"tx": 1})
+        await until(lambda: d.sending and len(d.radio.sound) > 3200)
+        await d.command(page, {"set": {"tx_hz": 1800, "rx_hz": 900}})
+        assert not d._file.exists() or json.loads(d._file.read_text())["tx_hz"] != 1800  # not with every step of a drag
+        at = len(d.radio.sound)
+        await until(lambda: len(d.radio.sound) > at + 9600)
+        sound = array("h", d.radio.sound[at + 1280 : at + 1280 + 8000])
+        assert spectrum(sound, 1800) > 5 * spectrum(sound, 1000)
+        assert d.sending and d.enabled and len(d.radio.keys) == 1 and d.kept["rx_hz"] == 900  # in the same transmission
+
+    run(d, test)
 
 
 def test_the_watchdog(station, monkeypatch):

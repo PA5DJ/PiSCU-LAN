@@ -316,6 +316,7 @@
         <button type="button" id="digi-logkey" class="rc-key">LOG QSO</button>
         <i></i>
         <button type="button" id="digi-clear" class="rc-key" title="Empty the list of messages">CLEAR</button>
+        <button type="button" id="digi-settings" class="rc-key">SETTINGS</button>
         <button type="button" id="digi-paint" class="rc-key">COLOURS</button>
         <button type="button" id="digi-psk" class="rc-key" title="Opens the map of pskreporter.info in a window of its own">PSK REPORTER</button>
       </div>
@@ -652,6 +653,12 @@
         </div>
       </form>
     </dialog>
+<dialog id="digi-setup" class="log" aria-labelledby="digi-setup-title">
+  <h2 id="digi-setup-title">FT8 / FT4 settings</h2>
+  <label class="digi-delay">TX delay <input type="number" id="digi-delay" min="200" max="500" step="10"> ms</label>
+  <p class="hint">The time from the PTT to the sound, from 200 to 500 ms. Make it longer when an amplifier or relay needs more time to switch.</p>
+  <div class="log-keys"><button type="button" id="digi-setup-close">Close</button></div>
+</dialog>
 <dialog id="digi-colours" class="log" aria-labelledby="digi-colours-title">
   <h2 id="digi-colours-title">Colours of the messages</h2>
   <p>A message gets the colour of the first kind in this list that fits and is switched on. New means: not in the logbook in use.</p>

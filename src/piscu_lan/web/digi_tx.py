@@ -47,16 +47,18 @@ def _pulse(samples: int, bt: float) -> list[float]:
 
 
 class Wave:
-    """The sound of a message, made in small pieces while it is sent."""
+    """The sound of a message, made in small pieces while it is sent. ``hz`` is asked for every piece: when it moves,
+    the sound glides along, without a click."""
 
-    def __init__(self, mode: str, tones: list[int], hz: float, amplitude: Callable[[], float], skip: int = 0) -> None:
+    def __init__(self, mode: str, tones: list[int], hz: Callable[[], float], amplitude: Callable[[], float], skip: int = 0) -> None:
         self.n, bt, count, self.ramp = WAVE[mode]
         if len(tones) != count:
             raise ValueError("a wrong number of tones")
         edge = [tones[0]], [tones[-1]]
         self._tones = edge[0] + tones + edge[1]
         self._pulse = _pulse(self.n, bt)
-        self._carrier = 2 * math.pi * hz / RATE
+        self._hz = hz
+        self._carrier = 2 * math.pi * hz() / RATE
         self._amplitude = amplitude
         self._phase = 0.0
         self.total = count * self.n
@@ -72,29 +74,42 @@ class Wave:
         out = array("h")
         n, pulse, amplitude = self.n, self._pulse, self._amplitude()
         step = 2 * math.pi / n
-        for i in range(self.at, min(self.at + count, self.total)):
+        end = min(self.at + count, self.total)
+        goal = 2 * math.pi * self._hz() / RATE
+        glide = (goal - self._carrier) / max(1, end - self.at)
+        for i in range(self.at, end):
             k, j = divmod(i, n)
             tone = self._tones[k] * pulse[2 * n + j] + self._tones[k + 1] * pulse[n + j] + self._tones[k + 2] * pulse[j]
             edge = min(i - self.first, self.total - 1 - i)
             level = amplitude if edge >= self.ramp else amplitude * (1 - math.cos(math.pi * edge / self.ramp)) / 2
             out.append(round(level * math.sin(self._phase)))
+            self._carrier += glide
             self._phase += self._carrier + step * tone
+        self._carrier = goal
         self.at += len(out)
         self._phase %= 2 * math.pi
         return out
 
 
 class Tone:
-    """A steady tone, for tuning."""
+    """A steady tone, for tuning; it follows ``hz`` as a message does."""
 
-    def __init__(self, hz: float, amplitude: Callable[[], float], seconds: float) -> None:
-        self._step, self._amplitude, self._left, self._i = 2 * math.pi * hz / RATE, amplitude, round(seconds * RATE), 0
+    def __init__(self, hz: Callable[[], float], amplitude: Callable[[], float], seconds: float) -> None:
+        self._hz, self._amplitude, self._left, self._i = hz, amplitude, round(seconds * RATE), 0
+        self._step, self._phase = 2 * math.pi * hz() / RATE, 0.0
 
     def read(self, count: int) -> array:
         count = min(count, self._left)
         self._left -= count
         level = self._amplitude()
-        out = array("h", (round(level * min(1, (self._i + i) / 320) * math.sin(self._step * (self._i + i))) for i in range(count)))
+        goal = 2 * math.pi * self._hz() / RATE
+        glide, out = (goal - self._step) / max(1, count), array("h")
+        for i in range(self._i, self._i + count):
+            out.append(round(level * min(1, i / 320) * math.sin(self._phase)))
+            self._step += glide
+            self._phase += self._step
+        self._step = goal
+        self._phase %= 2 * math.pi
         self._i += count
         return out
 
@@ -104,8 +119,8 @@ class Transmitter:
         self.hub = hub
         self.key = Listener()  # never joined: it only keys
 
-    async def send(self, sound: Wave | Tone, begin: float) -> None:
-        """Keys the radio at ``begin`` (time.time) and plays; raises audio.Refused when the Pi will not or
+    async def send(self, sound: Wave | Tone, begin: float, wait: float = 0.0) -> None:
+        """Keys the radio at ``begin`` (time.time) and plays, after ``wait`` seconds of silence; raises audio.Refused when the Pi will not or
         ends it. Cancel it to stop at once."""
         loop = asyncio.get_running_loop()
         start = loop.time() + begin - time.time()
@@ -113,9 +128,9 @@ class Transmitter:
         self.key.stopped = False
         self.hub.ptt(self.key, True)
         try:
-            tail, n = round(TAIL * RATE / CHUNK), 0
+            tail, n, silent = round(TAIL * RATE / CHUNK), 0, round(wait * RATE / CHUNK)
             while tail:
-                pcm = sound.read(CHUNK)
+                pcm = sound.read(CHUNK) if n >= silent else array("h", bytes(2 * CHUNK))
                 if len(pcm) < CHUNK:
                     pcm.extend(array("h", bytes(2 * (CHUNK - len(pcm)))))
                     tail -= 1

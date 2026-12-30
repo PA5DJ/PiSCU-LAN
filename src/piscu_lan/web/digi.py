@@ -57,7 +57,8 @@ KEEP = 300
 SILENCE = 2.0
 #: Where a transmission may be (Hz): the signal goes up to 83 Hz higher.
 TX_LOW, TX_HIGH = 200, 2900
-#: Enabled in our own slot: it still starts when no more than this much of the message is lost (s).
+#: In our own slot it still starts by itself when no more than this much of the message is lost (s). When the operator
+#: enables it in the middle of the slot it starts at once, unless only the last second is left.
 LATE = {"FT8": 4.0, "FT4": 1.5}
 #: Until this long after the start of the slot another message replaces the one on the air (s): measured with
 #: jt9, it still reads the new one at -14 dB after 6 s in FT8, at -11 dB after 2.5 s in FT4. Later the one on the air is finished, and the other one goes in our next slot.
@@ -70,9 +71,11 @@ WATCHDOG = 360.0
 TUNE_TIME = 15.0
 #: The radio modes this sends in: DATA-U and USB (MD codes).
 RADIO_MODES = ("C", "2")
+#: From the PTT to the sound (ms): what the way of the sound takes anyway, and all there is before the message begins.
+TX_DELAY = 200, 500
 #: What is kept over a restart, with its first value.
 KEPT = {"rx_hz": 1500, "tx_hz": 1500, "first": True, "hold": False, "level": 25, "call_first": True, "auto_log": False,
-        "psk": False, "colours": []}  # fmt: skip
+        "psk": False, "colours": [], "tx_delay": 200}  # fmt: skip
 LINE = re.compile(r"^\d{4,6}\s+(-?\d+)\s+(-?[\d.]+)\s+(\d+)\s+[~+]\s+(.*\S)")
 
 
@@ -195,12 +198,14 @@ class Digi:
         self._dial, self._moved = 0, 0.0  # the radio's frequency, and when it last changed
         self._grids: dict[str, str] = {}  # what stations said about their locator
         self.enabled = False  # transmitting in our slots
+        self._keeping: asyncio.TimerHandle | None = None
         self.sending = ""  # the message on the air now
         self.tuning = False
         self.why = ""  # why transmitting stopped by itself
         self.pending: dict | None = None  # a finished QSO that waits for the operator to log it
         self.driver: Page | None = None  # the page that enabled transmitting
         self._news = 0.0  # for the watchdog (monotonic)
+        self._pressed = -1  # the number of the slot in which the operator enabled it
         self._last_sent = -1  # the number of the slot we last sent in
         self._sender: asyncio.Task | None = None
         self._folder = folder
@@ -275,6 +280,13 @@ class Digi:
             return {}
 
     def _keep(self) -> None:
+        """Puts the settings in their file, once they are left alone: a marker that is dragged changes all the time."""
+        if self._keeping is not None:
+            self._keeping.cancel()
+        self._keeping = asyncio.get_running_loop().call_later(1.0, self._write)
+
+    def _write(self) -> None:
+        self._keeping = None
         if self._file is not None:
             try:
                 self._file.write_text(json.dumps(self.kept))
@@ -347,6 +359,8 @@ class Digi:
                 self.kept[key] = max(TX_LOW, min(TX_HIGH, round(value)))
             elif key == "level" and isinstance(value, (int, float)):
                 self.kept[key] = max(0, min(100, round(value)))
+            elif key == "tx_delay" and isinstance(value, (int, float)):
+                self.kept[key] = max(TX_DELAY[0], min(TX_DELAY[1], round(value)))
             elif key in ("first", "hold", "call_first", "auto_log", "psk"):
                 self.kept[key] = bool(value)
                 if key == "psk" and not value:
@@ -430,6 +444,9 @@ class Digi:
             self.qso.waiting = False
         page.alive = self._news = time.monotonic()
         self.driver, self.why, self.enabled = page, "", True
+        self._pressed = int(time.time() // MODES[self.mode][0])
+        if not self.sending:  # halted in this slot: once more
+            self._last_sent = -1
         if self._sender is None or self._sender.done() or self._sender.cancelling():
             self._sender = asyncio.create_task(self._send(), name="digi-send")
 
@@ -469,18 +486,18 @@ class Digi:
     async def _send_tone(self) -> None:
         self.tuning = True
         try:
-            await self._guarded(digi_tx.Tone(self.kept["tx_hz"], self._amplitude, TUNE_TIME), time.time())
+            await self._guarded(digi_tx.Tone(lambda: self.kept["tx_hz"], self._amplitude, TUNE_TIME), time.time(), wait=self._wait())
         except Refused as exc:
             self.why = str(exc)
         finally:
             self.tuning = False
 
     async def _guarded(
-        self, sound: digi_tx.Wave | digi_tx.Tone, begin: float, meanwhile: Callable[[], Awaitable[None]] | None = None
+        self, sound: digi_tx.Wave | digi_tx.Tone, begin: float, meanwhile: Callable[[], Awaitable[None]] | None = None, wait: float = 0.0
     ) -> None:
         """Sends, and stops as soon as the page that asked for it does not answer. ``meanwhile`` is called
         all the time."""
-        sending = asyncio.create_task(self._tx.send(sound, begin), name="digi-tx")
+        sending = asyncio.create_task(self._tx.send(sound, begin, wait), name="digi-tx")
         try:
             while not sending.done():
                 await asyncio.wait([sending], timeout=0.1)
@@ -493,6 +510,10 @@ class Digi:
             sending.cancel()
             await asyncio.gather(sending, return_exceptions=True)
 
+    def _wait(self) -> float:
+        """Silence between the PTT and the sound, besides the time that the sound takes to get to the radio (s)."""
+        return (self.kept["tx_delay"] - TX_DELAY[0]) / 1000
+
     def _gone(self) -> bool:
         return self.driver is None or time.monotonic() - self.driver.alive > DRIVER_GONE
 
@@ -504,6 +525,9 @@ class Digi:
                 now = time.time()
                 number, into = int(now // slot), now % slot
                 ours = number % 2 == (0 if self.kept["first"] else 1)
+                if number == self._pressed:
+                    n, _, count, _ = digi_tx.WAVE[self.mode]
+                    late = max(late, digi_tx.START + count * n / digi_tx.RATE - 1.0)
                 if self.qso.waiting and number - self._last_sent > 3:  # RR73 sent and nothing came: done
                     self.enabled = self.qso.waiting = False
                     return
@@ -512,7 +536,7 @@ class Digi:
                 if time.monotonic() - self._news > WATCHDOG:
                     raise Refused(f"nothing new for {WATCHDOG / 60:.0f} minutes")
                 # Late enough for the last messages of the slot before.
-                if not ours or number == self._last_sent or not 0.18 <= into < late or not self.qso.next():
+                if not ours or number == self._last_sent or not max(0.0, 0.18 - self._wait()) <= into < late or not self.qso.next():
                     await asyncio.sleep(min(0.1, max(0.02, slot - into)))
                     continue
                 self._check_tx()
@@ -529,10 +553,10 @@ class Digi:
         q, mode, step = self.qso, self.mode, self.qso.step
         text = q.next()
         tones = await self._encode(mode, text)
-        begin = start + digi_tx.START - digi_tx.LEAD
+        wait = self._wait()
+        begin = start + digi_tx.START - digi_tx.LEAD - wait
         late = max(0.0, time.time() - begin)
-        hz = self.kept["tx_hz"]
-        sound = digi_tx.Wave(mode, tones, hz, self._amplitude, round(late * digi_tx.RATE))
+        sound = digi_tx.Wave(mode, tones, lambda: self.kept["tx_hz"], self._amplitude, round(late * digi_tx.RATE))
         refused = ""
 
         def on_air() -> None:
@@ -541,7 +565,7 @@ class Digi:
                 self._finished(start)
             self.sending = text
             message = {"type": "message", "at": start, "mode": mode, "tx": True, "snr": 0, "dt": 0.0,
-                       "hz": hz, "text": text}  # fmt: skip
+                       "hz": self.kept["tx_hz"], "text": text}  # fmt: skip
             self.messages.append(message)
             self._tell(message)
 
@@ -563,9 +587,11 @@ class Digi:
 
         on_air()
         try:
-            await self._guarded(sound, begin + late, follow)
+            await self._guarded(sound, begin + late, follow, wait)
         finally:
             self.sending = ""
+        if late > LATE[mode]:
+            return  # too little of it to count as sent: the whole message goes in our next slot
         if q.step == step and q.next() == text and step in (digi_qso.RRR, digi_qso.BYE):
             if step == digi_qso.BYE:
                 self.enabled = False  # the QSO is done
@@ -644,6 +670,9 @@ class Digi:
         await self.stop()
         await self.waterfall.stop()
         self.psk.close()
+        if self._keeping is not None:
+            self._keeping.cancel()
+            self._write()
 
     async def stop(self) -> None:
         await self.halt_now()
