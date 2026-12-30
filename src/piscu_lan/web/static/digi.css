@@ -47,7 +47,7 @@
 .digi-list :is(th, td):last-child { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .digi-list td:last-child { color: var(--soft); }
 .digi-list tbody tr { cursor: pointer; }
-.digi-list tr.first td { border-top: 1px solid var(--line); }
+.digi-list tr.first td { border-top: 5px solid var(--ink); }
 .digi-list tr.new td:nth-child(5) { font-weight: 700; }
 .digi-list tr.me td { font-weight: 700; }
 .digi-list tr.painted td:last-child { color: inherit; }

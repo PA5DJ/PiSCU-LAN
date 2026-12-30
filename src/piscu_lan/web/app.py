@@ -728,6 +728,14 @@ class WebApp:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._log_news.wait(), again)
 
+    def _save_server(self, data: dict) -> None:
+        key = self.servers.save(*(data.get(k) for k in ("server", "name", "host", "port", "user", "password")))
+        self.logbook.server_changed(key, next(s["name"] for s in self.servers.known() if s["server"] == key))
+
+    def _forget_server(self, server: str) -> None:
+        self.logbook.server_gone(server)
+        self.servers.forget(server)
+
     async def log_request(self, request: Request) -> Response:
         """The logbooks (web/logbook.py): {"do": ...} with what it needs; most answer with the new state."""
         data, book = request.json(), self.logbook
@@ -741,9 +749,9 @@ class WebApp:
             "add": lambda: book.add(fields),
             "edit": lambda: book.edit(data.get("uid"), fields),
             "remove": lambda: book.remove(data.get("uid")),
-            "sql-login": lambda: self.servers.log_in(*(data.get(k) for k in ("host", "port", "user", "password"))),
+            "sql-save": lambda: self._save_server(data),
             "sql-open": lambda: book.connect(str(data.get("server")), str(data.get("database"))),
-            "sql-forget": lambda: self.servers.forget(data.get("server")),
+            "sql-forget": lambda: self._forget_server(str(data.get("server"))),
             "qrz-login": lambda: self.qrz.set_login(data.get("username"), data.get("password")),
         }
         try:
@@ -760,10 +768,10 @@ class WebApp:
                 return Response.json(await asyncio.to_thread(book.load, str(data.get("text", ""))))
             if data.get("do") not in jobs:
                 raise LogError("unknown request")
-            if data["do"] in ("qrz-login", "sql-login") and self.https is not None and not request.secure:
+            if data["do"] in ("qrz-login", "sql-save") and self.https is not None and not request.secure:
                 raise HttpError(403, "over HTTPS only")
             await asyncio.to_thread(jobs[data["do"]])
-            if data["do"] in ("change", "choose", "remove-book", "sql-login"):
+            if data["do"] in ("change", "choose", "remove-book", "sql-save", "sql-forget"):
                 self._log_news.set()
             more = {"qrz": self.qrz.username, "servers": self.servers.known(), "link": book.link, "news": book.news}
             return Response.json(await asyncio.to_thread(book.books) | more)

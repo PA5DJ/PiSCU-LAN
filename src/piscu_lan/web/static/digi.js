@@ -169,6 +169,13 @@ function digiScale() {
 const digiForMe = (m) => Boolean(digiCall()) && m.text.split(" ").some((w) => w.replace(/[<>]/g, "") === digiCall());
 const digiIsMine = (m) => m.tx || digiForMe(m) || Math.abs(m.hz - (digi?.rx_hz ?? -99)) <= DIGI_NEAR;
 
+// A thick line above the first message of each slot, among those that are in sight.
+const digiSeen = (list, row) => {
+  while (row && list.classList.contains("cq-only") && !row.matches(".cq, .me, .tx")) row = row.previousElementSibling;
+  return row;
+};
+const digiCycle = (row, before) => row.classList.toggle("first", Boolean(before) && before.message.at !== row.message.at);
+
 function digiPut(rows, list, m) {
   const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
   const row = document.createElement("tr");
@@ -184,9 +191,9 @@ function digiPut(rows, list, m) {
   row.classList.toggle("cq", cq && !m.tx);
   row.classList.toggle("new", cq && Boolean(m.new) && !m.tx);
   row.classList.toggle("me", !m.tx && digiForMe(m));
-  row.classList.toggle("first", rows.lastElementChild?.message.at !== m.at);
   row.message = m;
   digiPaint(row);
+  digiCycle(row, digiSeen(list, rows.lastElementChild));
   rows.append(row);
   while (rows.children.length > DIGI_ROWS) rows.firstElementChild.remove();
   if (atEnd) list.scrollTop = list.scrollHeight;
@@ -420,7 +427,10 @@ addEventListener("DOMContentLoaded", () => {
       digiSend({ call: { text: m.text, at: m.at, hz: m.hz, snr: m.snr } });
     };
   }
-  $("digi-cq").onchange = () => $("digi-list").classList.toggle("cq-only", $("digi-cq").checked);
+  $("digi-cq").onchange = () => {
+    $("digi-list").classList.toggle("cq-only", $("digi-cq").checked);
+    for (const row of $("digi-rows").children) digiCycle(row, digiSeen($("digi-list"), row.previousElementSibling));
+  };
   $("digi-clear").onclick = () => { $("digi-rows").replaceChildren(); if (digi) digi.messages_ = []; digiMine(); };
 
   for (const [id, name] of [["digi-dx", "dx"], ["digi-grid", "dx_grid"], ["digi-sent", "sent"], ["digi-cqwho", "cq"], ["digi-free", "free"]]) {

@@ -167,6 +167,7 @@ class Remote:
     def __init__(self, login: dict, database: str, connect_=connect, origin: str = "") -> None:
         self._db = Connection(login, database, connect_)
         self.host, self.name = login["host"], nice(database)
+        self.title = f"{self.name} on {login['name']}"
         self.origin = (origin or socket.gethostname())[:64]
         self._columns: list[str] = []
         self._writable: set[str] = set()
@@ -264,7 +265,8 @@ class Remote:
 
 
 class Servers:
-    """The logins, by "host:port"."""
+    """The logins, each under a name of the operator's. What a logbook here refers to is its key, which stays the same
+    when the name or the address changes; it looks like "host:port"."""
 
     def __init__(self, path: Path, connect_=connect) -> None:
         self._path, self._connect = path, connect_
@@ -272,42 +274,57 @@ class Servers:
         self._logins: dict[str, dict] = {}
         try:
             data = json.loads(path.read_text("utf-8"))
-            self._logins = {k: {"host": str(v["host"]), "port": int(v["port"]), "user": str(v["user"]), "password": str(v["password"])}
+            self._logins = {k: {"name": str(v.get("name") or v["host"]), "host": str(v["host"]), "port": int(v["port"]), "user": str(v["user"]),
+                                "password": str(v["password"])}
                             for k, v in data.items()}  # fmt: skip
         except (AttributeError, KeyError, OSError, TypeError, ValueError):
             pass
 
     def known(self) -> list[dict]:
         """Without the passwords."""
-        return [{"server": k, "host": v["host"], "port": v["port"], "user": v["user"]} for k, v in self._logins.items()]
+        return [{"server": k} | {f: v[f] for f in ("name", "host", "port", "user")} for k, v in self._logins.items()]
 
     def _login(self, server: object) -> dict:
         login = self._logins.get(str(server))
         if login is None:
-            raise LogError(f"log in to {str(server)[:80]} first, under SQL server")
+            raise LogError(f"there is no login for {str(server)[:80]} any more: add the server under SQL logbooks")
         return login
 
-    def log_in(self, host: object, port: object, user: object, password: object) -> str:
-        """Tries a login, keeps it and gives its server. An empty password keeps the one there was."""
+    def save(self, server: object, name: object, host: object, port: object, user: object, password: object) -> str:
+        """Keeps a login, a new one when ``server`` is empty, and gives its key. An empty password keeps the one there
+        was, but only for the same account: it must not go to another address."""
+        name = " ".join(str(name or "").split())
         host, user, password = str(host or "").strip().lower(), str(user or "").strip(), str(password or "")
         try:
             number = int(str(port or "").strip() or 3306)
         except ValueError:
             number = 0
+        if not name or len(name) > 40:
+            raise LogError("give the server a name, of 40 characters at most")
         if not re.fullmatch(r"[a-z0-9]([a-z0-9._-]{0,252})", host) or not 0 < number < 65536:
             raise LogError("fill in the name or address of the server, and its port (usually 3306)")
-        server = f"{host}:{number}"
-        before = self._logins.get(server, {})
-        if not password and before.get("user") == user:
-            password = before["password"]
         if not user or max(len(user), len(password)) > 200:
             raise LogError("fill in the user name and password of the server")
-        login = {"host": host, "port": number, "user": user, "password": password}
-        Connection(login, "", self._connect).close()
         with self._lock:
-            self._logins = self._logins | {server: login}
+            key = str(server or "")
+            before = self._login(key) if key else {}
+            for other, login in self._logins.items():
+                if other != key and login["name"].casefold() == name.casefold():
+                    raise LogError(f"there is already a server called {login['name']}")
+                if other != key and (login["host"], login["port"], login["user"]) == (host, number, user):
+                    raise LogError(f"this account is there already: {login['name']}")
+            if not password and before:
+                if (before["host"], before["port"], before["user"]) != (host, number, user):
+                    raise LogError("type the password again: this is another server or user name")
+                password = before["password"]
+            if not key:
+                key, n = f"{host}:{number}", 1
+                while key in self._logins:
+                    n += 1
+                    key = f"{host}:{number}#{n}"
+            self._logins = self._logins | {key: {"name": name, "host": host, "port": number, "user": user, "password": password}}
             write_private(self._path, self._logins)
-        return server
+        return key
 
     def forget(self, server: object = None) -> None:
         """Removes a login; without a server all of them."""

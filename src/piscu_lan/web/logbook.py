@@ -404,6 +404,32 @@ class Logbook:
     def _wait(self, book: int, uid: str, what: str, fields: dict[str, str]) -> None:
         self._run("INSERT INTO waiting (logbook, uid, what, fields) VALUES (?, ?, ?, ?)", (book, uid, what, json.dumps(fields, ensure_ascii=False)))
 
+    def _free_name(self, name: str, book: int = 0) -> str:
+        """The name, with a number when another logbook has it already."""
+        taken = {r[0].casefold() for r in self._run("SELECT name FROM logbook WHERE id <> ?", (book,))}
+        return next(n for n in (name, *(f"{name} ({i})" for i in range(2, len(taken) + 3))) if n.casefold() not in taken)
+
+    def server_changed(self, server: str, name: str) -> None:
+        """The login of a server is another one; ``name`` is what the operator calls it."""
+        with self._net:
+            self._hang_up()
+            with self._lock:
+                for book, where in self._run("SELECT id, server FROM logbook WHERE server <> ''").fetchall():
+                    if where.partition("/")[0] == server:
+                        there = re.sub("^sa_", "", where.partition("/")[2], flags=re.I)
+                        self._run("UPDATE logbook SET name = ? WHERE id = ?", (self._free_name(f"{there} on {name}", book), book))
+                self._use(self.current["id"] if self.current else None)
+
+    def server_gone(self, server: str) -> None:
+        """Takes the logbooks of a server off the Pi. On the server nothing changes."""
+        with self._net:
+            self._hang_up()
+            with self._lock:
+                for book, where in self._run("SELECT id, server FROM logbook WHERE server <> ''").fetchall():
+                    if where.partition("/")[0] == server:
+                        self._run("DELETE FROM logbook WHERE id = ?", (book,))
+                self._use(self.current["id"] if self.current else None)
+
     def connect(self, server: str, database: str) -> None:
         """Takes a logbook on a server into use, and fetches its QSOs."""
         with self._net:
@@ -414,7 +440,7 @@ class Logbook:
                 row = self._run("SELECT id FROM logbook WHERE server = ?", (f"{server}/{database}",)).fetchone()
                 if row is None:
                     row = (self._run("INSERT INTO logbook (name, station, locator, operator, server) VALUES (?, ?, ?, ?, ?)", (
-                        f"{remote.name} on {remote.host}", head["station"], head["locator"], head["operator"], f"{server}/{database}")).lastrowid,)  # fmt: skip
+                        self._free_name(remote.title), head["station"], head["locator"], head["operator"], f"{server}/{database}")).lastrowid,)  # fmt: skip
                 self._use(row[0])
             self._take_head(row[0], head)
         self.sync()

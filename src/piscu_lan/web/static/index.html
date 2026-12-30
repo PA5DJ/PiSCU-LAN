@@ -358,7 +358,7 @@
     <form id="log-book" class="log-frame" hidden>
       <h2 id="log-book-title">Make your first logbook</h2>
       <p id="log-first">A logbook keeps your QSOs on the Pi. FT8 and FT4 also take your callsign and locator from it.
-        Do you use ShackAssistant with a network logbook? Then you can work in that one: <button type="button" id="log-sql-first">SQL server…</button></p>
+        Do you use ShackAssistant with a network logbook? Then you can work in that one: <button type="button" id="log-sql-first">SQL logbooks…</button></p>
       <p id="log-book-server" hidden>This is the station of a ShackAssistant logbook on a server: a change counts for every computer that works in it.</p>
       <div class="log-fields">
         <label>Name <input name="name" maxlength="40" required></label>
@@ -367,7 +367,7 @@
         <label>Operator callsign <input name="operator" maxlength="20" placeholder="if someone else" autocomplete="off" spellcheck="false"></label>
         <label id="log-book-location">Station location <input name="location" maxlength="80" autocomplete="off"></label>
       </div>
-      <div class="log-keys"><button class="log-go">Save</button><button type="button" id="log-cancel">Cancel</button><button type="button" id="log-remove" class="log-del">Remove this logbook…</button></div>
+      <div class="log-keys"><button class="log-go">Save</button><button type="button" id="log-cancel">Cancel</button></div>
     </form>
     <div id="log-all" hidden>
       <form id="log-add">
@@ -408,7 +408,7 @@
       <p id="log-link" class="log-link" role="status" hidden></p>
       <p id="log-done" role="status"></p>
       <div class="log-tools">
-        <fieldset><legend>Logbook</legend><select id="log-choose" aria-label="Logbook in use"></select><button type="button" id="log-new">New</button><button type="button" id="log-change">Change</button><button type="button" id="log-sql">SQL server…</button></fieldset>
+        <fieldset><legend>Logbook</legend><select id="log-choose" aria-label="Logbook in use"></select><button type="button" id="log-new">New</button><button type="button" id="log-change">Change</button><button type="button" id="log-remove">Remove</button><button type="button" id="log-sql">SQL logbooks…</button></fieldset>
         <fieldset><legend>Search</legend><input type="search" id="log-search" placeholder="Search in log" aria-label="Search in log" autocomplete="off"><button type="button" id="log-reset">Reset View</button></fieldset>
         <fieldset><legend>QSO</legend><button type="button" id="log-edit" disabled>Edit QSO</button><button type="button" id="log-delete" disabled>Delete QSO</button><button type="button" id="log-page" disabled>Open QRZ Page</button></fieldset>
         <fieldset><legend>ADIF</legend><label class="log-file log-key">Import<input type="file" id="log-import" accept=".adi,.adif,text/plain"></label><a id="log-export" class="log-key" href="/api/logbook.adi" download="piscu-lan.adi">Export</a><a class="log-key" href="/api/logbook-shackassistant.adi" download="piscu-lan-shackassistant.adi" title="Without the end times, because ShackAssistant takes the end for the time of the QSO">Export for ShackAssistant</a></fieldset>
@@ -677,22 +677,25 @@
   </form>
 </dialog>
 <dialog id="log-sql-dialog" class="log" aria-labelledby="log-sql-title">
-  <form>
-    <h2 id="log-sql-title">ShackAssistant network logbook</h2>
-    <p>Work in a logbook that ShackAssistant keeps on a MariaDB or MySQL server: what you log, change or delete here is done there too, and shows up on
-      your other computers. Is the server away, then it waits on the Pi.</p>
+  <h2 id="log-sql-title">SQL logbooks of ShackAssistant</h2>
+  <div class="log-server"><label for="log-servers">Server</label><select id="log-servers"></select><button type="button" id="log-sql-connect" class="log-go">Connect</button><button type="button" id="log-sql-new">New…</button><button type="button" id="log-sql-edit">Change…</button><button type="button" id="log-sql-forget">Remove</button></div>
+  <form id="log-sql-form" class="log-frame" hidden>
     <div class="log-fields">
-      <label>Server <input name="host" maxlength="253" placeholder="nas.local or 192.168.1.20" autocomplete="off" spellcheck="false" required></label>
-      <label>Port <input name="port" inputmode="numeric" maxlength="5" value="3306" required></label>
+      <label>Name <input name="name" maxlength="40" placeholder="what you call it" autocomplete="off" required></label>
+      <label>Address <input name="host" maxlength="253" placeholder="nas.local or 192.168.1.20" autocomplete="off" spellcheck="false" required></label>
+      <label>Port <input name="port" inputmode="numeric" maxlength="5" required></label>
       <label>User name <input name="user" maxlength="200" autocomplete="off" spellcheck="false" required></label>
       <label>Password <input name="password" type="password" maxlength="200" autocomplete="new-password"></label>
     </div>
-    <p class="hint">These are the ones you use in ShackAssistant. The Pi keeps the login and never shows the password again; whoever has the SD card can read
-      it. The connection itself is not encrypted: use it on your own network only.</p>
-    <div id="log-sql-books"></div>
-    <p class="log-problem" role="alert"></p>
-    <div class="log-keys"><button class="log-go">Show logbooks</button><button type="button" class="log-del" id="log-sql-forget">Forget this login</button><button type="button" id="log-sql-cancel">Close</button></div>
+    <p class="hint">The same as in ShackAssistant. The Pi keeps the password and never shows it again; whoever has the SD card can read it. The connection
+      itself is not encrypted: use it on your own network only.</p>
+    <div class="log-keys"><button class="log-go">Save and connect</button><button type="button" id="log-sql-back">Cancel</button></div>
   </form>
+  <p class="log-problem" role="alert"></p>
+  <div id="log-sql-books"></div>
+  <p class="hint">What you log, change or delete in such a logbook is done on the server too, and shows up on your other computers. While the server is
+    away it waits on the Pi.</p>
+  <div class="log-keys"><button type="button" id="log-sql-cancel">Close</button></div>
 </dialog>
 <dialog id="log-qrz-dialog" class="log" aria-labelledby="log-qrz-title">
   <form>

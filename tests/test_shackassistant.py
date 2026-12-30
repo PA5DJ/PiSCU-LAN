@@ -31,7 +31,7 @@ def server(base):
 @pytest.fixture
 def book(tmp_path, server):
     servers = shackassistant.Servers(tmp_path / "sql.json", server)
-    servers.log_in(*LOGIN)
+    servers.save("", "nas.local", *LOGIN)
     log = Logbook(tmp_path / "logbook.db")
     log.open()
     log.remote = lambda *where: shackassistant.Remote(servers._login(where[0]), where[1], server, "piscu-lan")
@@ -47,24 +47,58 @@ def calls(log):
 
 def test_the_logins(tmp_path, server):
     servers = shackassistant.Servers(tmp_path / "sql.json", server)
-    for wrong, why in [(("nas", "", "shack", "wrong"), "did not accept"), (("nas/x", "", "a", "right"), "name or address"), (("nas", "x", "a", "right"), "port"),
-                       (("nas", "", "", ""), "user name")]:  # fmt: skip
+    for wrong, why in [(("", "nas", "", "a", "right"), "a name"), (("NAS", "nas/x", "", "a", "right"), "name or address"),
+                       (("NAS", "nas", "x", "a", "right"), "port"), (("NAS", "nas", "", "", ""), "user name")]:  # fmt: skip
         with pytest.raises(LogError, match=why):
-            servers.log_in(*wrong)
+            servers.save("", *wrong)
     assert not servers.known() and not (tmp_path / "sql.json").exists()
-    assert servers.log_in(*LOGIN) == "nas.local:3306"
+    assert servers.save("", "Home", *LOGIN) == "nas.local:3306"
     if os.name == "posix":
         assert (tmp_path / "sql.json").stat().st_mode & 0o777 == 0o600
+    # A second account on the same server, and another server.
+    club = servers.save("", "Club", "nas.local", "", "club", "wrong")
+    assert club == "nas.local:3306#2" and servers.save("", "Remote", "10.0.0.2", 3307, "me", "right") == "10.0.0.2:3307"
+    with pytest.raises(LogError, match="did not accept"):
+        servers.find(club)
+    for double in (("home", "other", "", "a", "right"), ("Fourth", *LOGIN)):
+        with pytest.raises(LogError, match="already"):
+            servers.save("", *double)
     again = shackassistant.Servers(tmp_path / "sql.json", server)
-    assert again.known() == [{"server": "nas.local:3306", "host": "nas.local", "port": 3306, "user": "shack"}]
-    again.log_in("nas.local", 3306, "shack", "")  # the password it has
+    assert again.known() == servers.known() and [s["name"] for s in again.known()] == ["Home", "Club", "Remote"]
+    assert again.known()[0] == {"server": "nas.local:3306", "name": "Home", "host": "nas.local", "port": 3306, "user": "shack"}
+    # The password stays with the same account, and does not go to another address.
+    again.save("nas.local:3306", "Shack", "nas.local", 3306, "shack", "")
+    with pytest.raises(LogError, match="password again"):
+        again.save("nas.local:3306", "Shack", "elsewhere", 3306, "shack", "")
     found = {b["database"]: b for b in again.find("nas.local:3306")}
     assert found["sa_pa5dj"] == {"database": "sa_pa5dj", "name": "pa5dj", "station": "PA5DJ", "qsos": 2, "contest": False}
     assert found["sa_contest"]["contest"]
     again.forget("nas.local:3306")
-    assert not (tmp_path / "sql.json").exists()
-    with pytest.raises(LogError, match="log in"):
+    assert [s["name"] for s in again.known()] == ["Club", "Remote"]
+    with pytest.raises(LogError, match="no login"):
         again.find("nas.local:3306")
+    again.forget()
+    assert not (tmp_path / "sql.json").exists()
+
+
+def test_a_login_from_before_they_had_names(tmp_path, server):
+    (tmp_path / "sql.json").write_text(json.dumps({"nas:3306": {"host": "nas", "port": 3306, "user": "shack", "password": "right"}}))
+    servers = shackassistant.Servers(tmp_path / "sql.json", server)
+    assert servers.known()[0]["name"] == "nas" and servers.find("nas:3306")
+
+
+def test_a_server_changes_and_goes(book, base):
+    there = book.current["id"]
+    book.create(HOME)
+    book.create(HOME | {"name": "pa5dj on Shack"})
+    book.choose(there)
+    book.server_changed("nas.local:3306", "Shack")
+    assert book.current["name"] == "pa5dj on Shack (2)" and book.sync() == 5
+    book.server_gone("nas.local")  # another one
+    assert len(book.books()["books"]) == 3
+    book.server_gone("nas.local:3306")
+    assert [b["name"] for b in book.books()["books"]] == ["Home", "pa5dj on Shack"] and book.current["name"] == "Home"
+    assert len(base.rows()) == 2 and book.sync() == 3600
 
 
 def test_open_it(book):
@@ -250,9 +284,10 @@ def test_over_the_web(tmp_path, base, server):
     async def test(app, browser, path):
         app.servers._connect = server
         await browser("/api/login", {"code": app.code})
-        login = {"do": "sql-login", "host": "nas", "port": "3306", "user": "shack", "password": "wrong"}
-        assert (await browser("/api/logbook", login))[0] == 400
-        status, state = await browser("/api/logbook", login | {"password": "right"})
+        login = {"do": "sql-save", "name": "NAS", "host": "nas", "port": "3306", "user": "shack", "password": "wrong"}
+        assert (await browser("/api/logbook", login))[0] == 200
+        assert (await browser("/api/logbook", {"do": "sql-find", "server": "nas:3306"}))[0] == 400
+        status, state = await browser("/api/logbook", login | {"server": "nas:3306", "password": "right"})
         assert status == 200 and state["servers"][0]["user"] == "shack" and "right" not in json.dumps(state)
         assert len((await browser("/api/logbook", {"do": "sql-find", "server": "nas:3306"}))[1]["books"]) == 4
         status, state = await browser("/api/logbook", {"do": "sql-open", "server": "nas:3306", "database": "sa_pa5dj"})
@@ -264,5 +299,7 @@ def test_over_the_web(tmp_path, base, server):
             await __import__("asyncio").sleep(0.05)
         assert len(base.rows()) == 3  # at once, not at the next round
         assert app.digi.state()["station"]["call"] == "PA5DJ"
+        state = (await browser("/api/logbook", {"do": "sql-forget", "server": "nas:3306"}))[1]
+        assert state["servers"] == state["books"] == [] and len(base.rows()) == 3
 
     with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n')
