@@ -534,14 +534,30 @@ def test_moving_while_sending(station, monkeypatch):
     run(d, test)
 
 
-def test_the_watchdog(station, monkeypatch):
-    monkeypatch.setattr(digi, "WATCHDOG", 0.5)
+def test_the_runaway_timeout(station):
     d = station
 
     async def test(page, _):
+        for minutes, kept in ((0, 1), (99, 30), (2, 2)):
+            await d.command(page, {"set": {"runaway": minutes}})
+            assert d.kept["runaway"] == kept
         await d.command(page, {"tx": 1})
+        await until(lambda: d.sending)
+        d._news -= 110
+        assert 1 <= d.left <= 10 and d.enabled
+        await d.command(page, {"awake": 1})
+        assert d.left > 118
+        d._news -= 60
+        hear(d, "K1ABC W9XYZ EN37")  # others on the band are no reason to go on
+        assert d.left <= 60
+        hear(d, "PA5DJ K1ABC FN42")  # an answer to our CQ is
+        assert d.left > 118 and d.enabled
+        d._news -= 121
         await until(lambda: not d.enabled)
-        assert "nothing new" in d.why
+        assert "runaway timeout" in d.why and not d.radio.sessions.ptt.keyed
+        await d.command(page, {"tx": 1})  # the operator can go on
+        assert d.enabled and d.why == ""
+        await d.command(page, {"halt": 1})
 
     run(d, test)
 

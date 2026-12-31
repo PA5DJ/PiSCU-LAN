@@ -65,6 +65,9 @@
 .digi-list.cq-only tbody tr:not(.cq, .me, .tx, .any) { display: none; }
 .digi-work > :is(.digi-with, .digi-messages, .digi-power) { padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; }
 #digi-enable.on, #digi-tune.on { background: #d22828; border-color: #8a1010; color: #fff; }
+#digi-runaway { min-width: 132px; font-variant-numeric: tabular-nums; }
+#digi-runaway:disabled { visibility: hidden; }
+#digi-runaway.warn { background: #ffb020; border-color: #a86a00; color: #1a1200; }
 .digi-with { display: grid; gap: 6px; align-content: start; }
 .digi-with label { display: grid; grid-template-columns: 88px minmax(0, 1fr); }
 .digi .digi-with :is(input, select) { width: 100%; }

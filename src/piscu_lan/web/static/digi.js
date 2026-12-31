@@ -47,7 +47,7 @@ function digiOpen(shown) {
   ws.onmessage = (event) => {
     if (event.data instanceof ArrayBuffer) return digiRow(new Uint8Array(event.data));
     const m = JSON.parse(event.data);
-    if (m.type === "beat") digiSend({ alive: 1 }); // without this the Pi stops transmitting
+    if (m.type === "beat") { digiSend({ alive: 1 }); digiLeft(m.left); } // without this the Pi stops transmitting
     else if (m.type === "state") {
       if (m.mode !== digi.mode) digi.last = "";
       Object.assign(digi, m, { skew: m.now - Date.now() / 1000 });
@@ -342,6 +342,15 @@ function digiFill(id, value) {
   if (document.activeElement !== field && field.value !== String(value ?? "")) field.value = value ?? "";
 }
 
+// The runaway timeout: seconds left, null when transmitting is not enabled.
+function digiLeft(left) {
+  const key = $("digi-runaway");
+  key.disabled = left === null || left === undefined; // out of sight, but it keeps its place
+  if (key.disabled) return;
+  key.textContent = `STOPS IN ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  key.classList.toggle("warn", left <= 60);
+}
+
 let digiMineKey = "";
 function digiShow() {
   const mode = digi?.mode ?? "", status = $("digi-status");
@@ -365,6 +374,8 @@ function digiShow() {
   digiFill("digi-rx", digi.rx_hz);
   digiFill("digi-tx", digi.tx_hz);
   digiFill("digi-delay", digi.tx_delay);
+  digiFill("digi-runaway-set", digi.runaway);
+  if (!digi.enabled) digiLeft(null);
   $("digi-qrz").checked = Boolean(digi.qrz);
   digiFill("digi-dx", digi.dx);
   digiFill("digi-grid", digi.dx_grid);
@@ -518,6 +529,8 @@ addEventListener("DOMContentLoaded", () => {
   $("digi-settings").onclick = () => $("digi-setup").showModal();
   $("digi-setup-close").onclick = () => $("digi-setup").close();
   $("digi-delay").onchange = () => { if ($("digi-delay").value) digiSet({ tx_delay: Number($("digi-delay").value) }); };
+  $("digi-runaway-set").onchange = () => { if ($("digi-runaway-set").value) digiSet({ runaway: Number($("digi-runaway-set").value) }); };
+  $("digi-runaway").onclick = () => digiSend({ awake: 1 });
   $("digi-qrz").onchange = () => digiSet({ qrz: $("digi-qrz").checked });
   $("digi-paint").onclick = () => { if (digi?.colours) { digiColours(); $("digi-colours").showModal(); } };
   $("digi-colours-close").onclick = () => $("digi-colours").close();

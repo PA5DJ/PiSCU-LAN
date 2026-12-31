@@ -11,7 +11,7 @@ Only for a Pi 4 or later: measured there with busy FT8 recordings, the first rou
 
 Sending: the operator picks a station or calls CQ and enables transmitting; the messages then follow each
 other as in WSJT-X (digi_qso.py) and digi_tx.py sends them. It stops when the page that enabled it is gone
-(DRIVER_GONE), after WATCHDOG without anything new, and with everything that stops the panel's PTT.
+(DRIVER_GONE), after the runaway timeout without anything new, and with everything that stops the panel's PTT.
 """
 
 from __future__ import annotations
@@ -65,8 +65,9 @@ LATE = {"FT8": 4.0, "FT4": 1.5}
 CHANGE = {"FT8": 5.5, "FT4": 2.2}
 #: Transmitting ends when the page that enabled it does not answer for this long (s).
 DRIVER_GONE = 5.0
-#: Transmitting ends after this long without a new station, a step in the QSO or a key pressed (s).
-WATCHDOG = 360.0
+#: The runaway timeout: transmitting ends after this long without a step in the QSO or something the operator does
+#: (minutes, lowest and highest). It cannot be switched off.
+RUNAWAY = 1, 30
 #: The longest tune (s).
 TUNE_TIME = 15.0
 #: The radio modes this sends in: DATA-U and USB (MD codes).
@@ -75,7 +76,7 @@ RADIO_MODES = ("C", "2")
 TX_DELAY = 200, 500
 #: What is kept over a restart, with its first value.
 KEPT = {"rx_hz": 1500, "tx_hz": 1500, "first": True, "hold": False, "level": 25, "call_first": True, "auto_log": False,
-        "psk": False, "colours": [], "tx_delay": 200, "qrz": False}  # fmt: skip
+        "psk": False, "colours": [], "tx_delay": 200, "qrz": False, "runaway": 6}  # fmt: skip
 LINE = re.compile(r"^\d{4,6}\s+(-?\d+)\s+(-?[\d.]+)\s+(\d+)\s+[~+]\s+(.*\S)")
 
 
@@ -205,7 +206,7 @@ class Digi:
         self.why = ""  # why transmitting stopped by itself
         self.pending: dict | None = None  # a finished QSO that waits for the operator to log it
         self.driver: Page | None = None  # the page that enabled transmitting
-        self._news = 0.0  # for the watchdog (monotonic)
+        self._news = 0.0  # for the runaway timeout (monotonic)
         self._pressed = -1  # the number of the slot in which the operator enabled it
         self._last_sent = -1  # the number of the slot we last sent in
         self._sender: asyncio.Task | None = None
@@ -347,6 +348,8 @@ class Digi:
             await self._write_message(m.get("step"), m.get("text"), m.get("take"))
         if isinstance(data.get("call"), dict):
             self._pick(page, data["call"])
+        if data.get("awake"):  # the operator is there: the runaway timeout starts again
+            self._news = time.monotonic()
         if "tx" in data:
             self._enable(page) if data["tx"] else self._disable()
         if "tune" in data:
@@ -385,6 +388,8 @@ class Digi:
                 self.kept[key] = max(0, min(100, round(value)))
             elif key == "tx_delay" and isinstance(value, (int, float)):
                 self.kept[key] = max(TX_DELAY[0], min(TX_DELAY[1], round(value)))
+            elif key == "runaway" and isinstance(value, (int, float)):
+                self.kept[key] = max(RUNAWAY[0], min(RUNAWAY[1], round(value)))
             elif key in ("first", "hold", "call_first", "auto_log", "psk", "qrz"):
                 self.kept[key] = bool(value)
                 if key == "psk" and not value:
@@ -477,6 +482,11 @@ class Digi:
         if self._sender is None or self._sender.done() or self._sender.cancelling():
             self._sender = asyncio.create_task(self._send(), name="digi-send")
 
+    @property
+    def left(self) -> int:
+        """Seconds until the runaway timeout ends transmitting."""
+        return max(0, math.ceil(self.kept["runaway"] * 60 - (time.monotonic() - self._news)))
+
     def _disable(self) -> None:
         """No more transmissions; the one on the air is finished."""
         self.enabled = False
@@ -560,8 +570,8 @@ class Digi:
                     return
                 if self._gone():
                     raise Refused("the page that was transmitting does not answer")
-                if time.monotonic() - self._news > WATCHDOG:
-                    raise Refused(f"nothing new for {WATCHDOG / 60:.0f} minutes")
+                if not self.left:
+                    raise Refused(f"the runaway timeout: nothing new for {self.kept['runaway']} min")
                 # Late enough for the last messages of the slot before.
                 if not ours or number == self._last_sent or not max(0.0, 0.18 - self._wait()) <= into < late or not self.qso.next():
                     await asyncio.sleep(min(0.1, max(0.02, slot - into)))

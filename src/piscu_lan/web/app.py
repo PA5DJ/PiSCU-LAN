@@ -666,10 +666,11 @@ class WebApp:
         start and when it changes, {"type": "messages", ...} with those decoded earlier, then each
         {"type": "message", ...} and {"type": "slot", ...} as they come, {"type": "logged", "callsign": ...},
         and the waterfall as binary messages: a byte that is 1 while sending, then a row (web/waterfall.py).
-        Every second while transmitting is enabled {"type": "beat"}, which the page answers with {"alive": 1}.
+        Every second while transmitting is enabled {"type": "beat", "left": seconds until the runaway
+        timeout, or null}, which the page answers with {"alive": 1}.
         Takes {"mode": "FT8", "FT4" or ""}, {"waterfall": 1/0}, {"set": {...}}, {"call": a decoded message},
         {"message": {"step": 1-6, "text": the operator's own or "", "take": 1/0}},
-        {"tx": 1/0}, {"tune": 1/0}, {"halt": 1} and {"log": the QSO, or null not to log it}. It keeps decoding
+        {"tx": 1/0}, {"awake": 1} (starts the runaway timeout again), {"tune": 1/0}, {"halt": 1} and {"log": the QSO, or null not to log it}. It keeps decoding
         when the page closes, but does not keep transmitting."""
         if not request.same_origin():
             raise HttpError(403, "another site")
@@ -702,7 +703,7 @@ class WebApp:
                         await ws.send(json.dumps(state | {"now": time.time()}))
                     if page is self.digi.driver and time.monotonic() - beat > 1:
                         beat = time.monotonic()
-                        await ws.send('{"type": "beat"}')
+                        await ws.send(json.dumps({"type": "beat", "left": self.digi.left if self.digi.enabled else None}))
                     try:
                         item = await asyncio.wait_for(page.queue.get(), 0.2)
                         await ws.send(item if isinstance(item, bytes) else json.dumps(item))

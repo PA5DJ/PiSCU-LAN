@@ -316,6 +316,7 @@
         <button type="button" id="digi-halt" class="rc-key" title="Off the air at once (Esc)">HALT TX</button>
         <button type="button" id="digi-tune" class="rc-key" title="A steady tone, 15 seconds at most">TUNE</button>
         <button type="button" id="digi-logkey" class="rc-key">LOG QSO</button>
+        <button type="button" id="digi-runaway" class="rc-key" title="Transmitting stops when this reaches zero. Click to start it again; every step in the QSO and every key does that too." disabled></button>
         <i></i>
         <button type="button" id="digi-clear" class="rc-key" title="Empty the list of messages">CLEAR</button>
         <button type="button" id="digi-settings" class="rc-key">SETTINGS</button>
@@ -669,6 +670,8 @@
   <h2 id="digi-setup-title">FT8 / FT4 settings</h2>
   <label class="digi-delay">TX delay <input type="number" id="digi-delay" min="200" max="500" step="10"> ms</label>
   <p class="hint">The time from the PTT to the sound, from 200 to 500 ms. Make it longer when an amplifier or relay needs more time to switch.</p>
+  <label class="digi-delay">Runaway timeout <input type="number" id="digi-runaway-set" min="1" max="30" step="1"> minutes</label>
+  <p class="hint">Transmitting stops after this long without a step in the QSO or something you do, from 1 to 30 minutes. The time left is next to LOG QSO.</p>
   <label class="log-check"><input type="checkbox" id="digi-qrz"> Add name, QTH and more from QRZ.com to the QSO</label>
   <p class="hint">Off: only what came over the air is logged. <strong>Look up</strong> in the question to log a QSO always works. Needs a QRZ login on the Logbook page.</p>
   <div class="log-keys"><button type="button" id="digi-setup-close">Close</button></div>
