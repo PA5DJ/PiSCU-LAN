@@ -11,6 +11,7 @@ POTA, contests...): the export gives those back as they came.
 A logbook can also be one of ShackAssistant's on a database server (web/shackassistant.py). Then the QSOs here are a copy
 of it: sync() fetches what changed there and does there what was changed here. That waits in the table ``waiting``
 until the server has it, so logging works without the server too.
+What is logged here goes on to QRZ.com and others when the logbook says so (web/upload.py); that waits in ``upload``.
 The methods wait for the SD card: call them through asyncio.to_thread.
 """
 
@@ -21,6 +22,7 @@ import logging
 import re
 import sqlite3
 import threading
+import time
 import unicodedata
 import uuid
 from collections.abc import Callable
@@ -29,6 +31,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..rig.models import BANDS
+from . import services
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +78,8 @@ PAGE = 200
 LACKS = ("end", "qth", "power")
 #: Seconds until the server is asked again: all is well, it does not answer, it refused something.
 AGAIN = {"ok": 5, "away": 30, "refused": 60}
+#: Seconds before a QSO goes to QRZ.com and the like: time to correct it.
+FIRST = 120
 #: Changes that go to the server in one go.
 TOGETHER = 100
 
@@ -89,6 +94,10 @@ CREATE TABLE IF NOT EXISTS qso (
 CREATE TABLE IF NOT EXISTS waiting (
     n INTEGER PRIMARY KEY AUTOINCREMENT, logbook INTEGER NOT NULL REFERENCES logbook(id) ON DELETE CASCADE,
     uid TEXT NOT NULL, what TEXT NOT NULL, fields TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS upload (
+    uid TEXT NOT NULL, service TEXT NOT NULL, logbook INTEGER NOT NULL REFERENCES logbook(id) ON DELETE CASCADE,
+    state TEXT NOT NULL DEFAULT 'waiting', tries INTEGER NOT NULL DEFAULT 0, made INTEGER NOT NULL, next_try INTEGER NOT NULL,
+    message TEXT NOT NULL DEFAULT '', remote_id TEXT NOT NULL DEFAULT '', sent TEXT NOT NULL DEFAULT '', PRIMARY KEY (uid, service));
 CREATE INDEX IF NOT EXISTS qso_start ON qso (logbook, start);
 CREATE INDEX IF NOT EXISTS qso_call ON qso (logbook, callsign);
 """
@@ -281,6 +290,8 @@ class Logbook:
         self.link = {"state": "", "text": ""}
         #: Goes up when something came from the server, so a page knows that it has to look again.
         self.news = 0
+        #: Goes up when the station setup of a logbook may be another one.
+        self.setups = 0
         self._net = threading.Lock()  # one conversation with the server at a time; never taken inside _lock
         self._open: tuple[str, object] | None = None  # the logbook on a server that is open now
         self._head = ""
@@ -296,9 +307,9 @@ class Logbook:
                 if field not in there:
                     db.execute(f"ALTER TABLE qso ADD COLUMN \"{field}\" TEXT NOT NULL DEFAULT ''")
             there = {row[1] for row in db.execute("PRAGMA table_info(logbook)")}
-            # On a server: "host:port/database", the number of the last change that is here, and which logbook it was.
+            # "uploads": the services that its QSOs go to, by name with a space between. On a server: "host:port/database", the number of the last change that is here, and which logbook it was.
             for field, kind in (("server", "TEXT NOT NULL DEFAULT ''"), ("seq", "INTEGER NOT NULL DEFAULT 0"), ("mark", "TEXT NOT NULL DEFAULT ''"),
-                                ("location", "TEXT NOT NULL DEFAULT ''")):  # fmt: skip
+                                ("location", "TEXT NOT NULL DEFAULT ''"), ("uploads", "TEXT NOT NULL DEFAULT ''")):  # fmt: skip
                 if field not in there:
                     db.execute(f"ALTER TABLE logbook ADD COLUMN {field} {kind}")
             self._db = db
@@ -401,6 +412,68 @@ class Logbook:
         row = self._run("SELECT server FROM logbook WHERE id = ?", (book,)).fetchone()
         return row[0] if row else ""
 
+    # sending QSOs on (web/upload.py)
+
+    def book(self, book: object) -> dict:
+        with self._lock:
+            row = self._run("SELECT * FROM logbook WHERE id = ?", (book,)).fetchone()
+        if row is None:
+            raise LogError("no such logbook")
+        return dict(row)
+
+    def set_uploads(self, book: int, names: list[str]) -> None:
+        with self._lock:
+            self._run("UPDATE logbook SET uploads = ? WHERE id = ?", (" ".join(names), book))
+            if self.current and self.current["id"] == book:
+                self.current = self.current | {"uploads": " ".join(names)}
+            self.setups += 1
+
+    def upload_setup(self, server: str) -> dict[str, str]:
+        """What the uploads of a logbook on a server log in with, over a connection of its own."""
+        if self.remote is None:
+            raise LogError("no servers here")
+        remote = self.remote(*server.split("/", 1))
+        try:
+            return remote.upload_setup()
+        finally:
+            remote.close()
+
+    def uploading(self, service: str, at: float) -> list[dict]:
+        """The logbooks that send to a service and have something for it now."""
+        with self._lock:
+            rows = self._run("SELECT * FROM logbook WHERE id IN (SELECT logbook FROM upload WHERE service = ? AND state = 'waiting' "
+                             "AND next_try <= ?)", (service, int(at)))  # fmt: skip
+            return [dict(r) for r in rows if service in r["uploads"].split()]
+
+    def next_upload(self, book: int, service: str, at: float) -> dict | None:
+        with self._lock:
+            row = self._run("SELECT q.*, u.tries, u.made FROM upload u JOIN qso q ON q.uid = u.uid WHERE u.logbook = ? AND u.service = ? "
+                            "AND u.state = 'waiting' AND u.next_try <= ? ORDER BY u.next_try, u.made, q.start LIMIT 1", (book, service, int(at))).fetchone()  # fmt: skip
+            return dict(row) if row else None
+
+    def uploaded(self, uid: str, service: str, state: str, text: str = "", sent: str = "", number: str = "", wait: float = 0) -> None:
+        """How it went; nothing when it was skipped or removed meanwhile."""
+        with self._lock:
+            self._run("UPDATE upload SET state = ?, message = ?, sent = ?, remote_id = ?, tries = tries + 1, next_try = ? "
+                      "WHERE uid = ? AND service = ? AND state = 'waiting'", (state, text, sent, number, int(time.time() + wait), uid, service))  # fmt: skip
+
+    def upload_counts(self, book: int) -> dict[tuple[str, str], int]:
+        with self._lock:
+            return {(r[0], r[1]): r[2] for r in self._run("SELECT service, state, COUNT(*) FROM upload WHERE logbook = ? GROUP BY service, state", (book,))}
+
+    def upload_again(self, book: int, service: str, uid: object = None) -> None:
+        which, values = ("uid = ? AND state IN ('waiting', 'refused')", (uid,)) if uid else ("state = 'waiting'", ())
+        with self._lock:
+            self._run(f"UPDATE upload SET state = 'waiting', tries = 0, made = ?, next_try = ? WHERE logbook = ? AND service = ? AND {which}",
+                      (int(time.time()), int(time.time()), book, service, *values))  # fmt: skip
+
+    def upload_skip(self, book: int, service: str, uid: object = None) -> None:
+        which, values = ("uid = ? AND state IN ('waiting', 'refused')", (uid,)) if uid else ("state = 'waiting'", ())
+        with self._lock:
+            self._run(f"DELETE FROM upload WHERE logbook = ? AND service = ? AND {which}", (book, service, *values))
+
+    # changes for the server
+
     def _wait(self, book: int, uid: str, what: str, fields: dict[str, str]) -> None:
         self._run("INSERT INTO waiting (logbook, uid, what, fields) VALUES (?, ?, ?, ?)", (book, uid, what, json.dumps(fields, ensure_ascii=False)))
 
@@ -443,6 +516,7 @@ class Logbook:
                         self._free_name(remote.title), head["station"], head["locator"], head["operator"], f"{server}/{database}")).lastrowid,)  # fmt: skip
                 self._use(row[0])
             self._take_head(row[0], head)
+            self.set_uploads(row[0], remote.uploads())
         self.sync()
 
     def station_setup(self, book: object) -> dict:
@@ -479,6 +553,7 @@ class Logbook:
                 if other or more:
                     remote.set_station(other, more)
                 self._take_head(book, wanted)
+                self.set_uploads(book, remote.uploads())
             except LogError:
                 self._hang_up()
                 raise
@@ -541,6 +616,7 @@ class Logbook:
         if meta.get("head_rev", "") != self._head or not self._head:
             head = remote.head()  # also whether it is still one to work in
             self._take_head(key, head)
+            self.set_uploads(key, remote.uploads())
             self._head = meta.get("head_rev", "") or "-"
         with self._lock:
             seq, mark = self._run("SELECT seq, mark FROM logbook WHERE id = ?", (key,)).fetchone() or (0, "")
@@ -587,6 +663,7 @@ class Logbook:
                     mine = later.get(uid, [])
                     if qso is None or any(what == "remove" for what, _ in mine):
                         self._run("DELETE FROM qso WHERE uid = ?", (uid,))
+                        self._run("DELETE FROM upload WHERE uid = ?", (uid,))
                         continue
                     for _, fields in mine:
                         qso |= {k: v for k, v in fields.items() if k in qso}
@@ -601,7 +678,7 @@ class Logbook:
 
     # QSOs
 
-    def _insert(self, qso: dict[str, str], extra: str = "") -> str:
+    def _insert(self, qso: dict[str, str], extra: str = "", upload: bool = False) -> str:
         book = self._need()
         qso = {"station": book["station"], "my_locator": book["locator"], "operator": book["operator"]} | {
             k: v for k, v in qso.items() if v} | {"extra": extra}  # fmt: skip
@@ -613,6 +690,9 @@ class Logbook:
         names = ", ".join(f'"{f}"' for f in qso)
         self._run(f"INSERT INTO qso (uid, logbook, changed, {names}) VALUES (?, ?, ?{', ?' * len(qso)})",
                   (uid, book["id"], now(), *qso.values()))  # fmt: skip
+        for service in book["uploads"].split() if upload else ():
+            at = int(time.time())
+            self._run("INSERT INTO upload (uid, service, logbook, made, next_try) VALUES (?, ?, ?, ?, ?)", (uid, service, book["id"], at, at + FIRST))
         self.worked.add((qso["callsign"], qso["band"]))
         self.version += 1
         return uid
@@ -620,7 +700,13 @@ class Logbook:
     def add(self, fields: dict) -> str:
         qso = check(fields)
         with self._lock:
-            uid = self._insert(qso)
+            self._run("BEGIN")  # the QSO and what has to be done with it, or nothing
+            try:
+                uid = self._insert(qso, upload=True)
+                self._run("COMMIT")
+            except BaseException:
+                self._run("ROLLBACK")
+                raise
         self.changed("add", uid)
         return uid
 
@@ -636,6 +722,8 @@ class Logbook:
                     self._wait(row["logbook"], row["uid"], "change", other)
             names = ", ".join(f'"{f}" = ?' for f in qso)
             self._run(f"UPDATE qso SET changed = ?, {names} WHERE uid = ?", (now(), *qso.values(), uid))
+            self._run("UPDATE upload SET state = 'waiting', tries = 0, made = ?, next_try = ? WHERE uid = ? AND state = 'refused'",
+                      (int(time.time()), int(time.time()) + FIRST, uid))  # fmt: skip
             self._read_worked()
         self.changed("change", str(uid))
 
@@ -647,6 +735,7 @@ class Logbook:
             if self._on_server(row[0]):
                 self._wait(row[0], str(uid), "remove", {})
             self._run("DELETE FROM qso WHERE uid = ?", (uid,))
+            self._run("DELETE FROM upload WHERE uid = ?", (uid,))
             self._read_worked()
         self.changed("remove", str(uid))
 
@@ -667,7 +756,14 @@ class Logbook:
             offset = offset if isinstance(offset, int) and offset > 0 else 0
             rows = self._run(f"SELECT * FROM qso WHERE {where} ORDER BY {by} {'DESC' if down else 'ASC'}, start DESC, uid LIMIT ? OFFSET ?",
                              [*values, PAGE, offset])  # fmt: skip
-            return {"count": count, "qsos": [{k: r[k] for k in ("uid", *FIELDS)} for r in rows]}
+            qsos = [{k: r[k] for k in ("uid", *FIELDS)} | {"up": {}} for r in rows]
+            there = {q["uid"]: q for q in qsos}
+            marks = ", ".join("?" * len(there))
+            for up in self._run(f"SELECT uid, service, state, message, sent FROM upload WHERE uid IN ({marks})", [*there]):
+                qso = there[up["uid"]]
+                changed = up["sent"] and up["sent"] != services.adif(services.record(qso))
+                qso["up"][up["service"]] = ["changed" if changed else up["state"], up["message"]]
+            return {"count": count, "qsos": qsos}
 
     def stations(self) -> list[tuple[str, str, str, str]]:
         """(callsign, band, locator, DXCC number) of every QSO in the logbook in use."""

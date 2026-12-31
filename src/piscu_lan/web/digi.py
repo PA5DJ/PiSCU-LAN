@@ -76,7 +76,7 @@ RADIO_MODES = ("C", "2")
 TX_DELAY = 200, 500
 #: What is kept over a restart, with its first value.
 KEPT = {"rx_hz": 1500, "tx_hz": 1500, "first": True, "hold": False, "level": 25, "call_first": True, "auto_log": False,
-        "psk": False, "colours": [], "tx_delay": 200, "qrz": False, "runaway": 6}  # fmt: skip
+        "psk": False, "colours": [], "tx_delay": 200, "qrz": False, "runaway": 3}  # fmt: skip
 LINE = re.compile(r"^\d{4,6}\s+(-?\d+)\s+(-?[\d.]+)\s+(\d+)\s+[~+]\s+(.*\S)")
 
 

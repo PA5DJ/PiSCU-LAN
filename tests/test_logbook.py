@@ -125,7 +125,7 @@ def test_over_the_web(tmp_path):
         assert (await browser("/api/logbook", {"do": "books"}))[0] == 401
         await browser("/api/login", {"code": app.code})
         assert await browser("/api/logbook", {"do": "books"}) == (200, {
-            "books": [], "current": None, "qrz": "", "servers": [], "link": {"state": "", "text": ""}, "news": 0})  # fmt: skip
+            "books": [], "current": None, "qrz": "", "servers": [], "link": {"state": "", "text": ""}, "news": 0, "uploads": []})  # fmt: skip
         assert (await browser("/api/logbook", {"do": "add", "fields": QSO}))[0] == 400
         status, state = await browser("/api/logbook", {"do": "create", "fields": HOME})
         assert status == 200 and state["books"][0]["station"] == "PA5DJ"

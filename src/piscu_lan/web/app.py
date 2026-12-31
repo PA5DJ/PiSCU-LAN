@@ -46,6 +46,8 @@ from .digi import Digi
 from .logbook import Logbook, LogError
 from .qrz import Qrz, QrzError
 from .shackassistant import SECRETS, Servers
+from .upload import SECRETS as UPLOAD_SECRETS
+from .upload import Uploads
 from .rig import RigLink
 
 log = logging.getLogger(__name__)
@@ -201,6 +203,8 @@ class WebApp:
         self.qrz = Qrz(folder / "qrz.json")
         self.servers = Servers(folder / "sql.json")
         self.logbook.remote = self.servers.open
+        self.uploads = Uploads(folder / "uploads.json", self.logbook)
+        self._uploading: asyncio.Task | None = None
         self.logbook.about = self._about
         self._countries: dxcc.Countries | None = None  # read at the first QSO for a logbook on a server
         self._log_news = asyncio.Event()  # something for the logbook's server
@@ -236,6 +240,7 @@ class WebApp:
         loop = asyncio.get_running_loop()
         self.logbook.changed = lambda what, uid: loop.call_soon_threadsafe(self._log_news.set)
         self._syncing = asyncio.create_task(self._sync_logbook(), name="logbook-server")
+        self._uploading = asyncio.create_task(self.uploads.run(), name="uploads")
         web = self.config.web
         self.https = await self._start_https(web)
         self._http = await serve(self.handle if self.https is None else self._to_https, web.bind, web.port)
@@ -279,7 +284,7 @@ class WebApp:
         return Response(b"", 307, "text/plain", {"Location": target})
 
     async def stop(self) -> None:
-        for task in (self._watching, self._hotspotting, self._syncing):
+        for task in (self._watching, self._hotspotting, self._syncing, self._uploading):
             if task is not None:
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
@@ -740,6 +745,17 @@ class WebApp:
     def _forget_server(self, server: str) -> None:
         self.logbook.server_gone(server)
         self.servers.forget(server)
+        self.uploads.tidy()
+
+    def _remove_book(self, book: object, name: object) -> None:
+        self.logbook.remove_book(book, name)
+        self.uploads.tidy()
+
+    def _logbook_state(self) -> dict:
+        """What most requests of the logbook page are answered with."""
+        book = self.logbook
+        return book.books() | {"qrz": self.qrz.username, "servers": self.servers.known(), "link": book.link, "news": book.news,
+                               "uploads": self.uploads.state()}  # fmt: skip
 
     async def log_request(self, request: Request) -> Response:
         """The logbooks (web/logbook.py): {"do": ...} with what it needs; most answer with the new state."""
@@ -750,13 +766,16 @@ class WebApp:
             "create": lambda: book.create(fields),
             "change": lambda: book.change(data.get("book"), fields),
             "choose": lambda: book.choose(data.get("book")),
-            "remove-book": lambda: book.remove_book(data.get("book"), data.get("name")),
+            "remove-book": lambda: self._remove_book(data.get("book"), data.get("name")),
             "add": lambda: book.add(fields),
             "edit": lambda: book.edit(data.get("uid"), fields),
             "remove": lambda: book.remove(data.get("uid")),
             "sql-save": lambda: self._save_server(data),
             "sql-open": lambda: book.connect(str(data.get("server")), str(data.get("database"))),
             "sql-forget": lambda: self._forget_server(str(data.get("server"))),
+            "setup": lambda: self.uploads.save(data.get("book"), fields),
+            "upload-again": lambda: self.uploads.again(data.get("service"), data.get("uid")),
+            "upload-skip": lambda: self.uploads.skip(data.get("service"), data.get("uid")),
             "qrz-login": lambda: self.qrz.set_login(data.get("username"), data.get("password")),
         }
         try:
@@ -770,19 +789,18 @@ class WebApp:
             if data.get("do") == "sql-find":
                 return Response.json({"books": await asyncio.to_thread(self.servers.find, data.get("server"))})
             if data.get("do") == "station-setup":
-                return Response.json(await asyncio.to_thread(book.station_setup, data.get("book")))
+                return Response.json(await asyncio.to_thread(self.uploads.setup, data.get("book")))
             if data.get("do") == "import":
                 return Response.json(await asyncio.to_thread(book.load, str(data.get("text", ""))))
             if data.get("do") not in jobs:
                 raise LogError("unknown request")
             more = fields.get("more") if isinstance(fields.get("more"), dict) else {}
-            if (data["do"] in ("qrz-login", "sql-save") or any(more.get(key) for key in SECRETS)) and self.https is not None and not request.secure:
+            if (data["do"] in ("qrz-login", "sql-save") or any(more.get(key) for key in (*SECRETS, *UPLOAD_SECRETS))) and self.https is not None and not request.secure:
                 raise HttpError(403, "over HTTPS only")
             await asyncio.to_thread(jobs[data["do"]])
-            if data["do"] in ("change", "choose", "remove-book", "sql-save", "sql-forget"):
+            if data["do"] in ("change", "setup", "choose", "remove-book", "sql-save", "sql-forget"):
                 self._log_news.set()
-            more = {"qrz": self.qrz.username, "servers": self.servers.known(), "link": book.link, "news": book.news}
-            return Response.json(await asyncio.to_thread(book.books) | more)
+            return Response.json(await asyncio.to_thread(self._logbook_state))
         except (LogError, QrzError) as exc:
             raise HttpError(400, str(exc)) from None
 
@@ -1140,6 +1158,7 @@ class WebApp:
             self._save_logins()
             await asyncio.to_thread(self.qrz.set_login, "", "")
             await asyncio.to_thread(self.servers.forget)
+            await asyncio.to_thread(self.uploads.forget)
         log.warning("settings reset to the defaults by %s: the wizard is open, setup code %s", user or "the wizard", code)
         return Response.json({"code": code})
 

@@ -66,6 +66,17 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
 .log-link { margin: 0 0 8px; color: var(--good); font-weight: 600; }
 .log-link:is([data-state="away"], [data-state="refused"]) { color: var(--warn); }
 .log-link[data-state="reading"] { color: inherit; }
+#log-ups { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 8px; }
+.log-up-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.log-up-line[data-state="stuck"] > span { color: var(--warn); font-weight: 600; }
+.log .log-up-line button { min-height: 28px; padding: 2px 10px; }
+.log .log-up-key { min-height: 0; padding: 0; gap: 4px; background: none; border: 0; }
+.log-up { padding: 1px 6px; border-radius: 3px; font-size: 12px; font-weight: 700; white-space: nowrap; color: #fff; background: #5c6573; }
+.log-up:is([data-state="done"], [data-state="duplicate"]) { background: #1f7a35; }
+.log-up[data-state="refused"] { background: #b3261e; }
+#log-up-list p { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+#log-up-list .log-keys { margin: 0; }
+.log-sets .hint { margin: 8px 0 0; }
 #log-sql-books { display: grid; gap: 6px; margin-top: 10px; max-height: 40vh; overflow: auto; }
 #log-sql-books[aria-busy] { opacity: .5; }
 .log-sets { display: grid; gap: 10px; }
@@ -87,6 +98,7 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
   .log-entry, .log-main { grid-template-columns: minmax(0, 1fr); }
   .log-main .log-wide { grid-column: auto; }
   .log-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .log-fields label:has(.log-secret) { grid-column: 1 / -1; }
   .log .log-check { min-height: 34px; }
   .log-tools fieldset { flex: 1 1 100%; }
 }

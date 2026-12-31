@@ -27,7 +27,7 @@ const LOG_FIELDS = { // name: [label, properties of the input]
   my_locator: ["Station locator", { maxLength: 8 }],
 };
 const LOG_COLUMNS = [ // heading, field to sort by, text
-  ["Date", "start", (q) => q.start.slice(0, 10)], ["Time", "start", (q) => q.start.slice(11)], ["Callsign", "callsign"], ["Name", "name"],
+  ["Date", "start", (q) => q.start.slice(0, 10)], ["Time", "start", (q) => q.start.slice(11)], ["Callsign", "callsign"], ["Uploads", null], ["Name", "name"],
   ["Country", "country"], ["CQZ", "cqz"], ["ITUZ", "ituz"], ["Mode", "mode", (q) => logMode(q.mode, q.submode)], ["Band", "band"],
   ["Frequency", "freq", (q) => (q.freq ? (Number(q.freq) / 1e6).toFixed(3) : "")], ["Sent", "sent"], ["Received", "received"], ["Locator", "locator"],
   ["QTH", "qth"], ["Station Callsign", "station"], ["Operator Callsign", "operator"], ["QSL Via", "qsl_via"], ["Comment", "comment"],
@@ -41,7 +41,13 @@ const LOG_BANDS = [["160m", 1.8, 2], ["80m", 3.5, 4], ["60m", 5.06, 5.45], ["40m
   ["15m", 21, 21.45], ["12m", 24.89, 24.99], ["10m", 28, 29.7], ["6m", 50, 54], ["4m", 70, 71], ["2m", 144, 148], ["70cm", 420, 450], ["23cm", 1240, 1300], ["13cm", 2300, 2450], ["3cm", 10000, 10500]];
 const logBand = (mhz) => LOG_BANDS.find(([, low, high]) => mhz >= low && mhz <= high)?.[0] ?? "";
 const logMode = (mode, submode) => Object.keys(LOG_MODES).find((k) => LOG_MODES[k][0] === mode && LOG_MODES[k][1] === submode) ?? (submode || mode);
-let logState = { books: [], current: null, qrz: "", servers: [], link: { state: "" }, news: 0 };
+let logState = { books: [], current: null, qrz: "", servers: [], link: { state: "" }, news: 0, uploads: [] };
+// The services that QSOs are uploaded to, and what the marks in the list say.
+const LOG_UPS = { qrz: ["QRZ", "QRZ.com"], hrdlog: ["HRD", "HRDLog.net"], eqsl: ["eQSL", "eQSL.cc"], clublog: ["Club", "Club Log"] };
+const LOG_UP_STATES = {
+  waiting: ["…", "waits"], done: ["✓", "uploaded"], duplicate: ["=", "was there already"], refused: ["!", "refused"],
+  changed: ["–", "changed here after the upload: correct it on the site itself"],
+};
 const LOG_LACKS = ["end", "qth", "power"]; // no place for these in ShackAssistant's logbooks
 let logChangingBook = false; // the logbook form changes one, instead of making one
 let logQsos = [], logPicked = null, logSort = "start", logDown = true;
@@ -247,7 +253,71 @@ function logShowBooks(state) {
     for (const name of LOG_LACKS) if (form.elements[name]) form.elements[name].closest("label").hidden = Boolean(book?.server);
   }
   logShowLink();
+  logShowUps();
   if (!book) logBookForm(false);
+}
+
+// One line for each service that is on, or that still has something waiting.
+function logShowUps() {
+  $("log-ups").replaceChildren(...logState.uploads.map((u) => {
+    const stuck = u.paused || !u.on, parts = [];
+    if (u.waiting) parts.push(`${u.waiting} waiting`);
+    if (u.refused) parts.push(`${u.refused} refused`);
+    const said = `${stuck && u.on ? "stopped, " : ""}${parts.join(", ") || "nothing waiting"}${u.why ? `: ${u.why}` : ""}`;
+    const line = rcEl("span", { className: "log-up-line" }, rcEl("b", { textContent: u.name }), rcEl("span", { textContent: said }));
+    line.dataset.state = stuck || u.refused ? "stuck" : u.why ? "later" : "ok";
+    const key = (text, what, ask) => {
+      const button = rcEl("button", { type: "button", textContent: text });
+      button.onclick = () => (!ask || confirm(ask)) && run(button, async () => { logShowBooks(await logApi({ do: what, service: u.service })); await logFind(); });
+      line.append(button);
+    };
+    if (u.again) key("Try again", "upload-again");
+    if (u.waiting && stuck) key("Skip", "upload-skip", `Do not send the ${u.waiting} waiting QSOs to ${u.name}?`);
+    return line;
+  }));
+}
+
+const logUpText = (service, [state, message]) => `${LOG_UPS[service][1]}: ${LOG_UP_STATES[state][1]}${message ? ` (${message})` : ""}`;
+
+function logUpMarks(qso) {
+  const marks = Object.keys(LOG_UPS).filter((s) => qso.up[s]).map((s) => {
+    const mark = rcEl("span", { className: "log-up", textContent: `${LOG_UPS[s][0]} ${LOG_UP_STATES[qso.up[s][0]][0]}`, title: logUpText(s, qso.up[s]) });
+    mark.dataset.state = qso.up[s][0];
+    return mark;
+  });
+  if (!marks.length) return rcEl("td");
+  const key = rcEl("button", { type: "button", className: "log-up-key" }, ...marks);
+  key.setAttribute("aria-label", `Uploads: ${Object.keys(qso.up).map((s) => logUpText(s, qso.up[s])).join("; ")}`);
+  key.onclick = () => logUpOpen(qso);
+  key.ondblclick = (event) => event.stopPropagation();
+  return rcEl("td", {}, key);
+}
+
+// What each service said of one QSO.
+function logUpOpen(qso) {
+  const box = $("log-up-dialog"), problem = box.querySelector(".log-problem");
+  $("log-up-title").textContent = `Uploads of ${qso.callsign}, ${qso.start} UTC`;
+  problem.textContent = "";
+  $("log-up-list").replaceChildren(...Object.keys(LOG_UPS).filter((s) => qso.up[s]).map((service) => {
+    const line = rcEl("p", { textContent: logUpText(service, qso.up[service]) }), keys = rcEl("span", { className: "log-keys" });
+    for (const [text, what] of ["waiting", "refused"].includes(qso.up[service][0]) ? [["Try again", "upload-again"], ["Skip", "upload-skip"]] : []) {
+      const key = rcEl("button", { type: "button", textContent: text });
+      key.onclick = async () => {
+        key.disabled = true;
+        try {
+          logShowBooks(await logApi({ do: what, service, uid: qso.uid }));
+          await logFind();
+          const now = logQsos.find((q) => q.uid === qso.uid);
+          if (now && Object.keys(now.up).length) logUpOpen(now);
+          else box.close();
+        } catch (error) { problem.textContent = error.message; key.disabled = false; }
+      };
+      keys.append(key);
+    }
+    if (keys.children.length) line.append(keys);
+    return line;
+  }));
+  if (!box.open) box.showModal();
 }
 
 // How it goes with the server that the logbook is on.
@@ -265,13 +335,14 @@ function logShowLink() {
 // What other computers logged comes in by itself.
 let logLooking = false;
 setInterval(async () => {
-  if (logLooking || $("logbook").hidden || document.hidden || !logBook()?.server) return;
+  if (logLooking || $("logbook").hidden || document.hidden || !(logBook()?.server || logState.uploads.length)) return;
   logLooking = true;
   try {
     const news = logState.news, count = logBook().qsos, state = await logApi({ do: "books" });
     if (state.current !== logState.current) return;
     const same = (b) => [b.qsos, b.station, b.operator, b.locator].join(), there = state.books.find((b) => b.id === state.current);
-    if (state.news === news && same(logBook()) === same(there) && state.books.length === logState.books.length) {
+    const ups = JSON.stringify(state.uploads) !== JSON.stringify(logState.uploads);
+    if (!ups && state.news === news && same(logBook()) === same(there) && state.books.length === logState.books.length) {
       logState = state;
       logShowLink();
     } else {
@@ -317,13 +388,18 @@ function logSqlOpen() {
   if (!logState.servers.length) logServerForm(null);
 }
 
-// The station of a logbook on a server, with all that ShackAssistant keeps of it. Only what was changed is sent.
+// The station of a logbook on a server, with all that ShackAssistant keeps of it; of a logbook on the Pi only what
+// uploading needs. Only what was changed is sent.
 async function logSetup() {
   const box = $("log-setup"), form = box.querySelector("form"), book = logState.current;
   const { more, ...own } = await logApi({ do: "station-setup", book });
   form.had = { ...own, ...more };
   form.book = book;
-  for (const input of form.querySelectorAll("input")) {
+  const server = Boolean(logBook().server);
+  for (const part of box.querySelectorAll("[data-sql]")) part.hidden = !server;
+  $("log-setup-about").textContent = server ? "This is the setup in the ShackAssistant logbook itself: a change counts for every computer that works in it."
+    : `Send what you log in this logbook to others, as ${logBook().station}. Does another program upload these QSOs too? Then leave that service off.`;
+  for (const input of logSetupInputs(form)) {
     const value = form.had[input.name];
     if (input.type === "checkbox") input.checked = value;
     else if ("secret" in input.dataset) {
@@ -333,15 +409,17 @@ async function logSetup() {
       input.nextElementSibling.hidden = !value;
     } else input.value = value;
   }
-  $("log-setup-title").textContent = `Station setup of ${logBook().name}`;
+  $("log-setup-title").textContent = `${server ? "Station setup" : "Uploads"} of ${logBook().name}`;
   box.querySelector(".log-problem").textContent = "";
   box.showModal();
   box.scrollTop = 0;
 }
 
+const logSetupInputs = (form) => [...form.querySelectorAll("input")].filter((input) => !input.closest("[data-sql][hidden]"));
+
 function logSetupChanged(form) {
   const fields = {}, more = {};
-  for (const input of form.querySelectorAll("input")) {
+  for (const input of logSetupInputs(form)) {
     const to = ["station", "operator", "locator", "location"].includes(input.name) ? fields : more;
     if ("secret" in input.dataset) {
       if (input.value) to[input.name] = input.value;
@@ -365,8 +443,12 @@ function logBookForm(change) {
   if (book) form.elements.name.focus();
 }
 
+// The uploads have a column only when there are any.
+const logColumns = () => (logState.uploads.length || logQsos.some((q) => Object.keys(q.up).length) ? LOG_COLUMNS : LOG_COLUMNS.filter(([, field]) => field));
+
 function logHeads() {
-  $("log-heads").replaceChildren(...LOG_COLUMNS.map(([title, field]) => {
+  $("log-heads").replaceChildren(...logColumns().map(([title, field]) => {
+    if (!field) return rcEl("th", { textContent: title });
     const on = field === logSort && title !== "Time", key = rcEl("button", { type: "button", textContent: title + (on ? (logDown ? " ▼" : " ▲") : "") });
     key.onclick = () => {
       logDown = field === logSort ? !logDown : field === "start";
@@ -394,7 +476,7 @@ async function logFind(more = false) {
   $("log-more").hidden = logQsos.length >= found.count;
   logHeads();
   $("log-rows").replaceChildren(...logQsos.map((q) => {
-    const row = rcEl("tr", {}, ...LOG_COLUMNS.map(([, field, text_]) => rcEl("td", { textContent: text_ ? text_(q) : q[field] })));
+    const row = rcEl("tr", {}, ...logColumns().map(([, field, text_]) => (field ? rcEl("td", { textContent: text_ ? text_(q) : q[field] }) : logUpMarks(q))));
     row.onclick = () => logChoose(q);
     row.ondblclick = () => logEdit(q);
     return row;
@@ -631,10 +713,10 @@ addEventListener("DOMContentLoaded", () => {
   });
   const setupBox = $("log-setup"), setup = setupBox.querySelector("form");
   setup.onsubmit = inside(setupBox, async () => {
-    logShowBooks(await logApi({ do: "change", book: setup.book, fields: logSetupChanged(setup) }));
+    logShowBooks(await logApi({ do: "setup", book: setup.book, fields: logSetupChanged(setup) }));
     for (const input of setup.querySelectorAll("[data-secret]")) input.value = "";
     setupBox.close();
-    $("log-done").textContent = "The station setup was saved in the logbook on the server.";
+    $("log-done").textContent = "The setup was saved.";
   });
   for (const input of setup.querySelectorAll("[data-secret]")) {
     input.nextElementSibling.onclick = () => {
@@ -644,6 +726,11 @@ addEventListener("DOMContentLoaded", () => {
       input.nextElementSibling.hidden = true;
     };
   }
+  $("log-uploads").onclick = () => run($("log-uploads"), async () => {
+    await logSetup();
+    if (logBook().server) setup.elements.QRZUpload.closest("fieldset").scrollIntoView();
+  });
+  $("log-up-close").onclick = () => $("log-up-dialog").close();
   $("log-setup-cancel").onclick = () => setupBox.close();
   $("log-sql-cancel").onclick = () => sqlBox.close();
   $("log-qrz-login").onclick = logQrzLogin;

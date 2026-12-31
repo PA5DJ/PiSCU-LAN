@@ -20,6 +20,7 @@ import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
+from . import services
 from .logbook import LOCATOR, Away, LogError, call_of, mode_of
 from .qrz import write_private
 
@@ -41,8 +42,8 @@ EXTRA = {
 #: What a logbook says of its own station.
 STATION = {"station": "Callsign", "locator": "Locator", "operator": "Operator", "location": "Location"}
 #: The rest of ShackAssistant's Station Setup, by its own keys: "text", "upper" (in capitals), "call", "flag" ("True" or
-#: "False"), the highest number of a zone, or "secret". A secret is only written here: it is never asked from the server,
-#: only whether there is one.
+#: "False"), the highest number of a zone, or "secret". A secret is only written here, and the page only hears
+#: whether there is one; for the uploads the Pi reads those that they need (upload_setup).
 SETUP: dict[str, str | int] = {
     "Name": "text", "Street": "text", "Postalcode": "upper", "City": "text", "County": "text", "Country": "text", "Email": "text",
     "CQ Zone": 40, "ITU Zone": 90, "ARRL Section": "upper",
@@ -62,11 +63,11 @@ PAGE = 2000
 BUSY = {0, 1040, 1053, 1205, 1213}
 
 
-def setup_values(fields: dict) -> dict[str, str]:
+def setup_values(fields: dict, known: dict[str, str | int] = SETUP) -> dict[str, str]:
     """Fields of SETUP as they go into the logbook. A secret that is empty stays what it was; None removes it."""
     values = {}
     for key, value in fields.items():
-        kind = SETUP.get(key)
+        kind = known.get(key)
         if kind is None:
             raise LogError(f"unknown field {str(key)[:40]}")
         if kind == "flag":
@@ -265,6 +266,20 @@ class Remote:
             f"SELECT `key` FROM station WHERE value <> '' AND `key` IN ({', '.join(['%s'] * len(SECRETS))})", SECRETS)}  # fmt: skip
         return {key: key in there if kind == "secret" else found.get(key, "").lower() == "true" if kind == "flag" else found.get(key, "")
                 for key, kind in SETUP.items()}  # fmt: skip
+
+    def uploads(self) -> list[str]:
+        """The services that this logbook uploads to."""
+        found = self._station([*services.FLAGS.values()])
+        return [name for name, flag in services.FLAGS.items() if found.get(flag, "").lower() == "true"]
+
+    def upload_setup(self) -> dict[str, str]:
+        """What the uploads log in with, so with the passwords: for web/upload.py only."""
+        return self._station([key for needs in services.NEEDS.values() for key in needs if key in SETUP])
+
+    def _station(self, keys: list[str]) -> dict[str, str]:
+        rows = self._db.ask(f"SELECT `key`, value FROM station WHERE `key` IN ({', '.join(['%s'] * len(keys))})", keys)
+        found = {str(k): re.sub(r"[\x00-\x1f\x7f]", "", str(v or "")) for k, v in rows}
+        return {k: v if k == "EqslPassword" else v.strip() for k, v in found.items()}
 
     def set_station(self, fields: dict[str, str], more: dict[str, str]) -> None:
         """Changes the station of the logbook, for everybody who works in it; ``fields`` as in STATION, ``more`` from

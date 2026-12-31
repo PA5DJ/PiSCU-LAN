@@ -52,6 +52,7 @@ class Server:
 
     def __init__(self, **databases):
         self.databases, self.away, self.read_only, self.said = databases, False, False, []
+        self.uploads = False  # only the uploads may read the passwords
 
     def __call__(self, login, database):
         self._check()
@@ -117,7 +118,7 @@ class _Cursor:
         if "information_schema.tables" in sql:
             self.found = [(n,) for n in sorted(server.databases)]
             return len(self.found)
-        assert not re.search(r"SELECT .*value.* FROM station", sql) or not {"ClubLogPassword", "QRZAPI", "EqslPassword"} & {*values} or "SELECT `key` FROM" in sql
+        assert self.c.server.uploads or not re.search(r"SELECT .*value.* FROM station", sql) or not {"ClubLogPassword", "QRZAPI", "EqslPassword"} & {*values} or "SELECT `key` FROM" in sql
         if other := re.search(r"`(\w+)`\.(qso|contest|station)", sql):
             name, sql = other[1], sql.replace(other[0], other[2])
         base = server.databases[name]
