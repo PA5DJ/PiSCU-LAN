@@ -134,7 +134,9 @@ The README has a table of [what has been tested](../README.md#status).
 
 ## 6. The web interface
 
-The menu has **Home**, **Rig control**, **Status** and **Configuration**. On a phone it is behind the ☰ key.
+The menu has **Home**, **Rig control**, **FT8 / FT4** (on a Pi 4 or later) and **Logbook**. The gear **⚙** opens **Status**,
+**Logs**, **Logbook settings**, **Configuration** and **Log out**. On a phone the menu is behind the ☰ key.
+
 **Theme** chooses the colours: as the system, light, light grey, dark, slate, night (red) or high contrast. A
 browser stays logged in for 30 days.
 
@@ -154,8 +156,11 @@ as soon as it opens, but you only operate it, and only see the scope, after **St
 **Start control** takes the radio: a running connection of the remote software or over Bluetooth ends. When such
 a program wants to connect after that, the page asks you to **Accept** or **Decline**. After **Accept**, or after 30
 seconds without an answer, control, sound and FT8/FT4 in the browser stop and PiSCU-LAN only works as an SCU-LAN10. The
-program may have given up by then: connect again. The sound comes on with it. **POWER** switches the
+program may have given up by then: connect again. The sound comes on with **Start control**. **POWER** switches the
 radio on or off (off asks first).
+
+FT8 / FT4, Logbook, Logs and Logbook settings keep control and the sound going. Opening another page ends them, so that
+is asked first; you can also open it in a new tab.
 
 **Scope.** Click in the spectrum or the waterfall to tune there; the mouse wheel tunes in steps of **Step**. The red
 line is where the radio is tuned, the grey band is the receive filter. **Span** and **CENTER** (CENTER, CURSOR or FIX)
@@ -217,16 +222,134 @@ The panels for the FTDX101 and FT-710 follow Yaesu's CAT manuals and have not be
 
 On a phone the VFO stays at the top and the other groups are tabs.
 
+#### Log a QSO
+
+**LOG QSO**, at the right of **Start control**, opens a panel under the radio's controls:
+
+![The panel to log a QSO, with what was worked before](images/radio-log.png)
+
+- Time, band, frequency and mode follow the radio. They stop doing so when you change them; **Track Time** and
+  **Track the radio** switch that back on.
+- While you type the callsign, the list shows the stations worked before that begin like it. Above the fields are the
+  distance, the short and long path (SP and LP), and whether the station is new, or new on this band.
+- With a [QRZ login](#logbook-settings) name, QTH and locator are filled in by themselves, or with the magnifying glass.
+
+The panel needs a [logbook](#logbook).
+
+### FT8 / FT4
+
+![FT8: waterfall, band activity, the QSO going on and the messages to send](images/digi.png)
+
+A trial, for a Pi 4 or later. The Pi decodes and makes the signals itself, so you need no WSJT-X and the sound need not be good
+enough to reach your browser. It looks and works much like WSJT-X.
+
+**Before you start:**
+
+1. Make a [logbook](#logbook): your callsign and locator come from it. Without one you can only receive.
+2. Press **Start control**, then **FT8** or **FT4**, and choose the band under **Go to…**. That also sets the radio to DATA-U.
+3. For transmitting, **Allow transmit audio** must be on under [Configuration](#radio-and-ports). If the page says that the radio
+   takes its DATA sound from another input, press **Set DATA MOD to USB**.
+4. The first time, transmit into a dummy load. Turn **TX audio** up until the ALC meter just starts to move, and no further.
+
+**Making a QSO.** Double-click a message to answer that station; that also enables transmitting. To call CQ, press **Tx 6** and
+**ENABLE TX**. The messages then follow each other by themselves. After RR73 or 73 the page asks to log the QSO, or logs it by
+itself with **Log without asking**. **Answer the first caller to my CQ** goes on by itself with a station that comes back to
+you. Double-click another station and it goes over to that one at once, also in the middle of a transmission.
+
+**The messages Tx 1 to Tx 6** can be changed by typing in them: **APPLY** or Enter uses the text, also while it is on the air. The key
+in front sends that message next. **Free text** goes out instead of 73.
+
+**Frequencies.** A click in the waterfall sets what **Click sets** says; the right mouse button always sets TX, and Ctrl with a
+click sets both. **Hold TX frequency** keeps TX where it is when you answer a station. You can move TX while transmitting.
+
+**Stopping.** **HALT TX** or Esc takes the radio off the air at once. Transmitting also stops when the page closes or the link is
+lost, at too high an SWR, and when the countdown beside **LOG QSO** reaches zero: 3 minutes without a step in the QSO or
+something you do. Decoding goes on until you press **STOP**.
+
+**SETTINGS** has the runaway timeout (1 to 30 minutes), the TX delay (200 to 500 ms, for an amplifier or relay that needs time), and
+whether name and QTH from QRZ.com go into the logbook too.
+
+**COLOURS.** A message gets the colour of the first kind in the list that fits: to me, new DXCC, new callsign, CQ and so on. New means: not in
+the logbook in use. Each kind can be switched on or off, moved, and given another colour.
+
+**PSK Reporter.** **PSK REPORTER** opens the map of who hears you on this band. **Report what I hear to PSK Reporter** sends what the Pi
+decodes to that public website, with your callsign and locator. It is off until you switch it on.
+
+### Logbook
+
+![The logbook page](images/logbook.png)
+
+The QSOs in the logbook in use. Click a heading to sort, a QSO to select it for **Edit QSO** and **Delete QSO**. The first time the
+page asks for a name, callsign and locator to make a logbook.
+
+- **File, Local:** make, load or remove a logbook on the Pi, for example one for each callsign.
+- **File, Network Logbook…:** the logbooks on your database servers, see below.
+- **Station Setup:** the callsign, locator and operator of this logbook. For a logbook of ShackAssistant it is ShackAssistant's own
+  station setup, for every computer that uses it.
+- **Import** reads an ADIF file. QSOs that are already there are skipped.
+- **Export…** asks for the format: **Standard ADIF**, or **ShackAssistant**, which leaves out the end times because ShackAssistant takes
+  those for the time of the QSO.
+
+![The window to export a logbook, with the choice of format](images/logbook-export.png)
+
+#### Network Logbook
+
+![The logbooks on two servers](images/logbook-network.png)
+
+For ShackAssistant's network logbooks. First add the server under [Logbook settings](#logbook-settings). The window then shows
+the logbooks of all your servers.
+
+- **Open** works in that logbook. What you log, change or delete goes to the server at once, and what others do there
+  shows up here within seconds.
+- The Pi keeps a copy, so you can go on while the server is away; the page says how many QSOs wait.
+- **Remove copy** only removes the copy on the Pi. On the server nothing is removed.
+- **New logbook…** makes one on that server, that ShackAssistant can open too. The account needs the right to create databases.
+- **Contest** logbooks cannot be opened here, because ShackAssistant hands out their serial numbers.
+
+#### Uploads
+
+**Uploads…** sends each QSO on to other services, right after logging. Switch on what you use:
+
+| Service | What it needs |
+|---|---|
+| QRZ.com | the API key of your logbook there, and a paid subscription |
+| Club Log | a token that you make at Club Log: **Settings**, **API**, **Create token** |
+| eQSL.cc | your password, and the QTH nickname if you have more than one |
+| HRDLog.net | your upload code |
+
+The Pi only uploads what is logged on the Pi: not what you import, nor what was logged before you switched a service on. Without internet the
+QSOs wait. When a service refuses a QSO or the login, the logbook page says so, with **Try again** and **Skip**.
+Does another program upload the same QSOs? Then leave the service off here.
+
+### Logbook settings
+
+![Logbook settings: the QRZ.com login and the database servers](images/logbook-settings.png)
+
+Under the gear.
+
+- **QRZ.com login:** for looking up callsigns. Without a QRZ XML subscription you only get the name and part of the address.
+- **Network Logbook:** the MySQL or MariaDB servers with ShackAssistant's logbooks. Fill in the same as in ShackAssistant, and
+  use **Test connection**. The connection is not encrypted: use it on your own network or through a VPN only.
+
+Saved passwords are never shown again. Whoever has the SD card can read them, so use passwords that you use nowhere else.
+
+### Logs
+
+![The logs page](images/logs.png)
+
+Under the gear: what PiSCU-LAN did, newest first, also from before a restart. Choose a subject, such as **Uploads** or **FT8 / FT4**, search, show
+**Only problems**, or **Download** it to send along with a question.
+
 ### Status
 
 ![Status page](images/status.png)
 
 Shows whether the radio, the sound and the scope work, who is connected, the fingerprint of the HTTPS certificate,
-and the log. **Restart the connection** ends a running connection and starts again.
+and the log since the start; older lines are under [Logs](#logs). **Restart the connection** ends a running connection and starts again.
 
 ### Configuration
 
-All settings, each on its own tab: **Radio and ports**, **Network**, **Bluetooth**, **Users** and **Update**.
+Under the gear. All settings, each on its own tab: **Radio and ports**, **Network**, **Bluetooth**, **Users** and **Update**.
 
 #### Radio and ports
 
@@ -238,9 +361,11 @@ All settings, each on its own tab: **Radio and ports**, **Network**, **Bluetooth
   same on every Pi.
 - **UDP ports:** control, CAT, audio and scope each have their own port. Change them only if you must, and
   enter the same ports in the remote software.
+- **Time:** the Pi's clock and where it got the time. With internet there is nothing to do. Without it, fill in a time server of your own, or
+  choose **Use the time of this device**. FT8 and FT4 need the time right within a second.
 - **Start over:** **Reset to defaults** puts back the standard settings, removes all users and opens the
   wizard again in this browser. The radio cannot be used until the wizard is finished. The network settings,
-  Bluetooth pairings and the address of the web interface stay. Note the setup code it shows: you need it if
+  the time server, Bluetooth pairings and the address of the web interface stay. Note the setup code it shows: you need it if
   you are logged out before the wizard is finished.
 
 #### Network
@@ -309,6 +434,12 @@ from `main` again.
 | The software does not log in | Check the username, password and ports on the Status page, and that nobody else is connected or has **Rig control** |
 | The browser warns about the page | Normal once: the Pi's certificate is its own. Choose to continue (see [the wizard](#4-the-wizard)) |
 | The microphone does not open | Open the page with `https://`, and allow the microphone when the browser asks |
+| No **FT8 / FT4** in the menu | It needs a Pi 4 or later |
+| FT8 says that the decoder is not installed | Connect the Pi to the internet and run the update again |
+| FT8 decodes nothing | Check the time under **Configuration**, **Radio and ports**, and that the radio is in DATA-U |
+| FT8 transmits without power | Press **Set DATA MOD to USB** if the page shows it, and turn **TX audio** up |
+| QSOs are not uploaded | The logbook page and **Logs**, **Uploads** say why |
+| The database server refuses the login | The account must be allowed to log in from the Pi's address, not only from your computer's |
 | A page looks wrong after an update | Reload it with Ctrl+F5: a page left open keeps the old version |
 
 For the scope there is a test on the Pi itself. It should show about 25 frames per second:

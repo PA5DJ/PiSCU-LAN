@@ -8,6 +8,7 @@ Needs Playwright (pip install playwright) and Microsoft Edge or Chrome. From the
     python tools/screenshots/shoot.py                 # Edge
     python tools/screenshots/shoot.py --browser chrome
     python tools/screenshots/shoot.py --only rig      # only the pictures of rig control
+    python tools/screenshots/shoot.py --only log      # only those of FT8, the logbook and the logs
 """
 
 import argparse
@@ -29,8 +30,10 @@ URL = f"http://{HOSTNAME}.local:{PORT}/"
 PYTHON = ROOT / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 
 
-def wait_for_server() -> None:
+def wait_for_server(server: subprocess.Popen) -> None:
     for _ in range(100):
+        if server.poll() is not None:
+            break
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/state", timeout=1).read()
             return
@@ -42,19 +45,22 @@ def wait_for_server() -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--browser", default="msedge", help="msedge or chrome")
-    ap.add_argument("--only", choices=["rig"], help="only the pictures of rig control")
+    ap.add_argument("--only", choices=["pages", "rig", "log"], help="only the pictures of the wizard and the pages, of rig control, or of FT8 and the logbook")
     args = ap.parse_args()
-    if args.only != "rig":
+    if args.only in (None, "pages"):
         run(args.browser, shoot_all)
-    run(args.browser, shoot_rig, "FTDX10")
-    run(args.browser, shoot_two_scopes, "FTDX101MP")
+    if args.only in (None, "rig"):
+        run(args.browser, shoot_rig, "FTDX10")
+        run(args.browser, shoot_two_scopes, "FTDX101MP")
+    if args.only in (None, "log"):
+        run(args.browser, shoot_log, "FTDX10")
 
 
 def run(channel: str, shoot, *model: str) -> None:
     with tempfile.TemporaryDirectory() as work:
         server = subprocess.Popen([str(PYTHON), str(HERE / "serve.py"), work, *model], cwd=ROOT)
         try:
-            wait_for_server()
+            wait_for_server(server)
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(
                     channel=channel,
@@ -69,6 +75,7 @@ def run(channel: str, shoot, *model: str) -> None:
 
 
 def shot(page, name: str, full: bool = True) -> None:
+    page.mouse.move(0, 0)  # not over a tile
     page.wait_for_timeout(300)  # fonts and the last redraw
     page.screenshot(path=OUT / name, full_page=full)
     print("made", name)
@@ -78,7 +85,7 @@ def submit(page, step: int) -> None:
     page.locator(f'form[data-step="{step}"] footer button:not([data-back])').click()
 
 
-def start_control(page, width: int, height: int) -> None:
+def start_control(page, width: int, height: int, wait: int = 22000) -> None:
     """Log in on a server started with a model and take the radio, on a computer screen."""
     page.set_viewport_size({"width": width, "height": height})
     page.goto(URL)
@@ -90,7 +97,7 @@ def start_control(page, width: int, height: int) -> None:
     page.locator("#rc-start").click()
     page.get_by_role("button", name="Stop control").wait_for()
     page.locator("#rc-passband canvas").wait_for()
-    page.wait_for_timeout(22000)  # the waterfall fills to the bottom
+    page.wait_for_timeout(wait)  # the waterfall fills to the bottom
 
 
 def shoot_rig(page) -> None:
@@ -102,6 +109,53 @@ def shoot_rig(page) -> None:
     page.locator("#rc-warn").wait_for()
     page.evaluate("document.activeElement.blur()")
     shot(page, "radio-tune.png", full=False)
+
+
+def shoot_log(page) -> None:
+    """FT8 with a QSO going on, the logbook, its settings and the logs."""
+    start_control(page, 1280, 800, wait=1000)
+    page.locator("#log-fold").click()
+    page.locator("#log-panel input[name=callsign]").fill("G0AAA")
+    page.locator("#log-panel input[name=locator]").fill("IO91")
+    page.locator("#log-before tr").first.wait_for()
+    page.evaluate("document.activeElement.blur()")
+    page.wait_for_timeout(300)
+    page.locator("#log-panel").screenshot(path=OUT / "radio-log.png")
+    print("made radio-log.png")
+
+    page.goto(URL + "#digi")
+    page.locator('#digi button[data-mode="FT8"]').click()
+    page.select_option("#digi-band", "14074000")
+    page.locator("#digi-usb").click()
+    page.locator("#digi-rows tr", has_text="CQ K1ABC").first.dblclick(timeout=60000)  # this enables transmitting too
+    page.locator("#digi-mine-rows tr", has_text="K1ABC -09").first.wait_for(timeout=60000)
+    page.wait_for_timeout(8000)  # our report is on the air
+    page.evaluate("document.activeElement.blur()")
+    shot(page, "digi.png")
+    page.locator("#digi-halt").click()
+
+    page.goto(URL + "#logbook")
+    page.locator("#log-rows tr", has_text="K9XYZ").wait_for()
+    shot(page, "logbook.png")
+    page.locator("#log-file").click()
+    page.locator("#log-sql").click()
+    page.locator("#log-sql-books", has_text="466 QSOs").wait_for()
+    page.evaluate("document.activeElement.blur()")
+    shot(page, "logbook-network.png", full=False)
+    page.locator("#log-sql-cancel").click()
+    page.locator("#log-export").click()
+    page.evaluate("document.activeElement.blur()")
+    shot(page, "logbook-export.png", full=False)
+    page.locator("#log-export-cancel").click()
+
+    page.set_viewport_size({"width": 1080, "height": 600})
+    page.goto(URL + "#servers")
+    page.locator("#servers-rows tr", has_text="Club").wait_for()
+    shot(page, "logbook-settings.png")
+    page.wait_for_timeout(6000)  # until the lines are written
+    page.goto(URL + "#logs")
+    page.locator("#logs-rows tr").first.wait_for()
+    shot(page, "logs.png")
 
 
 def shoot_two_scopes(page) -> None:
