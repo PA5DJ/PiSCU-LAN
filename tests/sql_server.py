@@ -16,9 +16,11 @@ class OperationalError(Exception):
 
 
 class Database:
-    def __init__(self, station="PA5DJ", contest=False, fields=FIELDS):
+    def __init__(self, station="PA5DJ", contest=False, fields=FIELDS, empty=False):
         self.db = sqlite3.connect(":memory:", check_same_thread=False, isolation_level=None)
         self.busy = threading.RLock()
+        if empty:
+            return
         columns = "".join(f", {f} TEXT NOT NULL DEFAULT ''" for f in fields)
         self.db.executescript(f"""
             CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE seq (id INTEGER PRIMARY KEY, n INTEGER);
@@ -53,6 +55,7 @@ class Server:
     def __init__(self, **databases):
         self.databases, self.away, self.read_only, self.said = databases, False, False, []
         self.uploads = False  # only the uploads may read the passwords
+        self.no_rights, self.breaks_at = False, ""
 
     def __call__(self, login, database):
         self._check()
@@ -115,8 +118,27 @@ class _Cursor:
         server.said.append(sql)
         if server.read_only and re.match("INSERT|UPDATE", sql):
             raise OperationalError(1142, "command denied to user")
+        if server.no_rights and sql.startswith("CREATE DATABASE"):
+            raise OperationalError(1044, "Access denied for user to database")
+        if "information_schema.schemata" in sql:
+            self.found = [(n,) for n in server.databases if n == values[0]]
+            return len(self.found)
+        if "WHERE table_schema = %s" in sql:
+            base = server.databases.get(values[0])
+            self.found = base.db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite%'").fetchall() if base else []
+            return len(self.found)
+        if made := re.fullmatch(r"CREATE DATABASE `(\w+)` CHARACTER SET utf8mb4", sql):
+            assert made[1] not in server.databases
+            server.databases[made[1]] = Database(empty=True)
+            return 1
+        if made := re.fullmatch(r"(CREATE TABLE IF NOT EXISTS \w+ \(.*)\) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4", sql):
+            if server.breaks_at and server.breaks_at in sql:
+                raise OperationalError(2013, "Lost connection to MySQL server during query")
+            text = re.sub(r", (UNIQUE )?KEY \w+ \([^)]*\)", "", made[1]).replace("BIGINT NOT NULL AUTO_INCREMENT", "INTEGER").replace("uid CHAR(32) NOT NULL", "uid CHAR(32) NOT NULL UNIQUE")
+            server.databases[name].db.execute(text + ")")
+            return 0
         if "information_schema.tables" in sql:
-            self.found = [(n,) for n in sorted(server.databases)]
+            self.found = [(n,) for n, b in sorted(server.databases.items()) if b.db.execute("SELECT 1 FROM sqlite_master WHERE name = 'qso'").fetchone()]
             return len(self.found)
         assert self.c.server.uploads or not re.search(r"SELECT .*value.* FROM station", sql) or not {"ClubLogPassword", "QRZAPI", "EqslPassword"} & {*values} or "SELECT `key` FROM" in sql
         if other := re.search(r"`(\w+)`\.(qso|contest|station)", sql):

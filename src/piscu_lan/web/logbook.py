@@ -131,6 +131,17 @@ def call_of(value: object) -> str:
     return call
 
 
+def _shared_station(fields: dict) -> dict[str, str]:
+    """The station of a logbook on a server, checked."""
+    wanted = {"station": call_of(fields.get("station")), "locator": _locator(fields.get("locator")),
+              "operator": call_of(fields.get("operator") or fields.get("station")), "location": " ".join(str(fields.get("location") or "").split())}  # fmt: skip
+    if not wanted["locator"] or not wanted["location"]:
+        raise LogError("ShackAssistant needs a locator and a location too")
+    if len(wanted["location"]) > 80:
+        raise LogError("location is too long")
+    return wanted
+
+
 def _said(qso: dict | sqlite3.Row) -> str:
     """A QSO in a line of the log."""
     qso = {"band": "", "mode": "", "submode": ""} | dict(qso)
@@ -293,6 +304,8 @@ class Logbook:
         self.changed: Callable[[str, str], None] = lambda what, uid: None
         #: Opens a logbook on a server: "host:port" and the database (shackassistant.Servers.open).
         self.remote: Callable[[str, str], object] | None = None
+        #: Makes a logbook on a server and gives its database (shackassistant.Servers.make).
+        self.make: Callable[[str, str, dict[str, str]], str] | None = None
         #: Country, DXCC number and zones of a callsign (dxcc.Countries.about).
         self.about: Callable[[str], dict[str, str]] = lambda call: {}
         #: How it goes with the server of the logbook in use: "" (none), "reading", "ok", "away" or "refused", and why.
@@ -404,10 +417,44 @@ class Logbook:
         operator = fields.get("operator")
         return name, call_of(fields.get("station")), _locator(fields.get("locator")), call_of(operator) if operator else ""
 
-    def create(self, fields: dict) -> None:
+    def create(self, fields: dict, server: str = "", take: bool = False) -> None:
+        """A new logbook, that comes into use: here, or on a server; there with the QSOs of the one in use when ``take``."""
+        if server:
+            if self.make is None:
+                raise LogError("no servers here")
+            name = self._book(fields)[0]
+            station = _shared_station(fields)
+            taken = self.current["id"] if take and self.current and not self.current["server"] else None
+            database = self.make(server, name, station)
+            log.info("made the logbook %s on %s", name, server)
+            self.connect(server, database)
+            if taken is not None:
+                self._copy(taken, f"{server}/{database}")
+            return
         with self._lock:
             made = self._run("INSERT INTO logbook (name, station, locator, operator) VALUES (?, ?, ?, ?)", self._book(fields))
             self._use(made.lastrowid)
+
+    def _copy(self, book: int, server: str) -> None:
+        """Puts the QSOs of a logbook here in the one in use too, from where they go to its server. No uploads: they
+        were made before."""
+        added = []
+        with self._lock:
+            if self._need()["server"] != server:
+                raise LogError("another logbook came into use meanwhile: no QSOs were copied")
+            rows = self._run("SELECT * FROM qso WHERE logbook = ? AND start <> '' ORDER BY start, uid", (book,)).fetchall()
+            self._run("BEGIN")
+            try:
+                for row in rows:
+                    added.append(self._insert({f: row[f] for f in FIELDS}, row["extra"]))
+                self._run("COMMIT")
+            except BaseException:
+                self._run("ROLLBACK")
+                self._read_worked()
+                raise
+        log.info("copied: %d QSOs", len(added))
+        for uid in added:
+            self.changed("import", uid)
 
     def change(self, book: object, fields: dict) -> None:
         with self._lock:
@@ -581,12 +628,7 @@ class Logbook:
             try:
                 before = remote.head()
                 all_ = before | {k: fields[k] for k in before if k in fields}
-                wanted = {"station": call_of(all_["station"]), "locator": _locator(all_["locator"]),
-                          "operator": call_of(all_["operator"] or all_["station"]), "location": " ".join(str(all_["location"] or "").split())}  # fmt: skip
-                if not wanted["locator"] or not wanted["location"]:
-                    raise LogError("ShackAssistant needs a locator and a location too")
-                if len(wanted["location"]) > 80:
-                    raise LogError("location is too long")
+                wanted = _shared_station(all_)
                 other = {k: v for k, v in wanted.items() if v != before[k]}
                 more = remote.checked(fields["more"]) if isinstance(fields.get("more"), dict) else {}
                 if other or more:

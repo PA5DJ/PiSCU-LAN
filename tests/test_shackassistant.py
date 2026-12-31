@@ -35,6 +35,7 @@ def book(tmp_path, server):
     log = Logbook(tmp_path / "logbook.db")
     log.open()
     log.remote = lambda *where: shackassistant.Remote(servers._login(where[0]), where[1], server, "piscu-lan")
+    log.make = servers.make
     log.about = lambda call: {"country": "United States", "dxcc": "291", "cqz": "5", "ituz": "8"} if call.startswith("K") else {}
     log.connect("nas.local:3306", "sa_pa5dj")
     yield log
@@ -302,6 +303,68 @@ def test_nothing_makes_or_alters_a_table(book, server):
     assert not [s for s in server.said if any(w in s.upper().split() for w in ("CREATE", "ALTER", "DROP", "DELETE", "REPLACE"))]
 
 
+NEW = {"name": "Field Day 2027!", "station": "pa5dj/p", "locator": "jo33aa", "operator": "", "location": " On  the dyke "}
+
+
+def test_make_one_on_the_server(book, server):
+    book.create(NEW, "nas.local:3306")
+    made = server.databases["sa_field_day_2027"]
+    assert book.current["name"] == "field_day_2027 on nas.local" and book.link["state"] == "ok"
+    assert dict(made.db.execute("SELECT key, value FROM station")) == {
+        "Callsign": "PA5DJ/P", "Locator": "JO33AA", "Operator": "PA5DJ/P", "Location": "On the dyke"}  # fmt: skip
+    meta = dict(made.db.execute("SELECT key, value FROM meta"))
+    assert (meta["schema"], meta["book_version"], meta["logbook_id"], len(meta["head_rev"])) == ("1", "3.8", "", 32)
+    assert {t for (t,) in made.db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")} >= shackassistant.TABLES.keys()
+    book.add(QSO)
+    book.sync()
+    (row,) = made.rows()
+    assert (row["callsign"], row["my_callsign"], row["change_seq"], row["swl"], row["comment"]) == ("K1ABC", "PA5DJ/P", 1, 0, QSO.get("comment", row["comment"]))
+    # The same name once more, also when only its signs differ: the one that is there stays as it is.
+    server.said.clear()
+    with pytest.raises(LogError, match="already a logbook called field_day_2027"):
+        book.create(NEW | {"name": "field day 2027"}, "nas.local:3306")
+    assert len(made.rows()) == 1 and not [s for s in server.said if s.startswith(("CREATE", "INSERT", "UPDATE"))]
+
+
+def test_take_the_qsos_along(book, server):
+    book.create({"name": "Pi", "station": "PA5DJ", "locator": "JO22TC"})
+    here = book.current["id"]
+    book.add(QSO | {"name": "Zoë", "station": "PA5DJ/P"})
+    book.add(QSO | {"callsign": "K2ABC"})
+    book.set_uploads(here, ["qrz"])
+    book.create(NEW | {"name": "Zoë's log"}, "nas.local:3306", take=True)
+    book.sync()
+    rows = server.databases["sa_zoë_s_log"].rows()
+    assert sorted((r["callsign"], r["name"], r["my_callsign"]) for r in rows) == [("K1ABC", "Zoë", "PA5DJ/P"), ("K2ABC", "Zoë", "PA5DJ")]
+    assert book.upload_counts(book.current["id"]) == {} and book.books()["books"][-1]["waiting"] == 0
+    assert next(b for b in book.books()["books"] if b["id"] == here)["qsos"] == 2  # still there
+
+
+def test_making_one_that_fails(book, server):
+    current = book.current["id"]
+    for wrong, why in (({"location": ""}, "location"), ({"locator": ""}, "locator"), ({"name": "!!"}, "letters"), ({"station": ""}, "")):
+        with pytest.raises(LogError, match=why):
+            book.create(NEW | wrong, "nas.local:3306")
+    server.no_rights = True
+    with pytest.raises(LogError, match="no rights"):
+        book.create(NEW, "nas.local:3306")
+    assert len(server.databases) == 4
+    # Broken off halfway: it can be made again.
+    server.no_rights, server.breaks_at = False, "EXISTS qso"
+    with pytest.raises(LogError, match="does not answer"):
+        book.create(NEW, "nas.local:3306")
+    assert book.current["id"] == current
+    server.breaks_at = ""
+    book.create(NEW, "nas.local:3306")
+    assert book.current["station"] == "PA5DJ/P"
+    # Something else under that name is left alone.
+    server.databases["sa_else"] = other = Database(empty=True)
+    other.db.execute("CREATE TABLE wordpress (id)")
+    with pytest.raises(LogError, match="already"):
+        book.create(NEW | {"name": "else"}, "nas.local:3306")
+    assert len(other.db.execute("SELECT name FROM sqlite_master").fetchall()) == 1
+
+
 def test_over_the_web(tmp_path, base, server):
     async def test(app, browser, path):
         app.servers._connect = server
@@ -321,6 +384,8 @@ def test_over_the_web(tmp_path, base, server):
             await __import__("asyncio").sleep(0.05)
         assert len(base.rows()) == 3  # at once, not at the next round
         assert app.digi.state()["station"]["call"] == "PA5DJ"
+        status, state = await browser("/api/logbook", {"do": "create", "server": "nas:3306", "fields": NEW})
+        assert status == 200 and "sa_field_day_2027" in server.databases and app.digi.state()["station"]["call"] == "PA5DJ/P"
         state = (await browser("/api/logbook", {"do": "sql-forget", "server": "nas:3306"}))[1]
         assert state["servers"] == state["books"] == [] and len(base.rows()) == 3
 

@@ -408,15 +408,30 @@ function logSetupChanged(form) {
   return { ...fields, more };
 }
 
-function logBookForm(change) {
+function logBookForm(change, server = "") {
   const book = logBook(), form = $("log-book");
   logChangingBook = change;
   $("log-book-title").textContent = change ? "Station Setup" : book ? "New logbook" : "Make your first logbook";
   for (const name of ["name", "station", "locator", "operator"]) form.elements[name].value = change || name !== "name" ? book?.[name] ?? "" : "";
   $("log-first").hidden = $("log-cancel").hidden = Boolean(book);
   $("log-cancel").hidden = !book;
+  form.elements.where.replaceChildren(new Option("On this Pi", ""), ...logState.servers.map((s) => new Option(`Server: ${s.name}`, s.server)));
+  form.elements.where.value = server;
+  form.elements.location.value = book?.location ?? "";
+  form.elements.take.checked = false;
+  $("log-take").querySelector("span").textContent = book ? `Take the ${book.qsos} QSOs of "${book.name}" along; that logbook stays as it is` : "";
+  logBookWhere();
   form.hidden = false;
   if (book) form.elements.name.focus();
+}
+
+// A new logbook here, or on a server of ShackAssistant's; that one needs a location too, and can start with our QSOs.
+function logBookWhere() {
+  const f = $("log-book").elements, there = !logChangingBook && f.where.value !== "", book = logBook();
+  $("log-where").hidden = logChangingBook || !logState.servers.length;
+  $("log-place").hidden = $("log-shared").hidden = f.location.disabled = !there;
+  f.locator.required = there;
+  $("log-take").hidden = !there || !book?.qsos || Boolean(book.server);
 }
 
 function logHeads() {
@@ -580,8 +595,9 @@ addEventListener("DOMContentLoaded", () => {
   $("log-change").onclick = () => { if (logBook().server) run($("log-change"), logSetup); else logBookForm(true); };
   $("log-cancel").onclick = () => { $("log-book").hidden = true; };
   onSubmit($("log-book"), async () => {
-    const fields = Object.fromEntries(new FormData($("log-book")));
-    logShowBooks(await logApi(logChangingBook ? { do: "change", book: logState.current, fields } : { do: "create", fields }));
+    const { where: server, take, ...fields } = Object.fromEntries(new FormData($("log-book")));
+    logShowBooks(await logApi(logChangingBook ? { do: "change", book: logState.current, fields }
+      : { do: "create", fields, server, take: Boolean(take) && !$("log-take").hidden }));
     $("log-book").hidden = true;
     logWipe();
     await logFind();
@@ -641,6 +657,7 @@ addEventListener("DOMContentLoaded", () => {
   });
   $("log-edit-delete").onclick = () => logDelete(edit.qso, $("log-edit-delete"));
   $("log-edit-cancel").onclick = () => editBox.close();
+  $("log-book").elements.where.onchange = logBookWhere;
   $("log-sql").onclick = $("log-sql-first").onclick = logSqlOpen;
   const sqlBox = $("log-sql-dialog"), sql = $("log-sql-form"), server = () => logState.servers.find((s) => s.server === $("log-servers").value);
   const connect = async () => {
@@ -648,8 +665,9 @@ addEventListener("DOMContentLoaded", () => {
     $("log-sql-books").replaceChildren(rcEl("p", { textContent: `Connecting to ${at.name}…` }));
     let books;
     try { ({ books } = await logApi({ do: "sql-find", server: at.server })); } finally { $("log-sql-books").replaceChildren(); }
-    if (!books.length) throw new Error("This account sees no ShackAssistant logbooks on that server.");
-    $("log-sql-books").replaceChildren(rcEl("h3", { textContent: `Logbooks on ${at.name}` }), ...books.map((b) => {
+    const make = rcEl("button", { type: "button", textContent: "New logbook here…" });
+    make.onclick = () => { sqlBox.close(); logBookForm(false, at.server); };
+    $("log-sql-books").replaceChildren(rcEl("h3", { textContent: books.length ? `Logbooks on ${at.name}` : `This account sees no logbooks on ${at.name} yet` }), rcEl("p", {}, make), ...books.map((b) => {
       const key = rcEl("button", { type: "button", textContent: b.contest ? "Contest" : "Open" }), used = logBook()?.server === `${at.server}/${b.database}`;
       if (b.contest) key.title = "ShackAssistant hands out the serial numbers of a contest: log in it from there";
       key.onclick = inside(sqlBox, async () => {

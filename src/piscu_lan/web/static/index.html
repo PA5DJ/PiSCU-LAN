@@ -422,11 +422,15 @@
       <p id="log-first">A logbook keeps your QSOs on the Pi. FT8 and FT4 also take your callsign and locator from it.
         Do you use ShackAssistant with a network logbook? Then you can work in that one: <button type="button" id="log-sql-first">SQL logbooks…</button></p>
       <div class="log-fields">
+        <label id="log-where">Where <select name="where"></select></label>
         <label>Name <input name="name" maxlength="40" required></label>
         <label>Station callsign <input name="station" maxlength="20" required autocomplete="off" spellcheck="false"></label>
         <label>Station locator <input name="locator" maxlength="8" placeholder="JO22TC" autocomplete="off" spellcheck="false"></label>
         <label>Operator callsign <input name="operator" maxlength="20" placeholder="if someone else" autocomplete="off" spellcheck="false"></label>
+        <label id="log-place">Location <input name="location" maxlength="80" placeholder="Home" required></label>
       </div>
+      <p id="log-take"><label class="log-check"><input type="checkbox" name="take"> <span></span></label></p>
+      <p class="hint" id="log-shared">This makes a logbook of ShackAssistant on the server, that all your computers can open. ShackAssistant makes the ones for a contest.</p>
       <div class="log-keys"><button class="log-go">Save</button><button type="button" id="log-cancel">Cancel</button></div>
     </form>
     <div id="log-all" hidden>

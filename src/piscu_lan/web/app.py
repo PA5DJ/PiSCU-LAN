@@ -205,7 +205,7 @@ class WebApp:
         self.logbook = Logbook(folder / "logbook.db")
         self.qrz = Qrz(folder / "qrz.json")
         self.servers = Servers(folder / "sql.json")
-        self.logbook.remote = self.servers.open
+        self.logbook.remote, self.logbook.make = self.servers.open, self.servers.make
         self.uploads = Uploads(folder / "uploads.json", self.logbook)
         self._uploading: asyncio.Task | None = None
         self.logbook.about = self._about
@@ -774,7 +774,7 @@ class WebApp:
         fields = data.get("fields") if isinstance(data.get("fields"), dict) else {}
         jobs = {
             "books": lambda: None,
-            "create": lambda: book.create(fields),
+            "create": lambda: book.create(fields, str(data.get("server") or ""), data.get("take") is True),
             "change": lambda: book.change(data.get("book"), fields),
             "choose": lambda: book.choose(data.get("book")),
             "remove-book": lambda: self._remove_book(data.get("book"), data.get("name")),

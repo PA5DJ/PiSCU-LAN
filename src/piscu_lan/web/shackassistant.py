@@ -4,7 +4,8 @@ A logbook there is used the way ShackAssistant does it (its Models/NetworkLogSto
 from the table ``seq`` first and puts it in the row's ``change_seq``: that is how the other computers see it. A QSO is
 never deleted, its row says deleted=1. Of two versions of a QSO they take the one with the highest ``origin_seq``, so a
 change from here gets a higher one than the row had. Only what was changed here is written, so whatever a QSO has that
-the Pi knows nothing of stays. The tables themselves are ShackAssistant's: nothing here makes or alters one.
+the Pi knows nothing of stays. A new logbook gets the very tables that ShackAssistant makes (Servers.make); those of one
+that is there are never altered.
 
 The logins stay on the Pi, in a file only the service can read; a password is never given back or logged.
 """
@@ -39,6 +40,38 @@ EXTRA = {
     "POTA_REF": "pota_ref", "WWFF_REF": "wwff_ref", "SOTA_REF": "sota_ref", "IOTA": "iota_ref", "MY_POTA_REF": "my_pota_ref",
     "MY_WWFF_REF": "my_wwff_ref", "MY_SOTA_REF": "my_sota_ref", "MY_IOTA": "my_iota_ref",
 }  # fmt: skip
+#: All that ShackAssistant has a column for, in the order of its QsoRecord; the ones in QSO_FLAGS are yes or no.
+QSO_COLUMNS = (
+    "date time callsign name country band mode submode frequency sent received locator comment satellite propagation dxcc cq_zone itu_zone state "
+    "arrl_sect sent_exchange received_exchange my_callsign my_operator my_locator my_location my_arrl_sect transmitter station_name radio_nr "
+    "frequency_rx band_rx qsl_sent qsl_sent_date qsl_sent_via qsl_received qsl_received_date qsl_received_via qsl_via qsl_queued qsl_queue_printed "
+    "swl swl_received swl_callsign swl_received_date contest lotw_sent lotw_sent_date lotw_received lotw_received_date eqsl_sent eqsl_sent_date "
+    "eqsl_received eqsl_received_date eqsl_ag pota_ref my_pota_ref wwff_ref my_wwff_ref sota_ref my_sota_ref iota_ref my_iota_ref club_log_match "
+    "club_log_match_date"
+).split()
+QSO_FLAGS = {"qsl_queued", "swl", "swl_received"}
+#: The tables of a logbook, as in ShackAssistant's NetworkLogStore.Schema.
+TABLES = {
+    "meta": "`key` VARCHAR(64) NOT NULL PRIMARY KEY, value TEXT NOT NULL",
+    "seq": "id TINYINT NOT NULL PRIMARY KEY, n BIGINT NOT NULL",
+    "station": "`key` VARCHAR(64) NOT NULL PRIMARY KEY, value TEXT NOT NULL",
+    "contest": "id INT NOT NULL PRIMARY KEY, rec LONGTEXT NOT NULL",
+    "station_seen": "machine VARCHAR(64) NOT NULL PRIMARY KEY, callsign VARCHAR(32) NOT NULL DEFAULT '', `operator` VARCHAR(32) NOT NULL DEFAULT '', "
+    "band VARCHAR(16) NOT NULL DEFAULT '', mode VARCHAR(16) NOT NULL DEFAULT '', contest VARCHAR(64) NOT NULL DEFAULT '', "
+    "version VARCHAR(16) NOT NULL DEFAULT '', address VARCHAR(45) NOT NULL DEFAULT '', fp_serial VARCHAR(8) NOT NULL DEFAULT '', "
+    "fp_rules VARCHAR(8) NOT NULL DEFAULT '', definition VARCHAR(64) NOT NULL DEFAULT '', seen_utc DATETIME NOT NULL",
+    "ctd_share": "id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, asked_by VARCHAR(64) NOT NULL, asked_of VARCHAR(64) NOT NULL, "
+    "folder VARCHAR(64) NOT NULL, name VARCHAR(128) NOT NULL DEFAULT '', body LONGTEXT NOT NULL, ready TINYINT NOT NULL DEFAULT 0, "
+    "at_utc DATETIME NOT NULL, KEY ix_share (asked_by, folder)",
+    "serial_hold": "n BIGINT NOT NULL PRIMARY KEY, origin VARCHAR(64) NOT NULL, held_utc DATETIME NOT NULL",
+    "qso": "id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, uid CHAR(32) NOT NULL, change_seq BIGINT NOT NULL, origin_seq BIGINT NOT NULL DEFAULT 0, "
+    "deleted TINYINT NOT NULL DEFAULT 0, qso_utc DATETIME NULL, origin VARCHAR(64), created_utc DATETIME NULL, "
+    + "".join(f"`{c}` " + ("TINYINT NOT NULL DEFAULT 0" if c in QSO_FLAGS else "TEXT" if c == "comment" else "VARCHAR(255) NOT NULL DEFAULT ''") + ", "
+              for c in QSO_COLUMNS)
+    + "UNIQUE KEY ux_uid (uid), KEY ix_seq (change_seq), KEY ix_call (callsign)",
+}  # fmt: skip
+#: The version of a logbook file that ShackAssistant writes next to SCHEMA (LogBook.CurrentVersion).
+BOOK_VERSION = "3.8"
 #: What it keeps of an upload; only written here, by their own names.
 FLAGS = {"eqsl_sent", "eqsl_sent_date"}
 #: What a logbook says of its own station.
@@ -97,6 +130,15 @@ def nice(database: str) -> str:
     return database[3:] if database.lower().startswith("sa_") else database
 
 
+def database_for(name: str) -> str:
+    """The database that ShackAssistant would make for a logbook of this name (NetworkLogStore.DatabaseNameFor)."""
+    made = "sa_" + "".join(c if c.isalpha() or c.isdecimal() else "_" for c in name.strip().lower())
+    made = made.rstrip("_")[:64]
+    if len(made) < 4:
+        raise LogError("a name on a server needs letters or digits")
+    return made
+
+
 def connect(login: dict, database: str):
     try:
         import pymysql
@@ -111,6 +153,7 @@ def _problem(exc: Exception, host: str) -> LogError:
     if isinstance(exc, OSError) or code in BUSY or 2000 <= code < 3000:
         return Away(f"{host} does not answer")
     why = {
+        1007: "there is already a logbook with that name",
         1044: "this account has no rights there; it needs them on ShackAssistant's databases, which are called sa_…",
         1045: "the server did not accept the user name and password",
         1049: "that logbook is not on the server any more",
@@ -426,6 +469,37 @@ class Servers:
             return found
         finally:
             db.close()
+
+    def make(self, server: str, name: str, station: dict[str, str]) -> str:
+        """Makes an empty logbook as ShackAssistant does and gives its database; ``station`` as in STATION. Never touches
+        one that is there. What says that it is a logbook goes in last, so one that failed halfway can be made again."""
+        login, database = self._login(server), database_for(name)
+        there = LogError(f"there is already a logbook called {nice(database)} on {login['name']}")
+        db = Connection(login, "", self._connect)
+        try:
+            tables = {str(t).lower() for (t,) in db.ask("SELECT table_name FROM information_schema.tables WHERE table_schema = %s", (database,))}
+            if tables - TABLES.keys():
+                raise there
+            if not db.ask("SELECT schema_name FROM information_schema.schemata WHERE schema_name = %s", (database,)):
+                db.do(f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4")
+        finally:
+            db.close()
+        db = Connection(login, database, self._connect)
+        try:
+            for table in ("meta", "qso"):
+                if table in tables and db.ask(f"SELECT COUNT(*) FROM {table}")[0][0]:
+                    raise there
+            for table, columns in TABLES.items():
+                db.do(f"CREATE TABLE IF NOT EXISTS {table} ({columns}) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
+            with db.all_or_nothing():
+                db.do("INSERT IGNORE INTO seq (id, n) SELECT 1, IFNULL(MAX(change_seq), 0) FROM qso")
+                for field, value in station.items():
+                    db.do("INSERT INTO station (`key`, value) VALUES (%s, %s) ON DUPLICATE KEY UPDATE value = VALUES(value)", (STATION[field], value))
+                for key, value in (("schema", SCHEMA), ("book_version", BOOK_VERSION), ("logbook_id", ""), ("head_rev", uuid.uuid4().hex.upper())):
+                    db.do("INSERT INTO meta (`key`, value) VALUES (%s, %s)", (key, value))
+        finally:
+            db.close()
+        return database
 
     def open(self, server: str, database: str) -> Remote:
         return Remote(self._login(server), database, self._connect)
