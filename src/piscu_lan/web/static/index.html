@@ -335,8 +335,6 @@
       <button type="button" id="digi-set-clock" class="rc-key" hidden>Set the Pi's clock from this device</button>
       <span id="digi-station"></span>
     </div>
-    <p id="digi-status" role="status"></p>
-    <div class="digi-slot" aria-hidden="true"><i id="digi-slot"></i></div>
     <div class="digi-fall" id="digi-fall">
       <canvas id="digi-scale" width="1152" height="34" role="img" aria-label="Audio frequencies with the RX and TX markers"></canvas>
       <canvas id="digi-water" width="1152" height="220" role="img" aria-label="Waterfall of the received sound, newest at the top"></canvas>
@@ -363,6 +361,10 @@
         <button type="button" id="digi-settings" class="rc-key">SETTINGS</button>
         <button type="button" id="digi-paint" class="rc-key">COLOURS</button>
         <button type="button" id="digi-psk" class="rc-key" title="Who receives you on this band: the map of pskreporter.info, in a window of its own">PSK REPORTER</button>
+      </div>
+      <div class="digi-now">
+        <p id="digi-status" role="status"></p>
+        <div class="digi-slot" aria-hidden="true"><i id="digi-slot"></i></div>
       </div>
       <div class="digi-all">
         <h2>Band activity <label><input type="checkbox" id="digi-cq"> Only CQ and my call</label></h2>

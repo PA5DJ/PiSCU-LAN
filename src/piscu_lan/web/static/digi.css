@@ -18,7 +18,7 @@
 .digi-contrast input { width: 110px; }
 .digi-keys { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 13px; }
 /* As high with every text, so that nothing under it moves when transmitting begins and ends. */
-#digi-status { box-sizing: border-box; min-height: 26px; margin: 6px 0 4px; padding: 2px 8px; line-height: 22px; }
+#digi-status { box-sizing: border-box; min-height: 26px; margin: 0 0 4px; padding: 2px 8px; line-height: 22px; }
 #digi-status:not(.warn) { height: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #digi-status.warn { color: var(--warn); font-weight: 600; }
 #digi-status.sending { background: #c62828; color: #fff; font-weight: 700; }
@@ -32,11 +32,12 @@
 .digi-fall > .rx { border-color: #35d06a90; }
 .digi-fall > .tx { border-color: #ff5a4d90; }
 /* The band activity runs down the whole height; what else there is stands beside it. */
-.digi-work { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr auto; gap: 10px 14px; }
+.digi-work { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; gap: 10px 14px; }
 .digi-acts { grid-column: 1 / -1; margin: 4px 0 0; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; gap: 6px 8px; }
 .digi-acts .rc-key { min-height: 38px; min-width: 104px; }
 .digi-acts i { flex: 1; }
-.digi-all { grid-row: 2 / span 2; display: flex; flex-direction: column; }
+.digi-now { grid-column: 1 / -1; }
+.digi-all { grid-row: 3 / span 2; display: flex; flex-direction: column; }
 .digi-work .digi-all .digi-list { flex: 1; contain: size; }
 .digi-work h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 34px; margin: 4px 0; font-size: 15px; }
 .digi-list { height: 300px; overflow: hidden auto; border: 1px solid var(--line); background: var(--bg); }
@@ -84,7 +85,7 @@
 #digi-meters { display: grid; gap: 4px; }
 @media (max-width: 1180px) {
   .digi-work { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }
-  .digi-all { grid-row: 2 / span 4; }
+  .digi-all { grid-row: 3 / span 4; }
   .digi-rx .digi-list { height: 220px; }
   .digi-power { order: 1; }
 }
