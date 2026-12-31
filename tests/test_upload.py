@@ -83,7 +83,8 @@ def ups(tmp_path, home, out):
 
 
 def marks(log, call="K1ABC"):
-    return {s: v[0] for s, v in next(q for q in log.find()["qsos"] if q["callsign"] == call)["up"].items()}
+    """The services that a QSO still has to go to, or that refused it."""
+    return dict(tuple(r) for r in log._run("SELECT upload.service, upload.state FROM upload JOIN qso USING (uid) WHERE callsign = ?", (call,)))
 
 
 def go(ups, *names):
@@ -97,13 +98,11 @@ def test_from_the_logbook_to_all_four(ups, home, out, clock):
     home.add(QSO | {"callsign": "K2ABC"})
     assert set(marks(home, "K2ABC").values()) == {"waiting"} and [s["waiting"] for s in ups.state()] == [1] * 4
     assert go(ups) == [True] * 4 and go(ups) == [False] * 4
-    assert out.names() == [*services.NAMES] and marks(home, "K2ABC") == dict.fromkeys(services.NAMES, "done")
+    assert out.names() == [*services.NAMES] and marks(home, "K2ABC") == {}
     assert [(s["on"], s["waiting"], s["why"]) for s in ups.state()] == [(True, 0, "")] * 4
     uid = home.find("K2ABC")["qsos"][0]["uid"]
-    home.edit(uid, {"comment": "nice"})  # that did not go along
-    assert set(marks(home, "K2ABC").values()) == {"done"}
     home.edit(uid, {"callsign": "K3ABC"})
-    assert set(marks(home, "K3ABC").values()) == {"changed"} and go(ups) == [False] * 4
+    assert marks(home, "K3ABC") == {} and go(ups) == [False] * 4  # not a second time
 
 
 def test_an_import_stays_here(ups, home, out, clock):
@@ -156,7 +155,7 @@ def test_nothing_filled_in(ups, home, out, clock):
     home.add(QSO)
     assert not ups.step("clublog") and out.got == [] and "no token" in ups.state()[0]["why"]
     ups.save(1, {"more": {"ClubLogToken": "cl_1"}})
-    assert ups.step("clublog") and marks(home) == {"clublog": "done"}
+    assert ups.step("clublog") and marks(home) == {}
 
 
 def test_no_connection_and_back(ups, home, out, clock):
@@ -179,7 +178,7 @@ def test_no_connection_and_back(ups, home, out, clock):
     assert ups.step("qrz")
     clock.forward(3601)
     del out.says["qrz"]
-    assert ups.step("qrz") and ups.step("qrz") and marks(home) == marks(home, "K2ABC") == {"qrz": "done"}
+    assert ups.step("qrz") and ups.step("qrz") and marks(home) == marks(home, "K2ABC") == {}
 
 
 def test_given_up_after_a_week(ups, home, out, clock):
@@ -191,9 +190,10 @@ def test_given_up_after_a_week(ups, home, out, clock):
         assert ups.step("qrz") and marks(home) == {"qrz": "waiting"}
         clock.forward(3601)
     assert ups.step("qrz") and marks(home) == {"qrz": "refused"}
-    ups.again("qrz", home.find()["qsos"][0]["uid"])
+    assert ups.state()[0]["again"]
+    ups.again("qrz")
     del out.says["qrz"]
-    assert ups.step("qrz") and marks(home) == {"qrz": "done"}
+    assert ups.step("qrz") and marks(home) == {}
 
 
 def test_a_refused_qso(ups, home, out, clock):
@@ -202,10 +202,15 @@ def test_a_refused_qso(ups, home, out, clock):
     out.says["eqsl"] = "Warning: Bad Mode<BR>Result: 0 out of 1 records added"
     assert ups.step("eqsl") and not ups.step("eqsl")
     qso = home.find()["qsos"][0]
-    assert qso["up"] == {"eqsl": ["refused", "Warning: Bad Mode"]} and ups.state()[0]["refused"] == 1
+    assert marks(home) == {"eqsl": "refused"} and ups.state()[0]["refused"] == 1
     home.edit(qso["uid"], {"received": "57"})  # corrected: again
     del out.says["eqsl"]
-    assert ups.step("eqsl") and marks(home) == {"eqsl": "done"}
+    assert ups.step("eqsl") and marks(home) == {}
+    out.says["eqsl"] = "Warning: Bad Mode<BR>Result: 0 out of 1 records added"
+    home.add(QSO | {"callsign": "K2ABC"})
+    assert ups.step("eqsl")
+    ups.skip("eqsl")
+    assert ups.state()[0]["refused"] == 0
 
 
 def test_answers_that_nobody_understands(ups, home, out, clock):
@@ -221,7 +226,7 @@ def test_skip_off_and_removed(ups, home, out, clock):
     ups.save(1, ALL_ON)
     home.add(QSO)
     uid = home.find()["qsos"][0]["uid"]
-    ups.skip("qrz", uid)
+    ups.skip("qrz")
     ups.skip("hrdlog")
     assert set(marks(home)) == {"eqsl", "clublog"}
     ups.save(1, {"more": {"EqslUpload": False}})
@@ -288,7 +293,7 @@ def test_a_logbook_of_shackassistant(book, base, server, tmp_path, out, clock): 
     assert go(ups) == [False] * 4 and "on the server" in ups.state()[0]["why"]
     server.away = False
     clock.forward(61)
-    assert go(ups) == [True, False, False, True] and marks(book) == {"qrz": "done", "clublog": "done"}
+    assert go(ups) == [True, False, False, True] and marks(book) == {}
     book.sync()  # comes back from the server as it went
     base.shack(book.find("K1ABC")["qsos"][0]["uid"].partition(":")[2], name="Changed", time="18:45:30")
     book.sync()
@@ -323,7 +328,7 @@ def test_eqsl_is_marked_in_shackassistant(book, base, server, tmp_path, out, clo
     assert ups.step("qrz") and there("K1ABC")[:2] == ("", "")  # nothing there for QRZ
     assert ups.step("eqsl")
     book.sync()
-    assert there("K1ABC") == ("Y", today, QSO["sent"]) and marks(book) == {"qrz": "done", "eqsl": "done"}
+    assert there("K1ABC") == ("Y", today, QSO["sent"]) and marks(book) == {}
     # Sent before the server heard of the QSO, and it was there already.
     book.add(QSO | {"callsign": "K9ABC"})
     out.says["eqsl"] = "Warning: Bad record: Duplicate"
@@ -340,9 +345,13 @@ def test_eqsl_is_marked_in_shackassistant(book, base, server, tmp_path, out, clo
     assert there("K8ABC")[:2] == ("", "")
 
 
-def test_what_an_older_version_uploaded_is_marked_once(book, base, server, tmp_path):  # noqa: F811
+def test_what_an_older_version_uploaded_is_marked_once(book, base, server, tmp_path, caplog):  # noqa: F811
+    caplog.set_level(logging.INFO)
     uid = book.add(QSO)
-    book._run("INSERT OR REPLACE INTO upload (uid, service, logbook, state, made, next_try) VALUES (?, 'eqsl', 1, 'done', 0, 86400)", (uid,))
+    book._run("ALTER TABLE upload ADD COLUMN remote_id TEXT NOT NULL DEFAULT ''")
+    book._run("ALTER TABLE upload ADD COLUMN sent TEXT NOT NULL DEFAULT ''")
+    book._run("INSERT INTO upload (uid, service, logbook, state, made, next_try) VALUES (?, 'eqsl', 1, 'done', 0, 86400)", (uid,))
+    book._run("INSERT INTO upload (uid, service, logbook, made, next_try) VALUES (?, 'qrz', 1, 0, 0)", (uid,))
     book._run("DELETE FROM meta WHERE key = 'eqsl_flagged'")
     book.sync()
     for _ in range(2):
@@ -351,6 +360,10 @@ def test_what_an_older_version_uploaded_is_marked_once(book, base, server, tmp_p
         assert book._run("SELECT COUNT(*) FROM waiting").fetchone()[0] == (_ == 0)
         book.sync()
     assert [(r["eqsl_sent"], r["eqsl_sent_date"]) for r in base.rows() if r["callsign"] == "K1ABC"] == [("Y", "1970-01-02")]
+    # What went is in the log, once; only what still has to go is in the database.
+    assert [m for m in caplog.messages if "1970-01-02" in m] == [f"eQSL.cc: K1ABC 20m FT8 {QSO['start'][:16]} UTC: added on 1970-01-02 00:00 UTC"]
+    assert marks(book) == {"qrz": "waiting"}
+    assert not {"remote_id", "sent"} & {r[1] for r in book._run("PRAGMA table_info(upload)")}
 
 
 def test_over_the_web(tmp_path, monkeypatch, caplog):
@@ -383,11 +396,12 @@ def test_over_the_web(tmp_path, monkeypatch, caplog):
         said.append(await browser("/api/logbook", {"do": "add", "fields": QSO}))
         for _ in range(100):
             await asyncio.sleep(0.05)
-            said.append(await browser("/api/logbook", {"do": "find"}))
-            up = said[-1][1]["qsos"][0]["up"]
-            if all(v[0] != "waiting" for v in up.values()):
+            if "waiting" not in marks(app.logbook).values():
                 break
-        assert {s: v[0] for s, v in up.items()} == {"qrz": "done", "hrdlog": "done", "clublog": "done", "eqsl": "refused"}
+        assert marks(app.logbook) == {"eqsl": "refused"}
+        said += [await browser("/api/logbook", {"do": "find"}), await browser("/api/logs", {"log": "uploads"})]
+        lines = said[-1][1]["lines"]
+        assert len(lines) == 4 and [e["text"].split(":")[0] for e in lines if e["level"] == "WARNING"] == ["eQSL.cc"]
         assert sorted(p for p, _ in got) == ["/clublog", "/eqsl", "/hrdlog", "/qrz"]  # nothing went elsewhere
         assert (await browser("/api/logbook", {"do": "upload-again", "service": "x"}))[0] == 400
         for value in KEYS.values():

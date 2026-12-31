@@ -150,6 +150,14 @@ def test_sorted_and_worked_before(book):
     assert book.find("", 0, "uid; DROP", False)["count"] == 2 and book.find("qat")["count"] == 1
     book.add(QSO | {"start": "2026-12-31 18:45:00"})
     assert [q["start"][:10] for q in book.before("k1abc")] == ["2026-12-31", "2026-12-30"]
+    # While it is typed: all that begin like this, the very station first.
+    for call, day in (("K1ABCD", "2027-01-05"), ("F/K1ABC/P", "2027-01-02"), ("DL1XX/K1", "2027-01-03")):
+        book.add(QSO | {"callsign": call, "start": f"{day} 10:00:00"})
+    assert [q["callsign"] for q in book.before(" k1a")] == ["K1ABCD", "F/K1ABC/P", "K1ABC", "K1ABC"]
+    assert [(q["callsign"], q["same"]) for q in book.before("K1ABC")] == [
+        ("F/K1ABC/P", True), ("K1ABC", True), ("K1ABC", True), ("K1ABCD", False)]  # fmt: skip
+    assert [q["callsign"] for q in book.before("K1ABC/M")] == ["F/K1ABC/P", "K1ABC", "K1ABC"]
+    assert book.before("K") == book.before("K1%") == book.before("") == []
 
 
 def test_a_logbook_of_an_older_version(tmp_path):

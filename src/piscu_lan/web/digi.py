@@ -623,6 +623,7 @@ class Digi:
                        "hz": self.kept["tx_hz"], "text": text, "band": self._band()}  # fmt: skip
             self.messages.append(message)
             self._tell(message)
+            log.info("%s: sent on %d Hz: %s", mode, self.kept["tx_hz"], text)
 
         async def follow() -> bool:
             """The operator took another message, or the last round brought an answer: it goes out now. True when it

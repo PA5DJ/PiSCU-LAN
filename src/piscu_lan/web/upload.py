@@ -212,7 +212,8 @@ class Uploads:
             except Exception as exc:  # half an answer, or something in the data that cannot be sent
                 answer = services.Answer("unknown", f"could not be used ({type(exc).__name__})")
         text, key = services.clean(answer.text, setup), (book["id"], service)
-        log.info("%s: %s %s%s", name, call, answer.kind, f" ({text})" if text else "")
+        log.log(logging.INFO if answer.kind in ("added", "duplicate") else logging.WARNING, "%s: %s %s %s %s UTC: %s%s", name, call,
+                qso["band"], qso["submode"] or qso["mode"], qso["start"][:16], answer.kind, f" ({text})" if text else "")  # fmt: skip
         strange = self._strange.pop(key, 0)
         if answer.kind == "later":
             times = self._failed.get(key, (0,))[0]
@@ -233,8 +234,7 @@ class Uploads:
             if strange + 1 >= STRANGE:
                 self._strange.pop(key)
                 self._pause(*key, f"it {text}", setup)
-        state = {"added": "done", "duplicate": "duplicate"}.get(answer.kind, "refused")
-        self._book.uploaded(qso["uid"], service, state, text, services.adif(fields), answer.id)
+        self._book.uploaded(qso["uid"], service, "done" if answer.kind in ("added", "duplicate") else "refused", text)
         return True
 
     def state(self) -> list[dict]:
@@ -246,7 +246,7 @@ class Uploads:
         for service, name in services.NAMES.items():
             on = service in book["uploads"].split()
             waiting, refused = counts.get((service, "waiting"), 0), counts.get((service, "refused"), 0)
-            if not on and not waiting:
+            if not on and not waiting and not refused:
                 continue
             paused, failed, why, again = self._paused(book["id"], service), self._failed.get((book["id"], service)), "", False
             if not on:
@@ -260,20 +260,20 @@ class Uploads:
             elif waiting and failed and failed[1] > time.monotonic():
                 why, again = failed[2], True
             found.append({"service": service, "name": name, "on": on, "paused": bool(on and paused), "waiting": waiting, "refused": refused,
-                          "why": why, "again": again})  # fmt: skip
+                          "why": why, "again": on and (again or refused > 0)})  # fmt: skip
         return found
 
-    def again(self, service: object, uid: object = None) -> None:
-        """Tries it again now: one QSO, or all that waits in the logbook in use."""
+    def again(self, service: object) -> None:
+        """Tries again now what waits or was refused in the logbook in use."""
         book = self._known(service)
         self._go_on(book, str(service))
         self._away.pop(book, None)
-        self._book.upload_again(book, service, uid)
+        self._book.upload_again(book, service)
         self.wake()
 
-    def skip(self, service: object, uid: object = None) -> None:
-        """Does not send it: one QSO, or all that waits in the logbook in use."""
-        self._book.upload_skip(self._known(service), service, uid)
+    def skip(self, service: object) -> None:
+        """Does not send what waits or was refused in the logbook in use."""
+        self._book.upload_skip(self._known(service), service)
 
     def _known(self, service: object) -> int:
         if service not in services.NAMES or self._book.current is None:

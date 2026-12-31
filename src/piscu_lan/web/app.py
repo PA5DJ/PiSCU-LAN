@@ -44,6 +44,7 @@ from .audio import AudioHub
 from .audio import Refused as PttRefused
 from .digi import Digi
 from .logbook import Logbook, LogError
+from .logs import LogFiles
 from .qrz import Qrz, QrzError
 from .shackassistant import SECRETS, Servers
 from .upload import SECRETS as UPLOAD_SECRETS
@@ -87,6 +88,7 @@ STATIC = {
     "/digi.js": ("digi.js", "text/javascript; charset=utf-8"),
     "/digi.css": ("digi.css", "text/css; charset=utf-8"),
     "/logbook.css": ("logbook.css", "text/css; charset=utf-8"),
+    "/logs.js": ("logs.js", "text/javascript; charset=utf-8"),
     "/logbook.js": ("logbook.js", "text/javascript; charset=utf-8"),
     "/microphone.js": ("microphone.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
@@ -199,6 +201,7 @@ class WebApp:
         self.audio = AudioHub(lambda: self.server, self._may_transmit)
         # systemd makes a folder for what must outlive an update (StateDirectory); elsewhere: next to the settings.
         folder = Path(os.environ.get("STATE_DIRECTORY") or path.parent)
+        self.logs = LogFiles(folder / "logs")
         self.logbook = Logbook(folder / "logbook.db")
         self.qrz = Qrz(folder / "qrz.json")
         self.servers = Servers(folder / "sql.json")
@@ -233,6 +236,7 @@ class WebApp:
 
     async def start(self) -> None:
         logging.getLogger().addHandler(self.log)
+        logging.getLogger().addHandler(self.logs)
         try:
             await asyncio.to_thread(self.logbook.open)
         except (LogError, OSError, sqlite3.Error) as exc:
@@ -303,6 +307,8 @@ class WebApp:
         await asyncio.to_thread(self.logbook.close)
         await self._stop_server()
         logging.getLogger().removeHandler(self.log)
+        logging.getLogger().removeHandler(self.logs)
+        await asyncio.to_thread(self.logs.write)
 
     async def _start_server(self) -> None:
         self.problem = ""
@@ -779,8 +785,8 @@ class WebApp:
             "sql-open": lambda: book.connect(str(data.get("server")), str(data.get("database"))),
             "sql-forget": lambda: self._forget_server(str(data.get("server"))),
             "setup": lambda: self.uploads.save(data.get("book"), fields),
-            "upload-again": lambda: self.uploads.again(data.get("service"), data.get("uid")),
-            "upload-skip": lambda: self.uploads.skip(data.get("service"), data.get("uid")),
+            "upload-again": lambda: self.uploads.again(data.get("service")),
+            "upload-skip": lambda: self.uploads.skip(data.get("service")),
             "qrz-login": lambda: self.qrz.set_login(data.get("username"), data.get("password")),
         }
         try:
@@ -808,6 +814,12 @@ class WebApp:
             return Response.json(await asyncio.to_thread(self._logbook_state))
         except (LogError, QrzError) as exc:
             raise HttpError(400, str(exc)) from None
+
+    async def read_logs(self, request: Request) -> Response:
+        """The log files (web/logs.py): {"log", "text", "problems", "all"}."""
+        data = request.json()
+        return Response.json(await asyncio.to_thread(
+            self.logs.read, data.get("log"), data.get("text"), data.get("problems"), data.get("all")))  # fmt: skip
 
     async def log_export(self, request: Request) -> Response:
         try:
@@ -1164,6 +1176,7 @@ class WebApp:
             await asyncio.to_thread(self.qrz.set_login, "", "")
             await asyncio.to_thread(self.servers.forget)
             await asyncio.to_thread(self.uploads.forget)
+            await asyncio.to_thread(self.logs.clear)
         log.warning("settings reset to the defaults by %s: the wizard is open, setup code %s", user or "the wizard", code)
         return Response.json({"code": code})
 
@@ -1186,6 +1199,7 @@ class WebApp:
         ("GET", "/api/ws/audio"): ("audio_socket", False),
         ("GET", "/api/ws/digi"): ("digi_socket", False),
         ("POST", "/api/logbook"): ("log_request", False),
+        ("POST", "/api/logs"): ("read_logs", False),
         ("GET", "/api/logbook.adi"): ("log_export", False),
         ("GET", "/api/logbook-shackassistant.adi"): ("log_export", False),
         ("GET", "/api/devices"): ("devices", False),

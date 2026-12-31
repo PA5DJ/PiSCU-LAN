@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS waiting (
 CREATE TABLE IF NOT EXISTS upload (
     uid TEXT NOT NULL, service TEXT NOT NULL, logbook INTEGER NOT NULL REFERENCES logbook(id) ON DELETE CASCADE,
     state TEXT NOT NULL DEFAULT 'waiting', tries INTEGER NOT NULL DEFAULT 0, made INTEGER NOT NULL, next_try INTEGER NOT NULL,
-    message TEXT NOT NULL DEFAULT '', remote_id TEXT NOT NULL DEFAULT '', sent TEXT NOT NULL DEFAULT '', PRIMARY KEY (uid, service));
+    message TEXT NOT NULL DEFAULT '', PRIMARY KEY (uid, service));
 CREATE INDEX IF NOT EXISTS qso_start ON qso (logbook, start);
 CREATE INDEX IF NOT EXISTS qso_call ON qso (logbook, callsign);
 """
@@ -129,6 +129,17 @@ def call_of(value: object) -> str:
     if not CALL.fullmatch(call) or not re.search(r"[0-9]", call) or not re.search(r"[A-Z]", call):
         raise LogError(f"{call or 'nothing'} is not a callsign")
     return call
+
+
+def _said(qso: dict | sqlite3.Row) -> str:
+    """A QSO in a line of the log."""
+    qso = {"band": "", "mode": "", "submode": ""} | dict(qso)
+    return f"{qso['callsign']} {qso['band']} {qso['submode'] or qso['mode']} {qso['start'][:16]} UTC"
+
+
+def _base(call: str) -> str:
+    """The callsign without what stands before or behind it: PA5DJ of F/PA5DJ/P."""
+    return max(call.split("/"), key=len)
 
 
 def _locator(value: object) -> str:
@@ -315,7 +326,21 @@ class Logbook:
                 for row in db.execute("SELECT * FROM upload WHERE service = 'eqsl' AND state IN ('done', 'duplicate')").fetchall():
                     self._flag(row["uid"], row["service"], row["next_try"])
                 self._run("INSERT INTO meta VALUES ('eqsl_flagged', '1')")
+            self._only_waiting()
             self._use(self._meta("current"))
+
+    def _only_waiting(self) -> None:
+        """An older version also kept what was uploaded already: that goes to the log of the uploads, once."""
+        rows = self._run("SELECT q.*, u.service AS went_to, u.state AS went, u.next_try FROM upload u JOIN qso q ON q.uid = u.uid "
+                         "WHERE u.state IN ('done', 'duplicate') ORDER BY u.next_try").fetchall()  # fmt: skip
+        for row in rows:
+            at, kind = time.strftime("%Y-%m-%d %H:%M", time.gmtime(row["next_try"])), "added" if row["went"] == "done" else "duplicate"
+            logging.getLogger("piscu_lan.web.upload").info("%s: %s: %s on %s UTC", services.NAMES[row["went_to"]], _said(row), kind, at)
+        self._run("DELETE FROM upload WHERE state IN ('done', 'duplicate')")
+        there = {row[1] for row in self._run("PRAGMA table_info(upload)")}
+        for field in ("remote_id", "sent"):
+            if field in there:
+                self._run(f"ALTER TABLE upload DROP COLUMN {field}")
 
     def close(self) -> None:
         with self._net:
@@ -453,12 +478,13 @@ class Logbook:
                             "AND u.state = 'waiting' AND u.next_try <= ? ORDER BY u.next_try, u.made, q.start LIMIT 1", (book, service, int(at))).fetchone()  # fmt: skip
             return dict(row) if row else None
 
-    def uploaded(self, uid: str, service: str, state: str, text: str = "", sent: str = "", number: str = "", wait: float = 0) -> None:
-        """How it went; nothing when it was skipped or removed meanwhile."""
+    def uploaded(self, uid: str, service: str, state: str, text: str = "", wait: float = 0) -> None:
+        """How it went: "done", "waiting" or "refused". Nothing when it was skipped or removed meanwhile."""
         with self._lock:
-            done = self._run("UPDATE upload SET state = ?, message = ?, sent = ?, remote_id = ?, tries = tries + 1, next_try = ? "
-                      "WHERE uid = ? AND service = ? AND state = 'waiting'", (state, text, sent, number, int(time.time() + wait), uid, service))  # fmt: skip
-            if done.rowcount and state in ("done", "duplicate"):
+            if state != "done":
+                self._run("UPDATE upload SET state = ?, message = ?, tries = tries + 1, next_try = ? WHERE uid = ? AND service = ? "
+                          "AND state = 'waiting'", (state, text, int(time.time() + wait), uid, service))  # fmt: skip
+            elif self._run("DELETE FROM upload WHERE uid = ? AND service = ? AND state = 'waiting'", (uid, service)).rowcount:
                 self._flag(uid, service, time.time())
 
     def _flag(self, uid: str, service: str, at: float) -> None:
@@ -471,16 +497,14 @@ class Logbook:
         with self._lock:
             return {(r[0], r[1]): r[2] for r in self._run("SELECT service, state, COUNT(*) FROM upload WHERE logbook = ? GROUP BY service, state", (book,))}
 
-    def upload_again(self, book: int, service: str, uid: object = None) -> None:
-        which, values = ("uid = ? AND state IN ('waiting', 'refused')", (uid,)) if uid else ("state = 'waiting'", ())
+    def upload_again(self, book: int, service: str) -> None:
         with self._lock:
-            self._run(f"UPDATE upload SET state = 'waiting', tries = 0, made = ?, next_try = ? WHERE logbook = ? AND service = ? AND {which}",
-                      (int(time.time()), int(time.time()), book, service, *values))  # fmt: skip
+            self._run("UPDATE upload SET state = 'waiting', tries = 0, made = ?, next_try = ? WHERE logbook = ? AND service = ?",
+                      (int(time.time()), int(time.time()), book, service))  # fmt: skip
 
-    def upload_skip(self, book: int, service: str, uid: object = None) -> None:
-        which, values = ("uid = ? AND state IN ('waiting', 'refused')", (uid,)) if uid else ("state = 'waiting'", ())
+    def upload_skip(self, book: int, service: str) -> None:
         with self._lock:
-            self._run(f"DELETE FROM upload WHERE logbook = ? AND service = ? AND {which}", (book, service, *values))
+            self._run("DELETE FROM upload WHERE logbook = ? AND service = ?", (book, service))
 
     # changes for the server
 
@@ -717,6 +741,7 @@ class Logbook:
             except BaseException:
                 self._run("ROLLBACK")
                 raise
+        log.info("logged: %s", _said(qso))
         self.changed("add", uid)
         return uid
 
@@ -735,18 +760,20 @@ class Logbook:
             self._run("UPDATE upload SET state = 'waiting', tries = 0, made = ?, next_try = ? WHERE uid = ? AND state = 'refused'",
                       (int(time.time()), int(time.time()), uid))  # fmt: skip
             self._read_worked()
+        log.info("changed: %s", _said(qso))
         self.changed("change", str(uid))
 
     def remove(self, uid: object) -> None:
         with self._lock:
-            row = self._run("SELECT logbook FROM qso WHERE uid = ?", (uid,)).fetchone()
+            row = self._run("SELECT * FROM qso WHERE uid = ?", (uid,)).fetchone()
             if row is None:
                 raise LogError("that QSO is not in the logbook")
-            if self._on_server(row[0]):
-                self._wait(row[0], str(uid), "remove", {})
+            if self._on_server(row["logbook"]):
+                self._wait(row["logbook"], str(uid), "remove", {})
             self._run("DELETE FROM qso WHERE uid = ?", (uid,))
             self._run("DELETE FROM upload WHERE uid = ?", (uid,))
             self._read_worked()
+        log.info("removed: %s", _said(row))
         self.changed("remove", str(uid))
 
     def find(self, text: object = "", offset: object = 0, sort: object = "start", down: object = True) -> dict:
@@ -766,14 +793,7 @@ class Logbook:
             offset = offset if isinstance(offset, int) and offset > 0 else 0
             rows = self._run(f"SELECT * FROM qso WHERE {where} ORDER BY {by} {'DESC' if down else 'ASC'}, start DESC, uid LIMIT ? OFFSET ?",
                              [*values, PAGE, offset])  # fmt: skip
-            qsos = [{k: r[k] for k in ("uid", *FIELDS)} | {"up": {}} for r in rows]
-            there = {q["uid"]: q for q in qsos}
-            marks = ", ".join("?" * len(there))
-            for up in self._run(f"SELECT uid, service, state, message, sent FROM upload WHERE uid IN ({marks})", [*there]):
-                qso = there[up["uid"]]
-                changed = up["sent"] and up["sent"] != services.adif(services.record(qso))
-                qso["up"][up["service"]] = ["changed" if changed else up["state"], up["message"]]
-            return {"count": count, "qsos": qsos}
+            return {"count": count, "qsos": [{k: r[k] for k in ("uid", *FIELDS)} for r in rows]}
 
     def stations(self) -> list[tuple[str, str, str, str]]:
         """(callsign, band, locator, DXCC number) of every QSO in the logbook in use."""
@@ -782,11 +802,19 @@ class Logbook:
             return [tuple(r) for r in self._run("SELECT DISTINCT callsign, band, locator, dxcc FROM qso WHERE logbook = ?", (book,))]
 
     def before(self, call: object) -> list[dict]:
-        """The latest QSOs with a station, newest first."""
+        """The latest QSOs with the stations whose callsign begins like this, also after a prefix (F/PA5DJ), as in
+        ShackAssistant. Those with this very station come first and have "same", also when one of the two is portable."""
+        call = str(call or "").strip().upper()
+        if len(call) < 2:
+            return []
+        base = _base(call)
         with self._lock:
-            rows = self._run('SELECT callsign, start, band, mode, submode FROM qso WHERE logbook = ? AND callsign = ? '
-                             "ORDER BY start DESC LIMIT 50", (self._need()["id"], str(call or "").strip().upper()))  # fmt: skip
-            return [dict(r) for r in rows]
+            rows = self._run("SELECT callsign, start, band, mode, submode FROM qso WHERE logbook = ? AND "
+                             "(substr(callsign, 1, ?) = ? OR callsign = ? OR instr(callsign, '/') > 0) ORDER BY start DESC",
+                             (self._need()["id"], len(call), call, base)).fetchall()  # fmt: skip
+        found = [dict(r) | {"same": r["callsign"] == call or _base(r["callsign"]) == base} for r in rows
+                 if r["callsign"].startswith(call) or _base(r["callsign"]).startswith(call) or _base(r["callsign"]) == base]  # fmt: skip
+        return sorted(found, key=lambda q: not q["same"])[:50]
 
     def export(self, end: bool = True) -> str:
         with self._lock:
@@ -826,6 +854,7 @@ class Logbook:
                 self._run("ROLLBACK")
                 self._read_worked()
                 raise
+        log.info("imported: %d QSOs, %d were there already, %d refused", len(added), double, len(bad))
         for uid in added:
             self.changed("import", uid)
         return {"added": len(added), "double": double, "refused": len(bad), "why": bad[:5]}

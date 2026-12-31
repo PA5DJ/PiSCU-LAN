@@ -24,6 +24,7 @@
       <button id="gear" type="button" aria-label="Status, configuration and log out" title="Status, configuration and log out" aria-expanded="false" aria-controls="gear-menu">&#9881;&#65038;</button>
       <div id="gear-menu" hidden>
         <a href="#status">Status</a>
+        <a href="#logs">Logs</a>
         <a href="#settings" id="config-link" data-group="config">Configuration</a>
         <button id="logout" type="button">Log out</button>
       </div>
@@ -198,6 +199,21 @@
     </div>
   </section>
 
+  <section id="logs" class="log" hidden>
+    <h2>Logs</h2>
+    <div class="logs-tools">
+      <div id="logs-choose" role="group" aria-label="Log shown">
+        <button type="button" data-log="">All</button><button type="button" data-log="uploads">Uploads</button><button type="button" data-log="logbook">Logbook</button><button type="button" data-log="digi">FT8 / FT4</button><button type="button" data-log="network">Network</button><button type="button" data-log="radio">Radio and system</button>
+      </div>
+      <input type="search" id="logs-text" placeholder="Search" aria-label="Search in the log" autocomplete="off" spellcheck="false">
+      <label class="log-check"><input type="checkbox" id="logs-problems"> Only problems</label>
+      <button type="button" id="logs-save">Download</button>
+      <span id="logs-count" role="status"></span>
+    </div>
+    <div id="logs-table" class="log-table" tabindex="0" aria-label="Lines of the log, newest first">
+      <table><thead><tr><th>Time (UTC)</th><th>Log</th><th>What</th></tr></thead><tbody id="logs-rows"></tbody></table>
+    </div>
+  </section>
   <section id="status" hidden>
     <h1 id="headline"></h1>
     <div class="frames">
@@ -213,6 +229,7 @@
       </div>
       <div class="frame wide">
         <h2>Log</h2>
+        <p class="hint">Since the start. The kept ones, also of the uploads, are under <a href="#logs">Logs</a>.</p>
         <pre id="log" tabindex="0"></pre>
       </div>
     </div>
@@ -298,7 +315,7 @@
           </div>
           <div class="log-seen">
             <div class="log-about" id="log-about" role="status"></div>
-            <div class="log-before" aria-label="Worked before"><table><thead><tr><th>Worked before</th><th>Time</th><th>Band</th><th>Mode</th></tr></thead><tbody id="log-before"></tbody></table></div>
+            <div class="log-before" aria-label="Worked before"><table><thead><tr><th>Callsign</th><th>Date</th><th>Time</th><th>Band</th><th>Mode</th></tr></thead><tbody id="log-before"></tbody></table></div>
           </div>
           <div class="log-side">
             <button type="button" id="log-wipe" class="log-del" title="Empty the fields"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4 11 13M9 11l4 4c-1 4-5 6-9 5 2-2 1-3 1.5-5C6 13 7.5 11.5 9 11z"/></svg> Wipe</button>
@@ -421,7 +438,7 @@
       <div id="log-ups" role="status"></div>
       <p id="log-done" role="status"></p>
       <div class="log-tools">
-        <fieldset><legend>Logbook</legend><select id="log-choose" aria-label="Logbook in use"></select><button type="button" id="log-new">New</button><button type="button" id="log-change">Change</button><button type="button" id="log-uploads">Uploads…</button><button type="button" id="log-remove">Remove</button><button type="button" id="log-sql">SQL logbooks…</button></fieldset>
+        <fieldset><legend>Logbook</legend><select id="log-choose" aria-label="Logbook in use"></select><button type="button" id="log-new">New</button><button type="button" id="log-change">Station Setup</button><button type="button" id="log-uploads">Uploads…</button><button type="button" id="log-remove">Remove</button><button type="button" id="log-sql">SQL logbooks…</button></fieldset>
         <fieldset><legend>Search</legend><input type="search" id="log-search" placeholder="Search in log" aria-label="Search in log" autocomplete="off"><button type="button" id="log-reset">Reset View</button></fieldset>
         <fieldset><legend>QSO</legend><button type="button" id="log-edit" disabled>Edit QSO</button><button type="button" id="log-delete" disabled>Delete QSO</button><button type="button" id="log-page" disabled>Open QRZ Page</button></fieldset>
         <fieldset><legend>ADIF</legend><label class="log-file log-key">Import<input type="file" id="log-import" accept=".adi,.adif,text/plain"></label><a id="log-export" class="log-key" href="/api/logbook.adi" download="piscu-lan.adi">Export</a><a class="log-key" href="/api/logbook-shackassistant.adi" download="piscu-lan-shackassistant.adi" title="Without the end times, because ShackAssistant takes the end for the time of the QSO">Export for ShackAssistant</a></fieldset>
@@ -741,9 +758,7 @@
       </div></fieldset>
       <fieldset><legend>Club Log</legend><div class="log-fields">
         <label class="log-check log-line"><input type="checkbox" name="ClubLogUpload"> Auto-upload to Club Log</label>
-        <label>Token, for the Pi <span class="log-secret"><input type="password" name="ClubLogToken" maxlength="200" autocomplete="new-password" data-secret><button type="button" title="Remove what is saved">Remove</button></span></label>
-        <label data-sql>E-mail, for ShackAssistant <input name="ClubLogEmail" maxlength="100" autocomplete="off"></label>
-        <label data-sql>App password, for ShackAssistant <span class="log-secret"><input type="password" name="ClubLogPassword" maxlength="200" autocomplete="new-password" data-secret><button type="button" title="Remove what is saved">Remove</button></span></label>
+        <label>Token <span class="log-secret"><input type="password" name="ClubLogToken" maxlength="200" autocomplete="new-password" data-secret><button type="button" title="Remove what is saved">Remove</button></span></label>
       </div><p class="hint">Make the token at Club Log yourself: log in, then <a href="https://clublog.org/edituser.php?tab=api" target="_blank" rel="noopener noreferrer">Settings, API, Create token</a>.
         Leave test mode off. The Pi keeps it for this logbook only.</p></fieldset>
       <fieldset><legend>eQSL.cc</legend><div class="log-fields">
@@ -768,12 +783,6 @@
     <p class="log-problem" role="alert"></p>
     <div class="log-keys"><button class="log-go">Save</button><button type="button" id="log-setup-cancel">Cancel</button></div>
   </form>
-</dialog>
-<dialog id="log-up-dialog" class="log" aria-labelledby="log-up-title">
-  <h2 id="log-up-title"></h2>
-  <div id="log-up-list"></div>
-  <p class="log-problem" role="alert"></p>
-  <div class="log-keys"><button type="button" id="log-up-close">Close</button></div>
 </dialog>
 <dialog id="log-sql-dialog" class="log" aria-labelledby="log-sql-title">
   <h2 id="log-sql-title">SQL logbooks of ShackAssistant</h2>
@@ -811,6 +820,7 @@
 </dialog>
 <p id="credits">Developed by Björn Pasteuning PA5DJ, <a href="https://www.ham4life.com" target="_blank" rel="noopener noreferrer">www.ham4life.com</a>, <a href="https://www.pa5dj.nl" target="_blank" rel="noopener noreferrer">www.pa5dj.nl</a></p>
 <script src="digi.js"></script>
+<script src="logs.js"></script>
 <script src="logbook.js"></script>
 <script src="app.js"></script>
 </body>
