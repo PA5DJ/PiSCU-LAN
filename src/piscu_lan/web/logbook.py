@@ -311,6 +311,10 @@ class Logbook:
                 if field not in there:
                     db.execute(f"ALTER TABLE logbook ADD COLUMN {field} {kind}")
             self._db = db
+            if not self._meta("eqsl_flagged"):  # uploaded by a version that did not tell the server
+                for row in db.execute("SELECT * FROM upload WHERE service = 'eqsl' AND state IN ('done', 'duplicate')").fetchall():
+                    self._flag(row["uid"], row["service"], row["next_try"])
+                self._run("INSERT INTO meta VALUES ('eqsl_flagged', '1')")
             self._use(self._meta("current"))
 
     def close(self) -> None:
@@ -452,8 +456,16 @@ class Logbook:
     def uploaded(self, uid: str, service: str, state: str, text: str = "", sent: str = "", number: str = "", wait: float = 0) -> None:
         """How it went; nothing when it was skipped or removed meanwhile."""
         with self._lock:
-            self._run("UPDATE upload SET state = ?, message = ?, sent = ?, remote_id = ?, tries = tries + 1, next_try = ? "
+            done = self._run("UPDATE upload SET state = ?, message = ?, sent = ?, remote_id = ?, tries = tries + 1, next_try = ? "
                       "WHERE uid = ? AND service = ? AND state = 'waiting'", (state, text, sent, number, int(time.time() + wait), uid, service))  # fmt: skip
+            if done.rowcount and state in ("done", "duplicate"):
+                self._flag(uid, service, time.time())
+
+    def _flag(self, uid: str, service: str, at: float) -> None:
+        """Marks a QSO in ShackAssistant's logbook as sent, as ShackAssistant does itself: it has that for eQSL only."""
+        row = self._run("SELECT logbook FROM qso WHERE uid = ?", (uid,)).fetchone()
+        if service == "eqsl" and row and self._on_server(row[0]):
+            self._wait(row[0], uid, "change", {"eqsl_sent": "Y", "eqsl_sent_date": time.strftime("%Y-%m-%d", time.gmtime(at))})
 
     def upload_counts(self, book: int) -> dict[tuple[str, str], int]:
         with self._lock:

@@ -50,6 +50,7 @@ def clock(monkeypatch):
     now, count = time.time, time.monotonic
 
     class Clock:
+        strftime, gmtime = staticmethod(time.strftime), staticmethod(time.gmtime)
         time = staticmethod(lambda: now() + ahead[0])
         monotonic = staticmethod(lambda: count() + ahead[0])
 
@@ -304,6 +305,52 @@ def test_a_logbook_of_shackassistant(book, base, server, tmp_path, out, clock): 
     base.shack(uid.partition(":")[2], deleted=1)
     book.sync()
     assert {n for (_, state), n in book.upload_counts(1).items() if state == "waiting"} == {1}  # K9ABC, for the two others
+
+
+def test_eqsl_is_marked_in_shackassistant(book, base, server, tmp_path, out, clock):  # noqa: F811
+    server.uploads = True
+    base.db.execute("INSERT INTO station VALUES ('EqslUpload', 'True'), ('EqslPassword', 'x'), ('QRZUpload', 'True'), ('QRZAPI', 'k')")
+    base.db.execute("UPDATE meta SET value = 'new' WHERE key = 'head_rev'")
+    book.sync()
+    ups = Uploads(tmp_path / "uploads.json", book, out, lambda: True)
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+
+    def there(call):
+        return next((r["eqsl_sent"], r["eqsl_sent_date"], r["sent"]) for r in base.rows() if r["callsign"] == call)
+
+    book.add(QSO)
+    book.sync()
+    assert ups.step("qrz") and there("K1ABC")[:2] == ("", "")  # nothing there for QRZ
+    assert ups.step("eqsl")
+    book.sync()
+    assert there("K1ABC") == ("Y", today, QSO["sent"]) and marks(book) == {"qrz": "done", "eqsl": "done"}
+    # Sent before the server heard of the QSO, and it was there already.
+    book.add(QSO | {"callsign": "K9ABC"})
+    out.says["eqsl"] = "Warning: Bad record: Duplicate"
+    clock.forward(10)
+    assert ups.step("eqsl")
+    book.sync()
+    assert there("K9ABC")[:2] == ("Y", today)
+    # Refused: not marked.
+    book.add(QSO | {"callsign": "K8ABC"})
+    out.says["eqsl"] = "Error: Bad record: something else"
+    clock.forward(10)
+    ups.step("eqsl")
+    book.sync()
+    assert there("K8ABC")[:2] == ("", "")
+
+
+def test_what_an_older_version_uploaded_is_marked_once(book, base, server, tmp_path):  # noqa: F811
+    uid = book.add(QSO)
+    book._run("INSERT OR REPLACE INTO upload (uid, service, logbook, state, made, next_try) VALUES (?, 'eqsl', 1, 'done', 0, 86400)", (uid,))
+    book._run("DELETE FROM meta WHERE key = 'eqsl_flagged'")
+    book.sync()
+    for _ in range(2):
+        book.close()
+        book.open()
+        assert book._run("SELECT COUNT(*) FROM waiting").fetchone()[0] == (_ == 0)
+        book.sync()
+    assert [(r["eqsl_sent"], r["eqsl_sent_date"]) for r in base.rows() if r["callsign"] == "K1ABC"] == [("Y", "1970-01-02")]
 
 
 def test_over_the_web(tmp_path, monkeypatch, caplog):

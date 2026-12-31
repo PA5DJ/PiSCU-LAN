@@ -39,6 +39,8 @@ EXTRA = {
     "POTA_REF": "pota_ref", "WWFF_REF": "wwff_ref", "SOTA_REF": "sota_ref", "IOTA": "iota_ref", "MY_POTA_REF": "my_pota_ref",
     "MY_WWFF_REF": "my_wwff_ref", "MY_SOTA_REF": "my_sota_ref", "MY_IOTA": "my_iota_ref",
 }  # fmt: skip
+#: What it keeps of an upload; only written here, by their own names.
+FLAGS = {"eqsl_sent", "eqsl_sent_date"}
 #: What a logbook says of its own station.
 STATION = {"station": "Callsign", "locator": "Locator", "operator": "Operator", "location": "Location"}
 #: The rest of ShackAssistant's Station Setup, by its own keys: "text", "upper" (in capitals), "call", "flag" ("True" or
@@ -177,7 +179,7 @@ def to_row(fields: dict[str, str]) -> dict[str, str | None]:
             row["frequency"] = f"{whole}.{part.rstrip('0').ljust(3, '0')}" if value else ""
         elif field == "extra":
             row |= {EXTRA[tag]: text[:255] for tag, text in json.loads(value or "{}").items() if tag in EXTRA}
-        elif field == "my_location":
+        elif field == "my_location" or field in FLAGS:
             row[field] = value
         elif field in COLUMNS:
             row[COLUMNS[field]] = value
@@ -240,7 +242,7 @@ class Remote:
         if self._db.ask("SELECT COUNT(*) FROM contest")[0][0]:
             raise LogError(f"{self.name} is a contest logbook: ShackAssistant hands out the serial numbers there, so log in it from there")
         self._columns = ["date", "time", *COLUMNS.values(), *(c for c in EXTRA.values() if c in columns)]
-        self._writable = {*self._columns, "qso_utc", *({"my_location"} & columns)}
+        self._writable = {*self._columns, "qso_utc", *(({"my_location"} | FLAGS) & columns)}
         station = {str(k): str(v).strip() for k, v in self._db.ask(
             "SELECT `key`, value FROM station WHERE `key` IN (%s, %s, %s, %s)", [*STATION.values()])}  # fmt: skip
         try:

@@ -8,7 +8,7 @@ import threading
 
 FIELDS = ("date time callsign name country band mode submode frequency sent received locator comment satellite propagation dxcc cq_zone itu_zone "
           "state arrl_sect sent_exchange received_exchange my_callsign my_operator my_locator my_location qsl_sent qsl_via qsl_queued contest "
-          "frequency_rx band_rx pota_ref my_pota_ref wwff_ref my_wwff_ref sota_ref my_sota_ref iota_ref my_iota_ref").split()  # fmt: skip
+          "frequency_rx band_rx pota_ref my_pota_ref wwff_ref my_wwff_ref sota_ref my_sota_ref iota_ref my_iota_ref eqsl_sent eqsl_sent_date").split()  # fmt: skip
 
 
 class OperationalError(Exception):
