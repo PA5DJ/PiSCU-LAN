@@ -580,7 +580,10 @@ addEventListener("DOMContentLoaded", () => {
   $("log-fold").onclick = () => run($("log-fold"), async () => {
     const open = $("log-panel").hidden;
     await logFold(open);
-    if (open) f.callsign.focus();
+    if (open) {
+      $("log-panel").scrollIntoView({ block: "nearest" });
+      f.callsign.focus({ preventScroll: true });
+    }
     else $("log-fold").blur(); // the space bar is PTT again
   });
   onSubmit(form, async () => {

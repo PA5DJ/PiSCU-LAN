@@ -493,18 +493,21 @@ addEventListener("DOMContentLoaded", () => {
   const place = (event) => {
     const box = $("digi-fall").getBoundingClientRect();
     const hz = Math.round((event.clientX - box.left) / box.width * DIGI_TOP - (DIGI_WIDE[digi?.mode] ?? 50) / 2);
-    const what = event.ctrlKey || event.metaKey ? "both" : event.shiftKey ? "tx" : digiClick;
+    const right = event.button === 2 || event.buttons & 2;
+    const what = right ? "tx" : event.ctrlKey || event.metaKey ? "both" : event.shiftKey ? "tx" : digiClick;
     digiSet({ ...(what !== "tx" ? { rx_hz: hz } : {}), ...(what !== "rx" ? { tx_hz: hz } : {}) });
   };
   fall.onclick = place; // also where the drag ended
-  fall.onpointerdown = (event) => { if (event.button === 0) { held = event; fall.setPointerCapture(event.pointerId); } };
+  fall.onpointerdown = (event) => { if (event.button === 0 || event.button === 2) { held = event; fall.setPointerCapture(event.pointerId); } };
   fall.onpointermove = (event) => {
     if (!held || !digi) return;
     if (held.type === "pointerdown" && Math.abs(event.clientX - held.clientX) < 4) return; // a click
     held = event;
     waits ||= setTimeout(() => { waits = 0; if (held) place(held); }, 100);
   };
-  fall.onpointerup = fall.onpointercancel = () => { held = null; };
+  fall.onpointerup = (event) => { if (held && event.button === 2) place(event); held = null; }; // no click comes for this one
+  fall.onpointercancel = () => { held = null; };
+  fall.oncontextmenu = (event) => event.preventDefault();
   for (const [id, name] of [["digi-rx", "rx_hz"], ["digi-tx", "tx_hz"]])
     $(id).onchange = () => { if ($(id).value) digiSet({ [name]: Number($(id).value) }); };
   $("digi-same").onclick = () => digiSet({ tx_hz: digi.rx_hz });

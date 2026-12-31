@@ -363,7 +363,8 @@ body { --on: light-dark(#96dc96, #3f8f4f); --key: light-dark(#f0f0f0, #2a3a3f); 
   #radio .rc-volume { flex: 1 1 100%; order: 1; }
   #rc-status { order: 2; }
   #radio .rc-volume input { flex: 1; width: auto; }
-  #rc-status { flex-basis: 100%; font-size: 13px; }
+  #rc-status { font-size: 13px; }
+  #radio .rc-control #log-fold { flex: 0 0 auto; order: 2; margin-left: auto; }
   .rc-scopebar { gap: 4px 8px; }
   #radio .spectrum { height: 90px; }
   #radio .waterfall { height: 110px; }

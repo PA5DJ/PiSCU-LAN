@@ -226,6 +226,7 @@
       <label class="rc-volume">Volume <input type="range" id="rc-volume" min="0" max="150" value="80"></label>
       <button type="button" id="rc-mic" class="rc-key" aria-expanded="false" aria-controls="rc-mic-panel">MIC</button>
       <p id="rc-status" role="status"></p>
+      <button type="button" id="log-fold" class="rc-key" aria-expanded="false" aria-controls="log-panel">LOG QSO</button>
     </div>
     <div id="rc-mic-panel" class="rc-mic" hidden>
       <label>Microphone <select id="mic-device"><option value="">Browser default</option></select></label>
@@ -269,40 +270,37 @@
     </div>
     <div id="rc" class="rc"></div>
     <div class="log log-fold">
-      <button type="button" id="log-fold" aria-expanded="false" aria-controls="log-panel">Log a QSO</button>
-      <span id="log-said" role="status"></span>
       <div id="log-panel" hidden>
         <p id="log-none" hidden>First <a href="#logbook">make a logbook</a>.</p>
         <form id="log-add">
           <div class="log-entry">
-            <fieldset class="log-mine"><legend>My Station</legend>
-              <span>Station Callsign: <b id="log-station"></b></span><span>Operator: <b id="log-operator"></b></span><span>Station Locator: <b id="log-locator"></b></span>
-            </fieldset>
-            <fieldset class="log-when"><legend>QSO Date &amp; Time (UTC)</legend>
-              <label>Date: <input type="date" name="date" required></label>
-              <label>Time: <input type="time" name="time" step="1" required class="log-time"></label>
+            <div class="log-top">
+              <label class="log-date">Date <input type="date" name="date" required></label>
+              <label>UTC <input type="time" name="time" step="1" required class="log-time"></label>
               <label class="log-check"><input type="checkbox" id="log-track-time" checked> Track Time</label>
-            </fieldset>
-            <fieldset class="log-main"><legend>QSO</legend>
-              <label class="log-call">Callsign: <span><input name="callsign" maxlength="20" required autocomplete="off" spellcheck="false"><button type="button" id="log-qrz" title="Look the station up on QRZ.com" aria-label="Look the station up on QRZ.com"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5 21 21"/></svg></button></span></label>
-              <label>Sent: <input name="sent" maxlength="10" autocomplete="off"></label>
-              <label>Received: <input name="received" maxlength="10" autocomplete="off"></label>
-              <label>Locator: <input name="locator" maxlength="8" autocomplete="off" spellcheck="false"></label>
-              <label>Mode: <select name="mode"></select></label>
-              <label>Band: <select name="band"></select></label>
-              <label>Freq (MHz): <input name="mhz" inputmode="decimal" autocomplete="off"></label>
               <label class="log-check"><input type="checkbox" id="log-track" checked> Track the radio</label>
-              <label class="log-wide">Name: <input name="name" maxlength="100" autocomplete="off"></label>
-              <label>QTH: <input name="qth" maxlength="100" autocomplete="off"></label>
-              <label class="log-wide">Comment: <input name="comment" maxlength="500" autocomplete="off"></label>
-              <label>Power (W): <input name="power" maxlength="10" inputmode="decimal" autocomplete="off"></label>
-            </fieldset>
+              <span title="Station callsign, operator and locator, from the logbook"><b id="log-station"></b> · op <b id="log-operator"></b> · <b id="log-locator"></b></span>
+              <span id="log-said" role="status"></span>
+            </div>
+            <div class="log-main">
+              <label class="log-call">Callsign <span><input name="callsign" maxlength="20" required autocomplete="off" spellcheck="false"><button type="button" id="log-qrz" title="Look the station up on QRZ.com" aria-label="Look the station up on QRZ.com"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5 21 21"/></svg></button></span></label>
+              <label class="log-short">Sent <input name="sent" maxlength="10" autocomplete="off"></label>
+              <label class="log-short">Received <input name="received" maxlength="10" autocomplete="off"></label>
+              <label>Mode <select name="mode"></select></label>
+              <label>Band <select name="band"></select></label>
+              <label>Freq (MHz) <input name="mhz" inputmode="decimal" autocomplete="off"></label>
+              <label>Locator <input name="locator" maxlength="8" autocomplete="off" spellcheck="false"></label>
+              <label class="log-wide">Name <input name="name" maxlength="100" autocomplete="off"></label>
+              <label>QTH <input name="qth" maxlength="100" autocomplete="off"></label>
+              <label class="log-short">Power (W) <input name="power" maxlength="10" inputmode="decimal" autocomplete="off"></label>
+              <label class="log-wide">Comment <input name="comment" maxlength="500" autocomplete="off"></label>
+            </div>
+          </div>
+          <div class="log-seen">
             <div class="log-about" id="log-about" role="status"></div>
+            <div class="log-before" aria-label="Worked before"><table><thead><tr><th>Worked before</th><th>Time</th><th>Band</th><th>Mode</th></tr></thead><tbody id="log-before"></tbody></table></div>
           </div>
           <div class="log-side">
-            <fieldset><legend>Worked Before Lookup</legend>
-              <div class="log-before"><table><thead><tr><th>Date</th><th>Time</th><th>Band</th><th>Mode</th></tr></thead><tbody id="log-before"></tbody></table></div>
-            </fieldset>
             <button type="button" id="log-wipe" class="log-del" title="Empty the fields"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4 11 13M9 11l4 4c-1 4-5 6-9 5 2-2 1-3 1.5-5C6 13 7.5 11.5 9 11z"/></svg> Wipe</button>
             <button id="log-save" class="log-go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4H5v16h13v-8M9 15l1-4 8-8 3 3-8 8z"/></svg> Log QSO</button>
           </div>
@@ -341,7 +339,7 @@
       <i id="digi-rx-line" class="rx"></i><i id="digi-tx-line" class="tx"></i>
     </div>
     <div class="digi-bar">
-      <span class="digi-keys" role="group" aria-label="What a click on the waterfall sets">Click sets
+      <span class="digi-keys" role="group" aria-label="What a click on the waterfall sets" title="The right mouse button always sets TX; Shift and a click too, and Ctrl and a click sets both">Click sets
         <button type="button" class="rc-key" data-click="rx">RX</button><button type="button" class="rc-key" data-click="tx">TX</button><button type="button" class="rc-key" data-click="both">RX+TX</button></span>
       <label>RX <input type="number" id="digi-rx" min="200" max="2900"> Hz</label>
       <label>TX <input type="number" id="digi-tx" min="200" max="2900"> Hz</label>

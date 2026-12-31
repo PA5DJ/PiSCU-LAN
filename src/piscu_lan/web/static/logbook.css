@@ -23,32 +23,36 @@ main:has(> #logbook:not([hidden])) { max-width: 1500px; }
 .log-fields input, .log-fields select { width: 100%; }
 .log-fields label:has([name="comment"]) { grid-column: span 2; }
 
-.log-fold { margin-top: 10px; }
-.log #log-fold::before { content: "▸"; }
-.log #log-fold[aria-expanded="true"]::before { content: "▾"; }
-#log-said { margin-left: 10px; color: var(--good); font-weight: 600; }
-#log-panel { margin-top: 8px; }
-#log-add { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 10px; }
-.log-entry { display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px 10px; }
-.log-main, .log-about { grid-column: 1 / -1; }
-.log-mine { display: flex; flex-wrap: wrap; align-content: center; gap: 4px 20px; }
-.log-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.log-when label:not(.log-check) { display: flex; align-items: center; gap: 8px; }
-.log-when input:not([type="checkbox"]) { width: auto; }
-.log .log-time { color: light-dark(#d00000, #ff7b72); font-weight: 700; }
-.log-main { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px 16px; }
-.log-main label:not(.log-check) { display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: center; gap: 8px; text-align: right; }
-.log-main input:not([type="checkbox"]), .log-main select { width: 100%; }
-.log-main .log-wide { grid-column: span 2; }
-.log-call span { display: flex; gap: 6px; }
-.log .log-call input { min-height: 40px; font-size: 22px; font-weight: 700; background: var(--mark); }
-.log #log-qrz { flex: none; width: 42px; padding: 0; }
-#log-about { display: flex; flex-wrap: wrap; justify-content: space-around; gap: 4px 20px; min-height: 1.6em; font-weight: 700; }
+/* The entry panel: as low as it can be, with the names above the fields. */
+.log-fold { margin-top: 6px; }
+#log-fold::before { content: "▸ "; }
+#log-fold[aria-expanded="true"]::before { content: "▾ "; }
+#log-said { color: var(--good); font-weight: 600; }
+#log-none { margin: 0; }
+#log-add { display: grid; grid-template-columns: minmax(0, 1fr) 330px 112px; gap: 8px; padding: 6px 8px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+#log-add[hidden] { display: none; }
+.log-entry { display: grid; gap: 4px; align-content: start; }
+.log-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 13px; }
+.log-top label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.log #log-add :is(input:not([type="checkbox"]), select) { width: 100%; min-height: 30px; padding: 2px 6px; }
+.log #log-add .log-top input:not([type="checkbox"]) { width: auto; min-height: 28px; font-size: 14px; }
+.log #log-add .log-time { color: light-dark(#d00000, #ff7b72); font-weight: 700; }
+.log-main { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.log-main label { flex: 1 1 100px; font-size: 12px; }
+.log-main .log-short { flex: 0 1 72px; }
+.log-main .log-wide { flex: 2 1 200px; }
+.log-main .log-call { flex: 1 1 190px; }
+.log-call span { display: flex; gap: 4px; }
+.log #log-add .log-call input { font-size: 18px; font-weight: 700; background: var(--mark); }
+.log #log-qrz { flex: none; width: 34px; min-height: 30px; padding: 0; }
+/* Two lines for what is known of the station, always: nothing moves when it comes. */
+.log-seen { display: grid; grid-template-rows: 36px 1fr; gap: 4px; }
+#log-about { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 12px; overflow: hidden; font-size: 13px; line-height: 18px; font-weight: 700; }
 .log-about .new { color: var(--good); }
-.log-side { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr auto; gap: 8px; }
-.log-side fieldset { grid-column: 1 / -1; display: flex; flex-direction: column; }
-.log-before { flex: 1 1 130px; height: 130px; overflow-y: auto; }
-.log .log-side button { min-height: 52px; font-size: 16px; }
+.log-before { contain: size; min-height: 84px; overflow-y: auto; border: 1px solid var(--line); }
+.log .log-before :is(th, td) { padding: 1px 6px; font-size: 13px; }
+.log-side { display: grid; gap: 6px; }
+.log .log-side button { min-height: 40px; padding: 4px 8px; }
 
 .log-total { margin: 16px 0 6px !important; font-size: 20px !important; }
 .log #log-done { margin: 0 0 8px; min-height: 1.4em; color: var(--good); font-weight: 600; }
@@ -99,10 +103,12 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
 .log-problem { margin: 8px 0 0; color: var(--warn); font-weight: 600; }
 /* "Log this QSO?": in a corner, so the page stays in sight and in use. */
 #log-qso { position: fixed; z-index: 15; inset: auto 12px 12px auto; margin: 0; width: min(680px, calc(100vw - 24px)); border: 2px solid var(--good); }
-@media (max-width: 1000px) { #log-add { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1000px) {
+  #log-add { grid-template-columns: minmax(0, 1fr); }
+  .log-side { grid-template-columns: 1fr 1fr; }
+}
 @media (max-width: 700px) {
-  .log-entry, .log-main { grid-template-columns: minmax(0, 1fr); }
-  .log-main .log-wide { grid-column: auto; }
+  .log-main .log-short { flex-grow: 1; }
   .log-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .log-fields label:has(.log-secret) { grid-column: 1 / -1; }
   .log .log-check { min-height: 34px; }
