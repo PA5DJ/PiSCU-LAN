@@ -546,6 +546,7 @@ addEventListener("DOMContentLoaded", () => {
     }
     else $("log-fold").blur(); // the space bar is PTT again
   });
+  form.addEventListener("input", () => logSay(""));
   onSubmit(form, async () => {
     try {
       const qso = logTake(form);

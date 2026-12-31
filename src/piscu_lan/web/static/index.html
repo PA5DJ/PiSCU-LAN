@@ -297,7 +297,7 @@
               <label class="log-check"><input type="checkbox" id="log-track-time" checked> Track Time</label>
               <label class="log-check"><input type="checkbox" id="log-track" checked> Track the radio</label>
               <span title="Station callsign, operator and locator, from the logbook"><b id="log-station"></b> · op <b id="log-operator"></b> · <b id="log-locator"></b></span>
-              <span id="log-said" role="status"></span>
+              <div class="log-info"><span id="log-said" role="status"></span><div class="log-about" id="log-about" role="status"></div></div>
             </div>
             <div class="log-main">
               <label class="log-call">Callsign <span><input name="callsign" maxlength="20" required autocomplete="off" spellcheck="false"><button type="button" id="log-qrz" title="Look the station up on QRZ.com" aria-label="Look the station up on QRZ.com"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5 21 21"/></svg></button></span></label>
@@ -313,10 +313,7 @@
               <label class="log-wide">Comment <input name="comment" maxlength="500" autocomplete="off"></label>
             </div>
           </div>
-          <div class="log-seen">
-            <div class="log-about" id="log-about" role="status"></div>
-            <div class="log-before" aria-label="Worked before"><table><thead><tr><th>Callsign</th><th>Date</th><th>Time</th><th>Band</th><th>Mode</th></tr></thead><tbody id="log-before"></tbody></table></div>
-          </div>
+          <div class="log-before" aria-label="Worked before"><table><thead><tr><th>Callsign</th><th>Date</th><th>Time</th><th>Band</th><th>Mode</th></tr></thead><tbody id="log-before"></tbody></table></div>
           <div class="log-side">
             <button type="button" id="log-wipe" class="log-del" title="Empty the fields"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4 11 13M9 11l4 4c-1 4-5 6-9 5 2-2 1-3 1.5-5C6 13 7.5 11.5 9 11z"/></svg> Wipe</button>
             <button id="log-save" class="log-go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4H5v16h13v-8M9 15l1-4 8-8 3 3-8 8z"/></svg> Log QSO</button>
