@@ -41,7 +41,7 @@ const LOG_BANDS = [["160m", 1.8, 2], ["80m", 3.5, 4], ["60m", 5.06, 5.45], ["40m
   ["15m", 21, 21.45], ["12m", 24.89, 24.99], ["10m", 28, 29.7], ["6m", 50, 54], ["4m", 70, 71], ["2m", 144, 148], ["70cm", 420, 450], ["23cm", 1240, 1300], ["13cm", 2300, 2450], ["3cm", 10000, 10500]];
 const logBand = (mhz) => LOG_BANDS.find(([, low, high]) => mhz >= low && mhz <= high)?.[0] ?? "";
 const logMode = (mode, submode) => Object.keys(LOG_MODES).find((k) => LOG_MODES[k][0] === mode && LOG_MODES[k][1] === submode) ?? (submode || mode);
-let logState = { books: [], current: null, qrz: "", servers: [], link: { state: "" }, news: 0, uploads: [] };
+let logState = { books: [], current: null, qrz: "", servers: [], formats: [], link: { state: "" }, news: 0, uploads: [] };
 const LOG_LACKS = ["end", "qth", "power"]; // no place for these in ShackAssistant's logbooks
 let logChangingBook = false; // the logbook form changes one, instead of making one
 let logMakeAt = null; // the server to make it on, null for here
@@ -128,7 +128,7 @@ async function logLookUp(form, by) {
   const f = form.elements, call = f.callsign.value.trim().toUpperCase();
   if (!call) return;
   if (!logState.qrz) {
-    if (by) logQrzLogin();
+    if (by) throw new Error("Fill in your QRZ login first: under the gear, Logbook settings.");
     return;
   }
   logForget(form);
@@ -147,16 +147,6 @@ async function logLookUp(form, by) {
   }
   if (found.locator && f.locator.value.length === 4 && found.locator.startsWith(f.locator.value.toUpperCase())) f.locator.value = form.filled.locator = found.locator; // FT8 gives four
   logAbout();
-}
-
-function logQrzLogin() {
-  const box = $("log-qrz-dialog"), f = box.querySelector("form").elements;
-  f.username.value = logState.qrz;
-  f.password.value = "";
-  f.password.placeholder = logState.qrz ? "saved" : "";
-  $("log-qrz-remove").hidden = !logState.qrz;
-  box.querySelector(".log-problem").textContent = "";
-  box.showModal();
 }
 
 // ------------------------------------------------------------- the entry panel
@@ -578,6 +568,7 @@ function logAsk(qso, byHand = false) {
   form.reset();
   logForget(form);
   logPut(form, qso);
+  box.querySelector(".log-problem").textContent = "";
   if (!box.open) box.show();
   // The name and the rest from QRZ, when chosen in the settings of FT8 and there is a login. Without an answer the QSO can be logged all the same.
   logApi({ do: "books" }).then((state) => { logState = state; return digi?.qrz ? logLookUp(form) : null; }).catch(() => {});
@@ -680,15 +671,14 @@ addEventListener("DOMContentLoaded", () => {
   $("log-delete").onclick = () => logDelete(logPicked, $("log-delete"));
   $("log-page").onclick = () => open(`https://www.qrz.com/db/${encodeURIComponent(logPicked.callsign)}`, "_blank", "noopener");
 
-  const editBox = $("log-edit-qso"), qrzBox = $("log-qrz-dialog"), login = qrzBox.querySelector("form");
+  const editBox = $("log-edit-qso");
   edit.onsubmit = logInside(editBox, async () => {
     const qso = logTake(edit, edit.qso), state = await logApi({ do: "edit", uid: edit.qso.uid, fields: qso });
     editBox.close();
     await logAfter(state, `Changed: ${qso.callsign.toUpperCase()}.`);
   });
   edit.querySelector(".log-look").onclick = logInside(editBox, async () => {
-    if (!logState.qrz) throw new Error("Fill in your QRZ login first, under QRZ login.");
-    await logLookUp(edit);
+    await logLookUp(edit, true);
   });
   $("log-edit-delete").onclick = () => logDelete(edit.qso, $("log-edit-delete"));
   $("log-edit-cancel").onclick = () => editBox.close();
@@ -735,21 +725,27 @@ addEventListener("DOMContentLoaded", () => {
   });
   $("log-setup-cancel").onclick = () => setupBox.close();
   $("log-sql-cancel").onclick = () => sqlBox.close();
-  $("log-qrz-login").onclick = logQrzLogin;
-  login.onsubmit = logInside(qrzBox, async () => {
-    logState = await logApi({ do: "qrz-login", username: login.elements.username.value, password: login.elements.password.value });
-    login.elements.password.value = "";
-    qrzBox.close();
-    $("log-done").textContent = "QRZ accepted the login.";
-  });
-  $("log-qrz-remove").onclick = logInside(qrzBox, async () => {
-    logState = await logApi({ do: "qrz-login", username: "", password: "" });
-    qrzBox.close();
-    $("log-done").textContent = "The QRZ login is removed.";
-  });
-  $("log-qrz-cancel").onclick = () => { login.elements.password.value = ""; qrzBox.close(); };
 
-  onSubmit(ask, async () => {
+  const exportBox = $("log-export-dialog"), exportForm = exportBox.querySelector("form");
+  $("log-export").onclick = () => {
+    const book = logBook(), was = exportForm.elements.format?.value;
+    $("log-export-what").textContent = book ? `${book.name}: ${book.qsos} ${book.qsos === 1 ? "QSO" : "QSOs"}` : "";
+    $("log-export-formats").replaceChildren(...logState.formats.map((one, i) => rcEl("label", {},
+      rcEl("input", { type: "radio", name: "format", value: one.format, checked: was ? one.format === was : !i }), one.title, rcEl("small", { textContent: one.about }))));
+    exportBox.querySelector(".log-problem").textContent = "";
+    exportBox.showModal();
+  };
+  $("log-export-cancel").onclick = () => exportBox.close();
+  // The page makes the file itself: Chrome's own downloads refuse the Pi's certificate, also after the operator accepted it.
+  exportForm.onsubmit = logInside(exportBox, async () => {
+    const { file, text } = await logApi({ do: "export", format: exportForm.elements.format.value });
+    const url = URL.createObjectURL(new Blob([text], { type: "application/octet-stream" }));
+    rcEl("a", { href: url, download: file }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    exportBox.close();
+  });
+
+  ask.onsubmit = logInside($("log-qso"), async () => {
     const qso = logTake(ask);
     if (!logByHand) return digiSend({ log: qso }); // the Pi answers with a state without it, and logAsk closes this
     await logApi({ do: "add", fields: qso });
@@ -757,29 +753,10 @@ addEventListener("DOMContentLoaded", () => {
     logByHand = false;
     $("log-qso").close();
   });
-  ask.querySelector(".log-look").onclick = (event) => run(event.currentTarget, () => logLookUp(ask, true));
+  ask.querySelector(".log-look").onclick = logInside($("log-qso"), () => logLookUp(ask, true));
   $("log-qso-no").onclick = () => {
     if (!logByHand) digiSend({ log: null });
     logByHand = false;
     $("log-qso").close();
   };
 });
-
-// The page fetches the file itself: Chrome's own downloads refuse the Pi's certificate, also after the operator
-// accepted it for the page. This way a refusal is shown as well.
-for (const link of document.querySelectorAll("#logbook a[download]")) {
-  link.addEventListener("click", async (event) => {
-    event.preventDefault();
-    showError(null);
-    try {
-      const response = await fetch(link.href).catch(() => { throw new Error("The Pi does not answer."); });
-      if (response.status === 401) show("login");
-      if (!response.ok) throw new Error((await response.json()).error);
-      const url = URL.createObjectURL(await response.blob());
-      rcEl("a", { href: url, download: link.download }).click();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (error) {
-      showError(error);
-    }
-  });
-}

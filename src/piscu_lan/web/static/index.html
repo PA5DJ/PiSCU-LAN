@@ -25,7 +25,7 @@
       <div id="gear-menu" hidden>
         <a href="#status">Status</a>
         <a href="#logs">Logs</a>
-        <a href="#servers">Network Logbook</a>
+        <a href="#servers">Logbook settings</a>
         <a href="#settings" id="config-link" data-group="config">Configuration</a>
         <button id="logout" type="button">Log out</button>
       </div>
@@ -201,8 +201,20 @@
   </section>
 
   <section id="servers" class="log" hidden>
-    <h2>Network Logbook</h2>
-    <fieldset><legend>MySQL / MariaDB server</legend>
+    <h2>Logbook settings</h2>
+    <fieldset><legend>QRZ.com login</legend>
+      <form id="qrz-form">
+        <div class="log-fields">
+          <label>Username <input name="username" maxlength="200" autocomplete="off" spellcheck="false" required></label>
+          <label>Password <input name="password" type="password" maxlength="200" autocomplete="new-password"></label>
+        </div>
+        <div class="log-keys"><button class="log-go">Save</button><button type="button" class="log-del" id="qrz-remove">Remove</button><span id="qrz-said" class="said" role="status"></span></div>
+      </form>
+      <p class="hint">For looking stations up. Without a QRZ XML subscription QRZ only gives the name and part of the address. The Pi keeps the login and never
+        shows the password again; whoever has the SD card can read it, so use a password you do not use anywhere else. The API key for uploading is in the
+        Station Setup of the logbook.</p>
+    </fieldset>
+    <fieldset><legend>Network Logbook: MySQL / MariaDB server</legend>
       <div class="servers-top">
         <div class="log-table" id="servers-table"><table><thead><tr><th>In use</th><th>Name</th><th>Type</th><th>Host</th><th>Port</th><th>Username</th></tr></thead><tbody id="servers-rows"></tbody></table></div>
         <div class="servers-keys"><button type="button" id="servers-new">New</button><button type="button" id="servers-rename">Rename</button><button type="button" id="servers-delete">Delete</button></div>
@@ -217,7 +229,7 @@
           <label>Username <input name="user" maxlength="200" autocomplete="off" spellcheck="false" required></label>
           <label>Password <input name="password" type="password" maxlength="200" autocomplete="new-password"></label>
         </div>
-        <div class="log-keys"><button class="log-go" id="servers-save">Save</button><button type="button" id="servers-test">Test connection</button><span id="servers-said" role="status"></span></div>
+        <div class="log-keys"><button class="log-go" id="servers-save">Save</button><button type="button" id="servers-test">Test connection</button><span id="servers-said" class="said" role="status"></span></div>
       </form>
       <p class="hint">Fill in the same as in ShackAssistant. The Pi keeps the password and never shows it again; whoever has the SD card can read it. The connection
         itself is not encrypted: use it on your own network or through a VPN only.</p>
@@ -474,8 +486,7 @@
           <b id="log-name"></b><button type="button" id="log-change">Station Setup</button><button type="button" id="log-uploads">Uploads…</button></fieldset>
         <fieldset><legend>Search</legend><input type="search" id="log-search" placeholder="Search in log" aria-label="Search in log" autocomplete="off"><button type="button" id="log-reset">Reset View</button></fieldset>
         <fieldset><legend>QSO</legend><button type="button" id="log-edit" disabled>Edit QSO</button><button type="button" id="log-delete" disabled>Delete QSO</button><button type="button" id="log-page" disabled>Open QRZ Page</button></fieldset>
-        <fieldset><legend>ADIF</legend><label class="log-file log-key">Import<input type="file" id="log-import" accept=".adi,.adif,text/plain"></label><a id="log-export" class="log-key" href="/api/logbook.adi" download="piscu-lan.adi">Export</a><a class="log-key" href="/api/logbook-shackassistant.adi" download="piscu-lan-shackassistant.adi" title="Without the end times, because ShackAssistant takes the end for the time of the QSO">Export for ShackAssistant</a></fieldset>
-        <fieldset><legend>QRZ.com</legend><button type="button" id="log-qrz-login">QRZ login…</button></fieldset>
+        <fieldset><legend>ADIF</legend><label class="log-file log-key">Import<input type="file" id="log-import" accept=".adi,.adif,text/plain"></label><button type="button" id="log-export">Export…</button></fieldset>
       </div>
       <div class="log-table" tabindex="0" aria-label="QSOs"><table><thead><tr id="log-heads"></tr></thead><tbody id="log-rows"></tbody></table></div>
       <div class="log-keys"><button type="button" id="log-more" hidden>Show more</button></div>
@@ -732,7 +743,7 @@
   <label class="digi-delay">Runaway timeout <input type="number" id="digi-runaway-set" min="1" max="30" step="1"> minutes</label>
   <p class="hint">Transmitting stops after this long without a step in the QSO or something you do, from 1 to 30 minutes. The time left is next to LOG QSO.</p>
   <label class="log-check"><input type="checkbox" id="digi-qrz"> Add name, QTH and more from QRZ.com to the QSO</label>
-  <p class="hint">Off: only what came over the air is logged. <strong>Look up</strong> in the question to log a QSO always works. Needs a QRZ login on the Logbook page.</p>
+  <p class="hint">Off: only what came over the air is logged. <strong>Look up</strong> in the question to log a QSO always works. Needs a QRZ login, under the gear in <a href="#servers">Logbook settings</a>.</p>
   <div class="log-keys"><button type="button" id="digi-setup-close">Close</button></div>
 </dialog>
 <dialog id="digi-colours" class="log" aria-labelledby="digi-colours-title">
@@ -746,6 +757,7 @@
     <h2 id="log-qso-title">Log this QSO?</h2>
     <div class="log-fields"></div>
     <p class="log-about"></p>
+    <p class="log-problem" role="alert"></p>
     <div class="log-keys"><button class="log-go">Log QSO</button><button type="button" class="log-look">Look up on QRZ</button><button type="button" id="log-qso-no">Do not log</button></div>
   </form>
 </dialog>
@@ -832,17 +844,13 @@
     away it waits on the Pi.</p>
   <div class="log-keys"><button type="button" id="log-sql-again">Refresh</button><a class="log-key" href="#servers">Server settings…</a><button type="button" id="log-sql-cancel">Close</button></div>
 </dialog>
-<dialog id="log-qrz-dialog" class="log" aria-labelledby="log-qrz-title">
+<dialog id="log-export-dialog" class="log" aria-labelledby="log-export-title">
   <form>
-    <h2 id="log-qrz-title">QRZ.com login</h2>
-    <p>For looking stations up. Without a QRZ XML subscription QRZ only gives the name and part of the address. The Pi keeps the login and never shows the
-      password again; whoever has the SD card can read it, so use a password you do not use anywhere else.</p>
-    <div class="log-fields">
-      <label>QRZ username <input name="username" maxlength="200" autocomplete="off" spellcheck="false" required></label>
-      <label>QRZ password <input name="password" type="password" maxlength="200" autocomplete="new-password"></label>
-    </div>
+    <h2 id="log-export-title">Export logbook</h2>
+    <p id="log-export-what"></p>
+    <fieldset><legend>Format</legend><div id="log-export-formats" class="log-formats"></div></fieldset>
     <p class="log-problem" role="alert"></p>
-    <div class="log-keys"><button class="log-go">Save</button><button type="button" class="log-del" id="log-qrz-remove">Remove</button><button type="button" id="log-qrz-cancel">Cancel</button></div>
+    <div class="log-keys"><button class="log-go">Export</button><button type="button" id="log-export-cancel">Cancel</button></div>
   </form>
 </dialog>
 <p id="credits">Developed by Björn Pasteuning PA5DJ, <a href="https://www.ham4life.com" target="_blank" rel="noopener noreferrer">www.ham4life.com</a>, <a href="https://www.pa5dj.nl" target="_blank" rel="noopener noreferrer">www.pa5dj.nl</a></p>

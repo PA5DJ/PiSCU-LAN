@@ -26,6 +26,7 @@ import time
 import unicodedata
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -220,6 +221,24 @@ def to_adif(qso: dict, end: bool = True) -> str:
     for tag, value in json.loads(qso.get("extra") or "{}").items():
         out.setdefault(tag, _ascii(value))
     return " ".join(f"<{tag}:{len(value)}>{value}" for tag, value in out.items() if value) + " <EOR>\n"
+
+
+@dataclass(frozen=True)
+class Format:
+    """What an export can be made for. Another program that wants its ADIF different gets an entry in FORMATS."""
+
+    title: str
+    about: str
+    file: str
+    #: A QSO as one record.
+    record: Callable[[dict], str]
+
+
+FORMATS = {
+    "adif": Format("Standard ADIF", "For most logbook programs and websites.", "piscu-lan.adi", to_adif),
+    "shackassistant": Format("ShackAssistant", "Without the end times, because ShackAssistant takes the end for the time of the QSO.",
+                             "piscu-lan-shackassistant.adi", lambda qso: to_adif(qso, end=False)),
+}  # fmt: skip
 
 
 def from_adif(text: str) -> list[dict[str, str]]:
@@ -863,14 +882,17 @@ class Logbook:
                  if r["callsign"].startswith(call) or _base(r["callsign"]).startswith(call) or _base(r["callsign"]) == base]  # fmt: skip
         return sorted(found, key=lambda q: not q["same"])[:50]
 
-    def export(self, end: bool = True) -> str:
+    def export(self, format_: object = "adif") -> tuple[str, str]:
+        """The logbook as a file: its name and its text."""
+        if not isinstance(format_, str) or format_ not in FORMATS:
+            raise LogError("unknown format")
         with self._lock:
             book = self._need()
             rows = self._run("SELECT * FROM qso WHERE logbook = ? AND start <> '' ORDER BY start, uid", (book["id"],)).fetchall()
         head = {"ADIF_VER": "3.1.4", "CREATED_TIMESTAMP": datetime.now(timezone.utc).strftime("%Y%m%d %H%M%S"),
                 "PROGRAMID": "PiSCU-LAN", "PROGRAMVERSION": __version__}  # fmt: skip
         lines = [f"PiSCU-LAN logbook {_ascii(book['name']).replace('<', '(')}", *(f"<{t}:{len(v)}>{v}" for t, v in head.items()), "<EOH>\n"]
-        return "\n".join(lines) + "".join(to_adif(dict(row), end) for row in rows)
+        return FORMATS[format_].file, "\n".join(lines) + "".join(FORMATS[format_].record(dict(row)) for row in rows)
 
     def load(self, text: str) -> dict:
         """Adds the QSOs of an ADIF text; one with the same station, band and mode in the same minute is there already.

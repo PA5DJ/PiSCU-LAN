@@ -107,7 +107,7 @@ def test_from_the_logbook_to_all_four(ups, home, out, clock):
 
 def test_an_import_stays_here(ups, home, out, clock):
     home.add(QSO)
-    text = home.export()
+    text = home.export()[1]
     home.create(HOME | {"name": "Second"})
     ups.save(2, ALL_ON)
     assert home.load(text)["added"] == 1 and marks(home) == {}

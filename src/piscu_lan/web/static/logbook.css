@@ -104,6 +104,11 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
 .log-sets .hint { margin: 8px 0 0; }
 .log-books { display: grid; gap: 6px; margin-top: 10px; max-height: 50vh; overflow: auto; }
 .log-books p { margin: 0; }
+#log-export-dialog { width: min(520px, calc(100vw - 24px)); }
+.log-formats { display: grid; gap: 4px; }
+.log-formats label { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 2px 10px; padding: 8px; font-weight: 600; cursor: pointer; }
+.log-formats input { width: 18px; min-height: 18px; margin: 1px 0 0; }
+.log-formats small { grid-column: 2; margin: 0; font-weight: 400; }
 .log-menu { position: relative; }
 #log-file-menu { position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; min-width: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 6px 20px #0006; }
 #log-file-menu h3 { margin: 0; padding: 4px 12px; font-size: 13px; background: var(--title); }
@@ -123,9 +128,11 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
 #servers-table .in-use { font-weight: 700; }
 #servers-table tr:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .servers-keys { display: grid; gap: 6px; min-width: 130px; }
-#servers-form { max-width: 700px; margin-top: 12px; }
-#servers-form .log-keys { align-items: center; }
-#servers-said { color: var(--good); font-weight: 600; }
+:is(#servers-form, #qrz-form) { max-width: 700px; }
+#servers-form { margin-top: 12px; }
+#servers > fieldset { margin-bottom: 14px; }
+#servers form .log-keys { align-items: center; }
+#servers .said { color: var(--good); font-weight: 600; }
 .log-sets { display: grid; gap: 10px; }
 .log-sets .log-line { grid-column: 1 / -1; }
 .log-secret { display: flex; gap: 6px; }

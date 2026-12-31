@@ -43,7 +43,7 @@ from .http import HttpError, Request, Response, Upgrade, WebSocket, serve
 from .audio import AudioHub
 from .audio import Refused as PttRefused
 from .digi import Digi
-from .logbook import Logbook, LogError
+from .logbook import FORMATS, Logbook, LogError
 from .logs import LogFiles
 from .qrz import Qrz, QrzError
 from .servers import KINDS, Servers
@@ -767,7 +767,8 @@ class WebApp:
     def _logbook_state(self) -> dict:
         """What most requests of the logbook page are answered with."""
         book = self.logbook
-        return book.books() | {"qrz": self.qrz.username, "servers": self.servers.known(), "kinds": {k: v.title for k, v in KINDS.items()}, "link": book.link, "news": book.news,
+        return book.books() | {"qrz": self.qrz.username, "servers": self.servers.known(), "kinds": {k: v.title for k, v in KINDS.items()}, "formats": [{"format": k, "title": f.title, "about": f.about} for k, f in FORMATS.items()],
+                               "link": book.link, "news": book.news,
                                "uploads": self.uploads.state()}  # fmt: skip
 
     async def log_request(self, request: Request) -> Response:
@@ -803,6 +804,9 @@ class WebApp:
                 return Response.json({"books": await asyncio.to_thread(self.servers.find, data.get("server"))})
             if data.get("do") == "station-setup":
                 return Response.json(await asyncio.to_thread(self.uploads.setup, data.get("book")))
+            if data.get("do") == "export":
+                file, text = await asyncio.to_thread(book.export, data.get("format"))
+                return Response.json({"file": file, "text": text})
             if data.get("do") == "import":
                 return Response.json(await asyncio.to_thread(book.load, str(data.get("text", ""))))
             if data.get("do") not in jobs and data.get("do") != "sql-test":
@@ -825,14 +829,6 @@ class WebApp:
         data = request.json()
         return Response.json(await asyncio.to_thread(
             self.logs.read, data.get("log"), data.get("text"), data.get("problems"), data.get("all")))  # fmt: skip
-
-    async def log_export(self, request: Request) -> Response:
-        try:
-            text = await asyncio.to_thread(self.logbook.export, not request.path.endswith("shackassistant.adi"))
-        except LogError as exc:
-            raise HttpError(400, str(exc)) from None
-        return Response(text.encode("ascii", "replace"), 200, "application/octet-stream",
-                        {"Content-Disposition": 'attachment; filename="piscu-lan.adi"'})  # fmt: skip
 
     async def devices(self, request: Request) -> Response:
         def look(find) -> dict:
@@ -1205,8 +1201,6 @@ class WebApp:
         ("GET", "/api/ws/digi"): ("digi_socket", False),
         ("POST", "/api/logbook"): ("log_request", False),
         ("POST", "/api/logs"): ("read_logs", False),
-        ("GET", "/api/logbook.adi"): ("log_export", False),
-        ("GET", "/api/logbook-shackassistant.adi"): ("log_export", False),
         ("GET", "/api/devices"): ("devices", False),
         ("POST", "/api/find-radio"): ("find_radio", False),
         ("GET", "/api/settings"): ("get_settings", False),

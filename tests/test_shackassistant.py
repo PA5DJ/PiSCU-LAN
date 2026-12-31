@@ -117,7 +117,7 @@ def test_open_it(book):
     ft4, ssb = book.find()["qsos"]
     assert (ssb["callsign"], ssb["start"], ssb["freq"], ssb["name"]) == ("DL1ABC", "2026-12-30 18:45:00", "14272500", "Hans")
     assert (ft4["mode"], ft4["submode"], ft4["start"], ft4["freq"]) == ("MFSK", "FT4", "2026-12-30 18:46:00", "14080000")
-    assert book.worked == {("DL1ABC", "20m"), ("G4XYZ", "20m")} and "<CALL:6>DL1ABC" in book.export()
+    assert book.worked == {("DL1ABC", "20m"), ("G4XYZ", "20m")} and "<CALL:6>DL1ABC" in book.export()[1]
 
 
 @pytest.mark.parametrize("database, why", [("sa_contest", "contest"), ("sa_old", "newest ShackAssistant"), ("sa_new", "station callsign"), ("sa_gone", "not on the server")])
@@ -290,7 +290,7 @@ def test_many_at_once(book, base, monkeypatch):
     assert done["added"] == 230, done
     book.sync()
     assert len(base.rows()) == 232 and base.rows()[-1]["pota_ref"] == "US-0001" and book.find()["count"] == 232
-    assert "<POTA_REF:7>US-0001" in book.export() and book.load(text)["double"] == 230
+    assert "<POTA_REF:7>US-0001" in book.export()[1] and book.load(text)["double"] == 230
 
 
 def test_next_to_a_logbook_on_the_pi(book, base):

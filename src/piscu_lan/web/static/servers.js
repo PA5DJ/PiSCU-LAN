@@ -1,4 +1,4 @@
-// The settings page Network Logbook: the database servers with logbooks, laid out as in ShackAssistant's settings.
+// The page Logbook settings: the QRZ.com login, and the database servers with logbooks, laid out as in ShackAssistant's settings.
 // Uses app.js: $, run, rcEl, showError; logbook.js: logApi, logBook, logState, logShowBooks.
 
 let serversPicked = ""; // the key of the one in the form, "" for a new one
@@ -37,8 +37,18 @@ function serversDraw(key) {
   serversPick(list.some((s) => s.server === key) ? key : (list.find((s) => s.server === used) ?? list[0])?.server);
 }
 
+function qrzDraw(said) {
+  const f = $("qrz-form").elements;
+  f.username.value = logState.qrz;
+  f.password.value = "";
+  f.password.placeholder = logState.qrz ? "saved" : "";
+  $("qrz-remove").hidden = !logState.qrz;
+  $("qrz-said").textContent = said;
+}
+
 async function serversShow() {
   logShowBooks(await logApi({ do: "books" }));
+  qrzDraw("");
   serversDraw(serversPicked);
 }
 
@@ -68,6 +78,13 @@ document.addEventListener("DOMContentLoaded", () => {
       } catch (error) { say(""); throw error; }
     });
   };
+  const qrz = $("qrz-form"), qrzSet = async (username, password, said) => {
+    $("qrz-said").textContent = "";
+    logState = await logApi({ do: "qrz-login", username, password });
+    qrzDraw(said);
+  };
+  onSubmit(qrz, () => qrzSet(qrz.elements.username.value, qrz.elements.password.value, "QRZ accepted the login."));
+  $("qrz-remove").onclick = () => run($("qrz-remove"), () => qrzSet("", "", "The login is removed."));
   form.onsubmit = (event) => {
     event.preventDefault();
     say("");
