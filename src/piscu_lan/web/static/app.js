@@ -1850,15 +1850,17 @@ for (const [here, there] of [["rc-volume", "digi-volume"], ["digi-volume", "rc-v
 // Let go of the key whenever there is doubt.
 for (const name of ["blur", "pagehide"]) addEventListener(name, pttUp);
 document.addEventListener("visibilitychange", () => { if (document.hidden) pttUp(); });
-// The space bar is PTT on the radio page, unless something you type in has focus.
-const typing = (el) => el && (el.tagName === "INPUT" && el.type !== "range" || el.tagName === "SELECT" || el.tagName === "TEXTAREA");
+// The space bar is PTT on the radio page, unless something you type in has focus, or a key of the panel to log with.
+const typing = (el) => el && (el.closest(".log") || el.tagName === "INPUT" && el.type !== "range" || el.tagName === "SELECT" || el.tagName === "TEXTAREA");
 addEventListener("keydown", (event) => {
   if (event.code !== "Space" || $("radio").hidden || typing(document.activeElement)) return;
   event.preventDefault();
   if (!event.repeat) pttDown();
 });
 addEventListener("keyup", (event) => {
-  if (event.code === "Space" && !$("radio").hidden) { event.preventDefault(); pttUp(); }
+  if (event.code !== "Space" || $("radio").hidden) return;
+  if (!typing(document.activeElement)) event.preventDefault();
+  pttUp();
 });
 
 // --------------------------------------------------------------- network
@@ -2302,6 +2304,7 @@ async function openPage() {
     }
     if (hasDigi) digiOpen(page === "digi");
     if (page === "logbook") await logOpen();
+    if (page === "radio" && !$("log-panel").hidden) await logFold(true);
   } else if (page === "settings") {
     $("saved").textContent = "";
     fill($("settings").querySelector("form"));

@@ -1,4 +1,5 @@
-/* The logbook, laid out as in ShackAssistant: the entry panel above, the list of QSOs with its groups of keys below. */
+/* The logbook, laid out as in ShackAssistant: the list of QSOs with its groups of keys; the entry panel is on the page of
+   the radio, folded in. */
 .log { --head: light-dark(#444b61, #2c3a4a); --odd: light-dark(#d3dcec, #1b2a33); --pick: #0078d7; --mark: light-dark(#ffcbdb, #5b2438); font-size: 14px; }
 main:has(> #logbook:not([hidden])) { max-width: 1500px; }
 .log h2 { margin: 0 0 8px; font-size: 18px; }
@@ -22,6 +23,11 @@ main:has(> #logbook:not([hidden])) { max-width: 1500px; }
 .log-fields input, .log-fields select { width: 100%; }
 .log-fields label:has([name="comment"]) { grid-column: span 2; }
 
+.log-fold { margin-top: 10px; }
+.log #log-fold::before { content: "▸"; }
+.log #log-fold[aria-expanded="true"]::before { content: "▾"; }
+#log-said { margin-left: 10px; color: var(--good); font-weight: 600; }
+#log-panel { margin-top: 8px; }
 #log-add { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 10px; }
 .log-entry { display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px 10px; }
 .log-main, .log-about { grid-column: 1 / -1; }

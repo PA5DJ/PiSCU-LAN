@@ -218,9 +218,21 @@ function logWipe() {
   logAbout();
 }
 
+// The panel is under the radio's controls, folded in until somebody wants to log.
+const logFolded = () => $("radio").hidden || $("log-panel").hidden;
+
+async function logFold(open) {
+  $("log-panel").hidden = !open;
+  $("log-fold").setAttribute("aria-expanded", open);
+  if (!open) return;
+  $("log-said").textContent = "";
+  logShowBooks(await logApi({ do: "books" }));
+  if (!$("log-add").elements.callsign.value) logWipe();
+}
+
 // The radio changed: with "Track the radio" the panel follows it.
 function logRig(now = false) {
-  if ((!now && $("logbook").hidden) || !$("log-track").checked || !rig) return;
+  if ((!now && logFolded()) || !$("log-track").checked || !rig) return;
   const form = $("log-add"), f = form.elements, radio = logFromRadio(), mode = f.mode.value;
   if (!radio.freq || f.mhz === document.activeElement || f.mode === document.activeElement) return;
   if (logMhz(f.mhz.value) * 1e6 === radio.freq && mode === logMode(radio.mode, radio.submode)) return;
@@ -230,14 +242,13 @@ function logRig(now = false) {
 }
 
 setInterval(() => {
-  if (!$("logbook").hidden && $("log-track-time").checked) logPut($("log-add"), { start: logNow() });
+  if (!logFolded() && $("log-track-time").checked) logPut($("log-add"), { start: logNow() });
 }, 1000);
 
 // ------------------------------------------------------------- the list
 
 async function logOpen() {
   logShowBooks(await logApi({ do: "books" }));
-  if (!$("log-add").elements.callsign.value) logWipe();
   await logFind();
 }
 
@@ -245,7 +256,8 @@ function logShowBooks(state) {
   logState = state;
   const book = logBook();
   $("log-choose").replaceChildren(...state.books.map((b) => new Option(`${b.name} (${b.station})`, b.id, false, b.id === state.current)));
-  $("log-all").hidden = !book;
+  $("log-all").hidden = $("log-add").hidden = !book;
+  $("log-none").hidden = Boolean(book);
   $("log-station").textContent = book?.station ?? "";
   $("log-operator").textContent = book ? book.operator || book.station : "";
   $("log-locator").textContent = book?.locator || "–";
@@ -486,7 +498,7 @@ async function logFind(more = false) {
 
 async function logAfter(state, text) {
   logShowBooks(state);
-  $("log-done").textContent = text;
+  $("log-done").textContent = $("log-said").textContent = text;
   await logFind();
   await logWorked();
 }
@@ -511,7 +523,7 @@ async function logDelete(qso, key) {
 
 // The FT8 page tells of a QSO that was logged; also when it did so by itself.
 function logChanged(callsign) {
-  $("log-done").textContent = `Logged: ${callsign}.`;
+  $("log-done").textContent = $("log-said").textContent = `Logged: ${callsign}.`;
   if (!$("logbook").hidden) logApi({ do: "books" }).then((state) => logAfter(state, `Logged: ${callsign}.`)).catch(showError);
 }
 
@@ -565,6 +577,12 @@ addEventListener("DOMContentLoaded", () => {
   logForm(mine, ["station", "operator", "my_locator"]);
   for (const one of [form, ask, edit]) logChoices(one);
 
+  $("log-fold").onclick = () => run($("log-fold"), async () => {
+    const open = $("log-panel").hidden;
+    await logFold(open);
+    if (open) f.callsign.focus();
+    else $("log-fold").blur(); // the space bar is PTT again
+  });
   onSubmit(form, async () => {
     const qso = logTake(form);
     const state = await logApi({ do: "add", fields: qso });
