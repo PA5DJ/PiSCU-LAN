@@ -394,10 +394,43 @@ def test_another_message_while_sending(station, monkeypatch):
         assert len(changed) == 1 and len(d.radio.keys) == 1  # in the same transmission
         assert [m["text"] for m in d.messages] == ["K1ABC PA5DJ JO22", "K1ABC PA5DJ -05"]
         monkeypatch.setitem(digi.CHANGE, "FT8", 0.0)
-        await d.command(page, {"set": {"step": 5}})  # too late: the next slot
+        d.qso.step = 3  # an answer that was decoded too late: the next slot
         await until(lambda: not d.sending)
-        assert len(changed) == 1 and d.enabled and d.qso.next() == "K1ABC PA5DJ 73"
+        assert len(changed) == 1 and d.enabled and d.qso.next() == "K1ABC PA5DJ R-05"
+        await until(lambda: d.sending == "K1ABC PA5DJ R-05")
+        # What the operator chooses goes out at once, however late, and the whole of it in our next slot.
+        await d.command(page, {"set": {"step": 5}})
         await until(lambda: d.sending == "K1ABC PA5DJ 73")
+        assert len(changed) == 2 and len(d.radio.keys) == 3 and d.pending is None
+        await until(lambda: not d.sending)
+        assert d.enabled and d.qso.next() == "K1ABC PA5DJ 73"
+        await until(lambda: d.sending == "K1ABC PA5DJ 73")
+        await until(lambda: not d.enabled)
+        assert len(changed) == 2
+
+    run(d, test)
+
+
+@pytest.mark.parametrize("same_slot", [True, False])
+def test_another_station_while_sending(station, monkeypatch, same_slot):
+    d = station
+    monkeypatch.setitem(digi.CHANGE, "FT8", 0.0)
+
+    async def test(page, _):
+        await d.command(page, {"set": {"dx": "K1ABC", "sent": "-5"}})
+        await d.command(page, {"tx": 1})
+        await until(lambda: d.sending == "K1ABC PA5DJ JO22" and d.radio.sound)
+        start = d.messages[-1]["at"]
+        at = start - 2 if same_slot else start  # slots of 2 s in this test
+        await d.command(page, {"call": {"text": "CQ W9XYZ EN37", "at": at, "hz": 900, "snr": -10}})
+        if same_slot:  # the one on the air changes
+            await until(lambda: d.sending == "W9XYZ PA5DJ JO22", 0.6)
+            assert len(d.radio.keys) == 1
+        else:  # that station sends now: off the air at once, and in the next slot to them
+            await until(lambda: not d.sending, 0.6)
+            assert len(d.radio.keys) == 2 and d.enabled
+        await until(lambda: d.sending == "W9XYZ PA5DJ JO22" and d.messages[-1]["at"] > start)
+        assert d.messages[-1]["at"] == start + (4 if same_slot else 2)
 
     run(d, test)
 

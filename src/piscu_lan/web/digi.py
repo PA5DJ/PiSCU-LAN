@@ -61,7 +61,9 @@ TX_LOW, TX_HIGH = 200, 2900
 #: enables it in the middle of the slot it starts at once, unless only the last second is left.
 LATE = {"FT8": 4.0, "FT4": 1.5}
 #: Until this long after the start of the slot another message replaces the one on the air (s): measured with
-#: jt9, it still reads the new one at -14 dB after 6 s in FT8, at -11 dB after 2.5 s in FT4. Later the one on the air is finished, and the other one goes in our next slot.
+#: jt9, it still reads the new one at -14 dB after 6 s in FT8, at -11 dB after 2.5 s in FT4. Later an answer that
+#: was decoded waits for our next slot. What the operator chooses goes out at once all the same, and then once more
+#: in our next slot, as too little of it was sent.
 CHANGE = {"FT8": 5.5, "FT4": 2.2}
 #: Transmitting ends when the page that enabled it does not answer for this long (s).
 DRIVER_GONE = 5.0
@@ -210,6 +212,7 @@ class Digi:
         self.pending: dict | None = None  # a finished QSO that waits for the operator to log it
         self.driver: Page | None = None  # the page that enabled transmitting
         self._news = 0.0  # for the runaway timeout (monotonic)
+        self._chosen = False  # the operator chose another message or station while this one is on the air
         self._pressed = -1  # the number of the slot in which the operator enabled it
         self._last_sent = -1  # the number of the slot we last sent in
         self._sender: asyncio.Task | None = None
@@ -353,11 +356,14 @@ class Digi:
             self._watch()
         if isinstance(data.get("set"), dict):
             self._set(data["set"])
+            self._chosen = self._chosen or bool({"step", "dx"} & data["set"].keys())
         if isinstance(data.get("message"), dict):
             m = data["message"]
             await self._write_message(m.get("step"), m.get("text"), m.get("take"))
+            self._chosen = True
         if isinstance(data.get("call"), dict):
             self._pick(page, data["call"])
+            self._chosen = True
         if data.get("awake"):  # the operator is there: the runaway timeout starts again
             self._news = time.monotonic()
         if "tx" in data:
@@ -540,16 +546,16 @@ class Digi:
             self.tuning = False
 
     async def _guarded(
-        self, sound: digi_tx.Wave | digi_tx.Tone, begin: float, meanwhile: Callable[[], Awaitable[None]] | None = None, wait: float = 0.0
+        self, sound: digi_tx.Wave | digi_tx.Tone, begin: float, meanwhile: Callable[[], Awaitable[bool]] | None = None, wait: float = 0.0
     ) -> None:
         """Sends, and stops as soon as the page that asked for it does not answer. ``meanwhile`` is called
-        all the time."""
+        all the time; when it returns True this one ends at once."""
         sending = asyncio.create_task(self._tx.send(sound, begin, wait), name="digi-tx")
         try:
             while not sending.done():
                 await asyncio.wait([sending], timeout=0.1)
-                if meanwhile is not None and not sending.done():
-                    await meanwhile()
+                if meanwhile is not None and not sending.done() and await meanwhile():
+                    return
                 if self._gone():
                     raise Refused("the page that was transmitting does not answer")
             sending.result()
@@ -597,6 +603,7 @@ class Digi:
                 self.enabled = False
 
     async def _send_message(self, start: float) -> None:
+        self._chosen = False
         q, mode, step = self.qso, self.mode, self.qso.step
         text = q.next()
         tones = await self._encode(mode, text)
@@ -605,10 +612,11 @@ class Digi:
         late = max(0.0, time.time() - begin)
         sound = digi_tx.Wave(mode, tones, lambda: self.kept["tx_hz"], self._amplitude, round(late * digi_tx.RATE))
         refused = ""
+        part = late > LATE[mode]  # too little of it to count as sent: the whole message goes in our next slot
 
         def on_air() -> None:
             q.started = q.started or start
-            if q.complete:
+            if q.complete and not part:
                 self._finished(start)
             self.sending = text
             message = {"type": "message", "at": start, "mode": mode, "tx": True, "snr": 0, "dt": 0.0,
@@ -616,29 +624,35 @@ class Digi:
             self.messages.append(message)
             self._tell(message)
 
-        async def follow() -> None:
-            """The operator took another message, or the last round brought an answer: it goes out now."""
-            nonlocal text, step, refused
+        async def follow() -> bool:
+            """The operator took another message, or the last round brought an answer: it goes out now. True when it
+            is for a station that sends in this slot: then this transmission ends, and theirs goes in the next one."""
+            nonlocal text, step, refused, part
             wanted, chosen = q.next(), q.step
             ours = int(start // MODES[mode][0]) % 2 == (0 if self.kept["first"] else 1)
-            if wanted in ("", text, refused) or not ours or time.time() - start > CHANGE[mode]:
-                return
+            in_time, by_operator, self._chosen = time.time() - start <= CHANGE[mode], self._chosen, False
+            if wanted in ("", text, refused) or not (by_operator or ours and in_time):
+                return False
+            if not ours:
+                part = True
+                return True
             try:
                 tones = await self._encode(mode, wanted)
             except ValueError:  # it stops transmitting when its turn comes, with the reason
                 refused = wanted
-                return
+                return False
             sound.change(tones)
-            text, step = wanted, chosen
+            text, step, part = wanted, chosen, part or not in_time
             on_air()
+            return False
 
         on_air()
         try:
             await self._guarded(sound, begin + late, follow, wait)
         finally:
             self.sending = ""
-        if late > LATE[mode]:
-            return  # too little of it to count as sent: the whole message goes in our next slot
+        if part:
+            return
         if q.step == step and q.next() == text and step in (digi_qso.RRR, digi_qso.BYE):
             if step == digi_qso.BYE:
                 self.enabled = False  # the QSO is done
