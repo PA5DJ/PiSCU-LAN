@@ -325,8 +325,10 @@ def test_eqsl_is_marked_in_shackassistant(book, base, server, tmp_path, out, clo
 
     book.add(QSO)
     book.sync()
-    assert ups.step("qrz") and there("K1ABC")[:2] == ("", "")  # nothing there for QRZ
-    assert ups.step("eqsl")
+    told = []
+    book.changed = lambda what, uid: told.append(what)
+    assert ups.step("qrz") and there("K1ABC")[:2] == ("", "") and told == []  # nothing there for QRZ
+    assert ups.step("eqsl") and told == ["flag"]  # goes to the server at once
     book.sync()
     assert there("K1ABC") == ("Y", today, QSO["sent"]) and marks(book) == {}
     # Sent before the server heard of the QSO, and it was there already.

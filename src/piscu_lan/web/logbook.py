@@ -480,18 +480,23 @@ class Logbook:
 
     def uploaded(self, uid: str, service: str, state: str, text: str = "", wait: float = 0) -> None:
         """How it went: "done", "waiting" or "refused". Nothing when it was skipped or removed meanwhile."""
+        flagged = False
         with self._lock:
             if state != "done":
                 self._run("UPDATE upload SET state = ?, message = ?, tries = tries + 1, next_try = ? WHERE uid = ? AND service = ? "
                           "AND state = 'waiting'", (state, text, int(time.time() + wait), uid, service))  # fmt: skip
             elif self._run("DELETE FROM upload WHERE uid = ? AND service = ? AND state = 'waiting'", (uid, service)).rowcount:
-                self._flag(uid, service, time.time())
+                flagged = self._flag(uid, service, time.time())
+        if flagged:
+            self.changed("flag", uid)  # to the server at once
 
-    def _flag(self, uid: str, service: str, at: float) -> None:
+    def _flag(self, uid: str, service: str, at: float) -> bool:
         """Marks a QSO in ShackAssistant's logbook as sent, as ShackAssistant does itself: it has that for eQSL only."""
         row = self._run("SELECT logbook FROM qso WHERE uid = ?", (uid,)).fetchone()
         if service == "eqsl" and row and self._on_server(row[0]):
             self._wait(row[0], uid, "change", {"eqsl_sent": "Y", "eqsl_sent_date": time.strftime("%Y-%m-%d", time.gmtime(at))})
+            return True
+        return False
 
     def upload_counts(self, book: int) -> dict[tuple[str, str], int]:
         with self._lock:
