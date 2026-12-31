@@ -25,6 +25,7 @@
       <div id="gear-menu" hidden>
         <a href="#status">Status</a>
         <a href="#logs">Logs</a>
+        <a href="#servers">Network Logbook</a>
         <a href="#settings" id="config-link" data-group="config">Configuration</a>
         <button id="logout" type="button">Log out</button>
       </div>
@@ -199,6 +200,30 @@
     </div>
   </section>
 
+  <section id="servers" class="log" hidden>
+    <h2>Network Logbook</h2>
+    <fieldset><legend>MySQL / MariaDB server</legend>
+      <div class="servers-top">
+        <div class="log-table" id="servers-table"><table><thead><tr><th>In use</th><th>Name</th><th>Type</th><th>Host</th><th>Port</th><th>Username</th></tr></thead><tbody id="servers-rows"></tbody></table></div>
+        <div class="servers-keys"><button type="button" id="servers-new">New</button><button type="button" id="servers-rename">Rename</button><button type="button" id="servers-delete">Delete</button><button type="button" id="servers-use">Use this one</button></div>
+      </div>
+      <form id="servers-form">
+        <h3 id="servers-form-title"></h3>
+        <div class="log-fields">
+          <label>Name <input name="name" maxlength="40" placeholder="what you call it" autocomplete="off" required></label>
+          <label>Type <select name="kind"></select></label>
+          <label>Host <input name="host" maxlength="253" placeholder="nas.local or 192.168.1.20" autocomplete="off" spellcheck="false" required></label>
+          <label>Port <input name="port" inputmode="numeric" maxlength="5" required></label>
+          <label>Username <input name="user" maxlength="200" autocomplete="off" spellcheck="false" required></label>
+          <label>Password <input name="password" type="password" maxlength="200" autocomplete="new-password"></label>
+        </div>
+        <div class="log-keys"><button class="log-go" id="servers-save">Save</button><button type="button" id="servers-test">Test connection</button><span id="servers-said" role="status"></span></div>
+      </form>
+      <p class="hint">Fill in the same as in ShackAssistant. The Pi keeps the password and never shows it again; whoever has the SD card can read it. The connection
+        itself is not encrypted: use it on your own network or through a VPN only.</p>
+    </fieldset>
+    <p>The logbooks on the server in use are on the page <a href="#logbook">Logbook</a>, under File, Network Logbook.</p>
+  </section>
   <section id="logs" class="log" hidden>
     <h2>Logs</h2>
     <div class="logs-tools">
@@ -420,9 +445,8 @@
     <form id="log-book" class="log-frame" hidden>
       <h2 id="log-book-title">Make your first logbook</h2>
       <p id="log-first">A logbook keeps your QSOs on the Pi. FT8 and FT4 also take your callsign and locator from it.
-        Do you use ShackAssistant with a network logbook? Then you can work in that one: <button type="button" id="log-sql-first">SQL logbooks…</button></p>
+        Do you use ShackAssistant with a network logbook? Then you can work in that one: <button type="button" id="log-sql-first">Network Logbook…</button></p>
       <div class="log-fields">
-        <label id="log-where">Where <select name="where"></select></label>
         <label>Name <input name="name" maxlength="40" required></label>
         <label>Station callsign <input name="station" maxlength="20" required autocomplete="off" spellcheck="false"></label>
         <label>Station locator <input name="locator" maxlength="8" placeholder="JO22TC" autocomplete="off" spellcheck="false"></label>
@@ -430,7 +454,7 @@
         <label id="log-place">Location <input name="location" maxlength="80" placeholder="Home" required></label>
       </div>
       <p id="log-take"><label class="log-check"><input type="checkbox" name="take"> <span></span></label></p>
-      <p class="hint" id="log-shared">This makes a logbook of ShackAssistant on the server, that all your computers can open. ShackAssistant makes the ones for a contest.</p>
+      <p class="hint" id="log-shared">All your computers can open this logbook. For a contest, make it in ShackAssistant.</p>
       <div class="log-keys"><button class="log-go">Save</button><button type="button" id="log-cancel">Cancel</button></div>
     </form>
     <div id="log-all" hidden>
@@ -439,7 +463,15 @@
       <div id="log-ups" role="status"></div>
       <p id="log-done" role="status"></p>
       <div class="log-tools">
-        <fieldset><legend>Logbook</legend><select id="log-choose" aria-label="Logbook in use"></select><button type="button" id="log-new">New</button><button type="button" id="log-change">Station Setup</button><button type="button" id="log-uploads">Uploads…</button><button type="button" id="log-remove">Remove</button><button type="button" id="log-sql">SQL logbooks…</button></fieldset>
+        <fieldset><legend>Logbook</legend>
+          <div class="log-menu"><button type="button" id="log-file" aria-expanded="false" aria-controls="log-file-menu">File ▾</button>
+            <div id="log-file-menu" hidden>
+              <h3>Local</h3>
+              <button type="button" id="log-new">New logbook…</button><button type="button" id="log-load">Load logbook…</button><button type="button" id="log-remove">Remove logbook…</button>
+              <h3>Network</h3>
+              <button type="button" id="log-sql">Network Logbook…</button><a href="#servers">Server settings…</a>
+            </div></div>
+          <b id="log-name"></b><button type="button" id="log-change">Station Setup</button><button type="button" id="log-uploads">Uploads…</button></fieldset>
         <fieldset><legend>Search</legend><input type="search" id="log-search" placeholder="Search in log" aria-label="Search in log" autocomplete="off"><button type="button" id="log-reset">Reset View</button></fieldset>
         <fieldset><legend>QSO</legend><button type="button" id="log-edit" disabled>Edit QSO</button><button type="button" id="log-delete" disabled>Delete QSO</button><button type="button" id="log-page" disabled>Open QRZ Page</button></fieldset>
         <fieldset><legend>ADIF</legend><label class="log-file log-key">Import<input type="file" id="log-import" accept=".adi,.adif,text/plain"></label><a id="log-export" class="log-key" href="/api/logbook.adi" download="piscu-lan.adi">Export</a><a class="log-key" href="/api/logbook-shackassistant.adi" download="piscu-lan-shackassistant.adi" title="Without the end times, because ShackAssistant takes the end for the time of the QSO">Export for ShackAssistant</a></fieldset>
@@ -785,26 +817,21 @@
     <div class="log-keys"><button class="log-go">Save</button><button type="button" id="log-setup-cancel">Cancel</button></div>
   </form>
 </dialog>
-<dialog id="log-sql-dialog" class="log" aria-labelledby="log-sql-title">
-  <h2 id="log-sql-title">SQL logbooks of ShackAssistant</h2>
-  <div class="log-server"><label for="log-servers">Server</label><select id="log-servers"></select><button type="button" id="log-sql-connect" class="log-go">Connect</button><button type="button" id="log-sql-new">New…</button><button type="button" id="log-sql-edit">Change…</button><button type="button" id="log-sql-forget">Remove</button></div>
-  <form id="log-sql-form" class="log-frame" hidden>
-    <div class="log-fields">
-      <label>Name <input name="name" maxlength="40" placeholder="what you call it" autocomplete="off" required></label>
-      <label>Address <input name="host" maxlength="253" placeholder="nas.local or 192.168.1.20" autocomplete="off" spellcheck="false" required></label>
-      <label>Port <input name="port" inputmode="numeric" maxlength="5" required></label>
-      <label>User name <input name="user" maxlength="200" autocomplete="off" spellcheck="false" required></label>
-      <label>Password <input name="password" type="password" maxlength="200" autocomplete="new-password"></label>
-    </div>
-    <p class="hint">The same as in ShackAssistant. The Pi keeps the password and never shows it again; whoever has the SD card can read it. The connection
-      itself is not encrypted: use it on your own network only.</p>
-    <div class="log-keys"><button class="log-go">Save and connect</button><button type="button" id="log-sql-back">Cancel</button></div>
-  </form>
+<dialog id="log-load-dialog" class="log" aria-labelledby="log-load-title">
+  <h2 id="log-load-title">Load logbook</h2>
+  <p class="hint">The logbooks on this Pi. Those on a server are under Network Logbook.</p>
   <p class="log-problem" role="alert"></p>
-  <div id="log-sql-books"></div>
+  <div id="log-load-books" class="log-books"></div>
+  <div class="log-keys"><button type="button" id="log-load-new">New logbook…</button><button type="button" id="log-load-cancel">Close</button></div>
+</dialog>
+<dialog id="log-sql-dialog" class="log" aria-labelledby="log-sql-title">
+  <h2 id="log-sql-title">Network Logbook</h2>
+  <p id="log-sql-server"></p>
+  <p class="log-problem" role="alert"></p>
+  <div id="log-sql-books" class="log-books"></div>
   <p class="hint">What you log, change or delete in such a logbook is done on the server too, and shows up on your other computers. While the server is
     away it waits on the Pi.</p>
-  <div class="log-keys"><button type="button" id="log-sql-cancel">Close</button></div>
+  <div class="log-keys"><button type="button" id="log-sql-new" class="log-go">New logbook…</button><button type="button" id="log-sql-again">Refresh</button><a class="log-key" href="#servers">Server settings…</a><button type="button" id="log-sql-cancel">Close</button></div>
 </dialog>
 <dialog id="log-qrz-dialog" class="log" aria-labelledby="log-qrz-title">
   <form>
@@ -823,6 +850,7 @@
 <script src="digi.js"></script>
 <script src="logs.js"></script>
 <script src="logbook.js"></script>
+<script src="servers.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

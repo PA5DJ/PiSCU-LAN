@@ -102,16 +102,30 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
 .log-up-line[data-state="stuck"] > span { color: var(--warn); font-weight: 600; }
 .log .log-up-line button { min-height: 28px; padding: 2px 10px; }
 .log-sets .hint { margin: 8px 0 0; }
-#log-sql-books { display: grid; gap: 6px; margin-top: 10px; max-height: 40vh; overflow: auto; }
-#log-sql-books[aria-busy] { opacity: .5; }
+.log-books { display: grid; gap: 6px; margin-top: 10px; max-height: 50vh; overflow: auto; }
+.log-books p { margin: 0; }
+.log-menu { position: relative; }
+#log-file-menu { position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; min-width: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 6px 20px #0006; }
+#log-file-menu h3 { margin: 0; padding: 4px 12px; font-size: 13px; background: var(--title); }
+#log-file-menu :is(button, a) { display: flex; justify-content: flex-start; align-items: center; box-sizing: border-box; width: 100%; min-height: 38px; padding: 4px 22px; font: 600 14px inherit;
+  font-family: inherit; color: var(--ink); background: none; border: 0; border-radius: 0; text-decoration: none; }
+#log-file-menu :is(button, a):is(:hover, :focus-visible):not(:disabled) { background: var(--title); }
+#log-name { padding: 0 6px; overflow-wrap: anywhere; }
+#log-sql-server { margin: 0; font-weight: 600; }
+/* The settings page Network Logbook. */
+.servers-top { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+#servers-table { flex: 0 1 auto; min-width: 0; }
+#servers-table td { text-align: left; }
+#servers-table .in-use { font-weight: 700; }
+#servers-table tr:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.servers-keys { display: grid; gap: 6px; min-width: 130px; }
+#servers-form { max-width: 700px; margin-top: 12px; }
+#servers-form .log-keys { align-items: center; }
+#servers-said { color: var(--good); font-weight: 600; }
 .log-sets { display: grid; gap: 10px; }
 .log-sets .log-line { grid-column: 1 / -1; }
 .log-secret { display: flex; gap: 6px; }
 .log-secret input { flex: 1; min-width: 0; }
-.log-server { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
-.log-server select { flex: 1 1 200px; width: auto; min-width: 0; }
-#log-sql-books h3 { margin: 0; font-size: 15px; }
-#log-sql-books p { margin: 0; }
 .log-sql-book { display: flex; align-items: center; gap: 6px 12px; }
 .log-sql-book b { overflow-wrap: anywhere; }
 .log-sql-book span { margin-left: auto; white-space: nowrap; }
@@ -129,4 +143,8 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
   .log-fields label:has(.log-secret) { grid-column: 1 / -1; }
   .log .log-check { min-height: 34px; }
   .log-tools fieldset { flex: 1 1 100%; }
+  .servers-keys { grid-template-columns: 1fr 1fr; width: 100%; }
+  .log-sql-book { flex-wrap: wrap; }
+  .log-sql-book b { flex: 1 1 100%; }
+  .log-sql-book span { margin-left: 0; margin-right: auto; white-space: normal; }
 }

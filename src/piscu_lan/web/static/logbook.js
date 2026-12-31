@@ -44,6 +44,7 @@ const logMode = (mode, submode) => Object.keys(LOG_MODES).find((k) => LOG_MODES[
 let logState = { books: [], current: null, qrz: "", servers: [], link: { state: "" }, news: 0, uploads: [] };
 const LOG_LACKS = ["end", "qth", "power"]; // no place for these in ShackAssistant's logbooks
 let logChangingBook = false; // the logbook form changes one, instead of making one
+let logMakeAt = null; // the server to make it on, null for here
 let logQsos = [], logPicked = null, logSort = "start", logDown = true;
 
 const logApi = (body) => api("logbook", body);
@@ -259,7 +260,7 @@ async function logOpen() {
 function logShowBooks(state) {
   logState = state;
   const book = logBook();
-  $("log-choose").replaceChildren(...state.books.map((b) => new Option(`${b.name} (${b.station})`, b.id, false, b.id === state.current)));
+  $("log-name").textContent = book ? `${book.name} (${book.station})` : "";
   $("log-all").hidden = $("log-add").hidden = !book;
   $("log-none").hidden = Boolean(book);
   $("log-station").textContent = book?.station ?? "";
@@ -330,38 +331,97 @@ setInterval(async () => {
   } catch { /* the next time */ } finally { logLooking = false; }
 }, 3000);
 
-// The servers that the Pi has a login for; ``pick`` is the one to show.
-function logServers(pick) {
-  const list = $("log-servers"), any = logState.servers.length > 0;
-  list.replaceChildren(...logState.servers.map((s) => new Option(`${s.name} (${s.user}@${s.host}${s.port === 3306 ? "" : `:${s.port}`})`, s.server, false, s.server === pick)));
-  list.disabled = !any;
-  for (const id of ["log-sql-connect", "log-sql-edit", "log-sql-forget"]) {
-    $(id).dataset.off = any ? "" : "1";
-    $(id).disabled = !any;
-  }
-  $("log-sql-books").replaceChildren();
+// A dialog shows its own problems: it lies over the page's message.
+const logInside = (box, action) => async (event) => {
+  event?.preventDefault();
+  const problem = box.querySelector(".log-problem");
+  problem.textContent = "";
+  for (const key of box.querySelectorAll("button")) key.disabled = true;
+  try { await action(); } catch (error) { problem.textContent = error.message; } finally { for (const key of box.querySelectorAll("button")) key.disabled = Boolean(key.dataset.off); }
+};
+
+// Another logbook comes into use, by a request that answers with the new state.
+async function logSwitch(body) {
+  logShowBooks(await logApi(body));
+  $("log-book").hidden = Boolean(logBook());
+  logWipe();
+  await logFind();
 }
 
-function logServerForm(server) { // null: a new one
-  const form = $("log-sql-form"), f = form.elements;
-  form.server = server?.server ?? "";
-  for (const name of ["name", "host", "user"]) f[name].value = server?.[name] ?? "";
-  f.port.value = server?.port ?? 3306;
-  f.password.value = "";
-  f.password.placeholder = server ? "saved" : "";
-  $("log-sql-books").replaceChildren();
-  $("log-sql-back").hidden = !logState.servers.length;
-  form.hidden = false;
-  f.name.focus();
+async function logRemove(book) {
+  // Only what cannot come back asks for more than a click.
+  const lost = book.server ? 0 : book.qsos;
+  const text = book.server
+    ? `Remove the copy of "${book.name}" from the Pi? On the server nothing is removed.${book.waiting ? ` But ${book.waiting} ${book.waiting === 1 ? "change" : "changes"} made here did not get there yet, and will be lost.` : ""}`
+    : `This removes "${book.name}" ${lost ? `with ${lost} QSOs for good. Export it first if you want to keep them. Type the name of the logbook to go on:` : "from the Pi. It has no QSOs."}`;
+  const name = lost ? prompt(text) : confirm(text) ? book.name : null;
+  if (name === null) return;
+  await logSwitch({ do: "remove-book", book: book.id, name });
+  $("log-done").textContent = `Removed: ${book.name}.`;
+}
+
+// A row of a dialog: a logbook with what can be done with it.
+function logBookRow(box, one, used, open, more) {
+  const key = rcEl("button", { type: "button", textContent: one.contest ? "Contest" : "Open" });
+  if (one.contest) key.title = "ShackAssistant hands out the serial numbers of a contest: log in it from there";
+  key.dataset.off = one.contest ? "1" : "";
+  key.disabled = Boolean(one.contest);
+  key.onclick = logInside(box, async () => { await logSwitch(open); box.close(); });
+  return rcEl("div", { className: "log-sql-book" }, rcEl("b", { textContent: one.name }),
+    rcEl("span", { textContent: [used && "in use", one.note, one.station || "no callsign", `${one.qsos} QSOs`].filter(Boolean).join(" · ") }), key, ...(more ? [more] : []));
+}
+
+function logRemoveKey(box, book, after) {
+  const key = rcEl("button", { type: "button", textContent: book.server ? "Remove copy" : "Remove" });
+  if (book.server) key.title = "Only the copy on the Pi goes, the logbook stays on the server";
+  key.onclick = logInside(box, async () => { await logRemove(book); if (logBook()) after(); else box.close(); });
+  return key;
+}
+
+function logLoadDraw() {
+  const box = $("log-load-dialog"), books = logState.books.filter((b) => !b.server);
+  $("log-load-books").replaceChildren(...(books.length ? books.map((b) => logBookRow(box, b, b.id === logState.current, { do: "choose", book: b.id }, logRemoveKey(box, b, logLoadDraw)))
+    : [rcEl("p", { textContent: "There is no logbook on this Pi yet." })]));
+}
+
+function logLoadOpen() {
+  $("log-load-dialog").querySelector(".log-problem").textContent = "";
+  logLoadDraw();
+  $("log-load-dialog").showModal();
+}
+
+// The logbooks on the server in use. Of those that were opened before the Pi has a copy: they open without the server too.
+const logServer = () => logState.servers.find((s) => s.in_use);
+
+function logSqlDraw(found) { // null: the server did not answer
+  const box = $("log-sql-dialog"), at = logServer(), kept = logState.books.filter((b) => b.server.split("/")[0] === at.server);
+  const copy = (database) => kept.find((b) => b.server === `${at.server}/${database}`), again = () => logSqlDraw(found);
+  const lost = kept.filter((b) => !found?.some((one) => copy(one.database) === b)).map((b) =>
+    logBookRow(box, { ...b, note: found ? "not on the server any more" : "copy on the Pi" }, b.id === logState.current, { do: "choose", book: b.id }, logRemoveKey(box, b, again)));
+  const rows = (found ?? []).map((b) => {
+    const mine = copy(b.database);
+    return logBookRow(box, b, mine && mine.id === logState.current, { do: "sql-open", server: at.server, database: b.database }, mine && logRemoveKey(box, mine, again));
+  });
+  $("log-sql-books").replaceChildren(...(found && !found.length ? [rcEl("p", { textContent: "This account sees no logbooks there yet." })] : []), ...rows, ...lost);
+}
+
+async function logSqlFind() {
+  $("log-sql-books").replaceChildren(rcEl("p", { textContent: "Connecting…" }));
+  let books = null;
+  try { ({ books } = await logApi({ do: "sql-find", server: logServer().server })); } finally { logSqlDraw(books); }
 }
 
 function logSqlOpen() {
-  const box = $("log-sql-dialog");
+  const box = $("log-sql-dialog"), at = logServer();
   box.querySelector(".log-problem").textContent = "";
-  $("log-sql-form").hidden = true;
-  logServers(logBook()?.server?.split("/")[0]);
+  $("log-sql-server").textContent = at ? `Server: ${at.name} (${at.user}@${at.host}${at.port === 3306 ? "" : `:${at.port}`})` : "There is no server yet: add yours under Server settings.";
+  $("log-sql-books").replaceChildren();
+  for (const id of ["log-sql-new", "log-sql-again"]) {
+    $(id).dataset.off = at ? "" : "1";
+    $(id).disabled = !at;
+  }
   box.showModal();
-  if (!logState.servers.length) logServerForm(null);
+  if (at) logInside(box, logSqlFind)();
 }
 
 // The station of a logbook on a server, with all that ShackAssistant keeps of it; of a logbook on the Pi only what
@@ -408,30 +468,23 @@ function logSetupChanged(form) {
   return { ...fields, more };
 }
 
-function logBookForm(change, server = "") {
+function logBookForm(change, server = null) {
   const book = logBook(), form = $("log-book");
+  logMakeAt = server;
   logChangingBook = change;
-  $("log-book-title").textContent = change ? "Station Setup" : book ? "New logbook" : "Make your first logbook";
+  $("log-book-title").textContent = change ? "Station Setup" : server ? `New network logbook on ${server.name}` : book ? "New logbook" : "Make your first logbook";
   for (const name of ["name", "station", "locator", "operator"]) form.elements[name].value = change || name !== "name" ? book?.[name] ?? "" : "";
-  $("log-first").hidden = $("log-cancel").hidden = Boolean(book);
-  $("log-cancel").hidden = !book;
-  form.elements.where.replaceChildren(new Option("On this Pi", ""), ...logState.servers.map((s) => new Option(`Server: ${s.name}`, s.server)));
-  form.elements.where.value = server;
+  $("log-first").hidden = Boolean(book || server);
+  $("log-cancel").hidden = !book && !server;
+  // One on a server needs a location too, and can start with our QSOs.
+  $("log-place").hidden = $("log-shared").hidden = form.elements.location.disabled = !server;
+  form.elements.locator.required = Boolean(server);
+  $("log-take").hidden = !server || !book?.qsos || Boolean(book.server);
   form.elements.location.value = book?.location ?? "";
   form.elements.take.checked = false;
   $("log-take").querySelector("span").textContent = book ? `Take the ${book.qsos} QSOs of "${book.name}" along; that logbook stays as it is` : "";
-  logBookWhere();
   form.hidden = false;
-  if (book) form.elements.name.focus();
-}
-
-// A new logbook here, or on a server of ShackAssistant's; that one needs a location too, and can start with our QSOs.
-function logBookWhere() {
-  const f = $("log-book").elements, there = !logChangingBook && f.where.value !== "", book = logBook();
-  $("log-where").hidden = logChangingBook || !logState.servers.length;
-  $("log-place").hidden = $("log-shared").hidden = f.location.disabled = !there;
-  f.locator.required = there;
-  $("log-take").hidden = !there || !book?.qsos || Boolean(book.server);
+  if (book || server) form.elements.name.focus();
 }
 
 function logHeads() {
@@ -590,41 +643,23 @@ addEventListener("DOMContentLoaded", () => {
   $("log-wipe").onclick = () => { logWipe(); f.callsign.focus(); };
   $("log-qrz").onclick = () => run($("log-qrz"), () => logLookUp(form, true));
 
-  $("log-choose").onchange = () => run($("log-choose"), async () => { logShowBooks(await logApi({ do: "choose", book: Number($("log-choose").value) })); logWipe(); await logFind(); });
   $("log-new").onclick = () => logBookForm(false);
   $("log-change").onclick = () => { if (logBook().server) run($("log-change"), logSetup); else logBookForm(true); };
-  $("log-cancel").onclick = () => { $("log-book").hidden = true; };
+  $("log-cancel").onclick = () => { if (logBook()) $("log-book").hidden = true; else logBookForm(false); };
   onSubmit($("log-book"), async () => {
-    const { where: server, take, ...fields } = Object.fromEntries(new FormData($("log-book")));
+    const { take, ...fields } = Object.fromEntries(new FormData($("log-book")));
     logShowBooks(await logApi(logChangingBook ? { do: "change", book: logState.current, fields }
-      : { do: "create", fields, server, take: Boolean(take) && !$("log-take").hidden }));
+      : { do: "create", fields, server: logMakeAt?.server ?? "", take: Boolean(take) && !$("log-take").hidden }));
     $("log-book").hidden = true;
     logWipe();
     await logFind();
   });
-  $("log-remove").onclick = () => {
-    const book = logBook();
-    // Only what cannot come back asks for more than a click.
-    const lost = book.server ? 0 : book.qsos;
-    const text = book.server
-      ? `Take "${book.name}" off the list? On the server nothing is removed.${book.waiting ? ` But ${book.waiting} ${book.waiting === 1 ? "change" : "changes"} made here did not get there yet, and will be lost.` : ""}`
-      : `This removes "${book.name}" ${lost ? `with ${lost} QSOs for good. Export it first if you want to keep them. Type the name of the logbook to go on:` : "from the list. It has no QSOs."}`;
-    const name = lost ? prompt(text) : confirm(text) ? book.name : null;
-    if (name === null) return;
-    run($("log-remove"), async () => {
-      const state = await logApi({ do: "remove-book", book: book.id, name });
-      $("log-book").hidden = true;
-      logShowBooks(state);
-      $("log-done").textContent = `Removed from the list: ${book.name}.`;
-      logWipe();
-      await logFind();
-    });
-  };
+  $("log-remove").onclick = () => run($("log-remove"), () => logRemove(logBook()));
   $("log-import").onchange = () => {
     const [file] = $("log-import").files;
     $("log-import").value = "";
     if (!file) return;
-    run($("log-new"), async () => {
+    run($("log-file"), async () => {
       const t = await logImport(file);
       await logAfter(await logApi({ do: "books" }), `Imported ${t.added} QSOs. Already there: ${t.double}. Not usable: ${t.refused}${t.why.length ? ` (${t.why.slice(0, 3).join("; ")})` : ""}.`);
     });
@@ -637,84 +672,43 @@ addEventListener("DOMContentLoaded", () => {
   $("log-delete").onclick = () => logDelete(logPicked, $("log-delete"));
   $("log-page").onclick = () => open(`https://www.qrz.com/db/${encodeURIComponent(logPicked.callsign)}`, "_blank", "noopener");
 
-  // A dialog shows its own problems: it lies over the page's message.
-  const inside = (box, action) => async (event) => {
-    event?.preventDefault();
-    const problem = box.querySelector(".log-problem"), keys = [...box.querySelectorAll("button")];
-    problem.textContent = "";
-    for (const key of keys) key.disabled = true;
-    try { await action(); } catch (error) { problem.textContent = error.message; } finally { for (const key of box.querySelectorAll("button")) key.disabled = Boolean(key.dataset.off); }
-  };
   const editBox = $("log-edit-qso"), qrzBox = $("log-qrz-dialog"), login = qrzBox.querySelector("form");
-  edit.onsubmit = inside(editBox, async () => {
+  edit.onsubmit = logInside(editBox, async () => {
     const qso = logTake(edit, edit.qso), state = await logApi({ do: "edit", uid: edit.qso.uid, fields: qso });
     editBox.close();
     await logAfter(state, `Changed: ${qso.callsign.toUpperCase()}.`);
   });
-  edit.querySelector(".log-look").onclick = inside(editBox, async () => {
+  edit.querySelector(".log-look").onclick = logInside(editBox, async () => {
     if (!logState.qrz) throw new Error("Fill in your QRZ login first, under QRZ login.");
     await logLookUp(edit);
   });
   $("log-edit-delete").onclick = () => logDelete(edit.qso, $("log-edit-delete"));
   $("log-edit-cancel").onclick = () => editBox.close();
-  $("log-book").elements.where.onchange = logBookWhere;
+  // The menu File: closes with a choice, a click elsewhere and Escape.
+  const file = (open) => {
+    const book = logBook();
+    $("log-file-menu").hidden = !open;
+    $("log-file").setAttribute("aria-expanded", String(open));
+    $("log-remove").disabled = !book || Boolean(book.server);
+    $("log-remove").title = book?.server ? "This one is on a server: its copy here can go under Network Logbook" : "";
+  };
+  $("log-file").onclick = () => file($("log-file-menu").hidden);
+  addEventListener("click", (event) => { if (!event.target.closest(".log-menu") || event.target.closest("#log-file-menu :is(button, a)")) file(false); });
+  addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || $("log-file-menu").hidden) return;
+    file(false);
+    $("log-file").focus();
+  });
+  const loadBox = $("log-load-dialog"), sqlBox = $("log-sql-dialog");
+  $("log-load").onclick = logLoadOpen;
+  $("log-load-new").onclick = () => { loadBox.close(); logBookForm(false); };
+  $("log-load-cancel").onclick = () => loadBox.close();
   $("log-sql").onclick = $("log-sql-first").onclick = logSqlOpen;
-  const sqlBox = $("log-sql-dialog"), sql = $("log-sql-form"), server = () => logState.servers.find((s) => s.server === $("log-servers").value);
-  const connect = async () => {
-    const at = server();
-    $("log-sql-books").replaceChildren(rcEl("p", { textContent: `Connecting to ${at.name}…` }));
-    let books;
-    try { ({ books } = await logApi({ do: "sql-find", server: at.server })); } finally { $("log-sql-books").replaceChildren(); }
-    const make = rcEl("button", { type: "button", textContent: "New logbook here…" });
-    make.onclick = () => { sqlBox.close(); logBookForm(false, at.server); };
-    $("log-sql-books").replaceChildren(rcEl("h3", { textContent: books.length ? `Logbooks on ${at.name}` : `This account sees no logbooks on ${at.name} yet` }), rcEl("p", {}, make), ...books.map((b) => {
-      const key = rcEl("button", { type: "button", textContent: b.contest ? "Contest" : "Open" }), used = logBook()?.server === `${at.server}/${b.database}`;
-      if (b.contest) key.title = "ShackAssistant hands out the serial numbers of a contest: log in it from there";
-      key.onclick = inside(sqlBox, async () => {
-        $("log-sql-books").setAttribute("aria-busy", "true");
-        try {
-          logShowBooks(await logApi({ do: "sql-open", server: at.server, database: b.database }));
-        } finally { $("log-sql-books").removeAttribute("aria-busy"); }
-        sqlBox.close();
-        $("log-book").hidden = true;
-        logWipe();
-        await logFind();
-      });
-      key.dataset.off = b.contest ? "1" : "";
-      key.disabled = b.contest;
-      return rcEl("div", { className: "log-sql-book" }, rcEl("b", { textContent: b.name }), rcEl("span", { textContent: `${used ? "in use · " : ""}${b.station || "no callsign"} · ${b.qsos} QSOs` }), key);
-    }));
-  };
-  $("log-sql-connect").onclick = inside(sqlBox, () => { sql.hidden = true; return connect(); });
-  $("log-servers").onchange = () => {
-    sql.hidden = true;
-    sqlBox.querySelector(".log-problem").textContent = "";
-    $("log-sql-books").replaceChildren();
-  };
-  $("log-sql-new").onclick = () => logServerForm(null);
-  $("log-sql-edit").onclick = () => logServerForm(server());
-  $("log-sql-back").onclick = () => { sql.hidden = true; sqlBox.querySelector(".log-problem").textContent = ""; };
-  sql.onsubmit = inside(sqlBox, async () => {
-    const s = sql.elements, had = new Set(logState.servers.map((x) => x.server));
-    const state = await logApi({ do: "sql-save", server: sql.server, name: s.name.value, host: s.host.value, port: s.port.value, user: s.user.value, password: s.password.value });
-    s.password.value = "";
-    logShowBooks(state);
-    logServers(sql.server || state.servers.find((x) => !had.has(x.server))?.server);
-    sql.hidden = true;
-    await connect(); // saved all the same when this does not work
-  });
-  $("log-sql-forget").onclick = inside(sqlBox, async () => {
-    const at = server(), books = logState.books.filter((b) => b.server.split("/")[0] === at.server), waiting = books.reduce((n, b) => n + b.waiting, 0);
-    if (!confirm(`Remove ${at.name} and its login from the Pi?${books.length ? ` These logbooks leave the list too: ${books.map((b) => b.name).join(", ")}.` : ""} On the server nothing is removed.${waiting ? ` But ${waiting} ${waiting === 1 ? "change" : "changes"} made here did not get there yet, and will be lost.` : ""}`)) return;
-    logShowBooks(await logApi({ do: "sql-forget", server: at.server }));
-    sql.hidden = true;
-    logServers();
-    logWipe();
-    await logFind();
-    if (!logState.servers.length) logServerForm(null);
-  });
+  $("log-sql-new").onclick = () => { sqlBox.close(); logBookForm(false, logServer()); };
+  $("log-sql-again").onclick = logInside(sqlBox, logSqlFind);
+  sqlBox.querySelector("a").onclick = () => sqlBox.close();
   const setupBox = $("log-setup"), setup = setupBox.querySelector("form");
-  setup.onsubmit = inside(setupBox, async () => {
+  setup.onsubmit = logInside(setupBox, async () => {
     logShowBooks(await logApi({ do: "setup", book: setup.book, fields: logSetupChanged(setup) }));
     for (const input of setup.querySelectorAll("[data-secret]")) input.value = "";
     setupBox.close();
@@ -735,13 +729,13 @@ addEventListener("DOMContentLoaded", () => {
   $("log-setup-cancel").onclick = () => setupBox.close();
   $("log-sql-cancel").onclick = () => sqlBox.close();
   $("log-qrz-login").onclick = logQrzLogin;
-  login.onsubmit = inside(qrzBox, async () => {
+  login.onsubmit = logInside(qrzBox, async () => {
     logState = await logApi({ do: "qrz-login", username: login.elements.username.value, password: login.elements.password.value });
     login.elements.password.value = "";
     qrzBox.close();
     $("log-done").textContent = "QRZ accepted the login.";
   });
-  $("log-qrz-remove").onclick = inside(qrzBox, async () => {
+  $("log-qrz-remove").onclick = logInside(qrzBox, async () => {
     logState = await logApi({ do: "qrz-login", username: "", password: "" });
     qrzBox.close();
     $("log-done").textContent = "The QRZ login is removed.";

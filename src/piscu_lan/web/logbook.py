@@ -302,9 +302,9 @@ class Logbook:
         #: Called with what happened ("add", "import", "change" or "remove") and the QSO's uid, once it is in the
         #: file; from the thread that did it. For sending QSOs on to other logbooks (docs/PLAN-LOG-UPLOAD.md).
         self.changed: Callable[[str, str], None] = lambda what, uid: None
-        #: Opens a logbook on a server: "host:port" and the database (shackassistant.Servers.open).
+        #: Opens a logbook on a server: "host:port" and the database (servers.Servers.open).
         self.remote: Callable[[str, str], object] | None = None
-        #: Makes a logbook on a server and gives its database (shackassistant.Servers.make).
+        #: Makes a logbook on a server and gives its database (servers.Servers.make).
         self.make: Callable[[str, str, dict[str, str]], str] | None = None
         #: Country, DXCC number and zones of a callsign (dxcc.Countries.about).
         self.about: Callable[[str], dict[str, str]] = lambda call: {}

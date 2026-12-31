@@ -4,10 +4,10 @@ A logbook there is used the way ShackAssistant does it (its Models/NetworkLogSto
 from the table ``seq`` first and puts it in the row's ``change_seq``: that is how the other computers see it. A QSO is
 never deleted, its row says deleted=1. Of two versions of a QSO they take the one with the highest ``origin_seq``, so a
 change from here gets a higher one than the row had. Only what was changed here is written, so whatever a QSO has that
-the Pi knows nothing of stays. A new logbook gets the very tables that ShackAssistant makes (Servers.make); those of one
+the Pi knows nothing of stays. A new logbook gets the very tables that ShackAssistant makes (make); those of one
 that is there are never altered.
 
-The logins stay on the Pi, in a file only the service can read; a password is never given back or logged.
+web/servers.py keeps the logins, and has this as one of its kinds of logbook.
 """
 
 from __future__ import annotations
@@ -16,14 +16,11 @@ import contextlib
 import json
 import re
 import socket
-import threading
 import uuid
 from collections.abc import Iterator
-from pathlib import Path
 
 from . import services
 from .logbook import LOCATOR, Away, LogError, call_of, mode_of
-from .qrz import write_private
 
 #: The form of the tables this was made for (SqliteLogStore.SchemaVersion).
 SCHEMA = "1"
@@ -374,132 +371,59 @@ class Remote:
         return int(self._db.ask("SELECT LAST_INSERT_ID()")[0][0])
 
 
-# --------------------------------------------------------------- servers
+# --------------------------------------------------- the logbooks on a server
 
 
-class Servers:
-    """The logins, each under a name of the operator's. What a logbook here refers to is its key, which stays the same
-    when the name or the address changes; it looks like "host:port"."""
+def find(login: dict, connect_=connect) -> list[dict]:
+    """The logbooks on a server: {"database", "name", "station", "qsos", "contest"}."""
+    db = Connection(login, "", connect_)
+    try:
+        found = []
+        for (database,) in db.ask(
+            "SELECT table_schema FROM information_schema.tables WHERE table_name IN ('qso', 'meta') "
+            "AND table_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys') "
+            "GROUP BY table_schema HAVING COUNT(DISTINCT table_name) = 2 ORDER BY table_schema"):  # fmt: skip
+            if "`" in database:
+                continue
+            book = {"database": database, "name": nice(database), "station": "", "qsos": 0, "contest": False}
+            with contextlib.suppress(LogError):  # one that cannot be read does not cost the list
+                book["qsos"] = int(db.ask(f"SELECT COUNT(*) FROM `{database}`.qso WHERE deleted = 0")[0][0])
+                book["contest"] = bool(db.ask(f"SELECT COUNT(*) FROM `{database}`.contest")[0][0])
+                for (call,) in db.ask(f"SELECT value FROM `{database}`.station WHERE `key` = 'Callsign'"):
+                    book["station"] = str(call)
+            found.append(book)
+        return found
+    finally:
+        db.close()
 
-    def __init__(self, path: Path, connect_=connect) -> None:
-        self._path, self._connect = path, connect_
-        self._lock = threading.Lock()
-        self._logins: dict[str, dict] = {}
-        try:
-            data = json.loads(path.read_text("utf-8"))
-            self._logins = {k: {"name": str(v.get("name") or v["host"]), "host": str(v["host"]), "port": int(v["port"]), "user": str(v["user"]),
-                                "password": str(v["password"])}
-                            for k, v in data.items()}  # fmt: skip
-        except (AttributeError, KeyError, OSError, TypeError, ValueError):
-            pass
 
-    def known(self) -> list[dict]:
-        """Without the passwords."""
-        return [{"server": k} | {f: v[f] for f in ("name", "host", "port", "user")} for k, v in self._logins.items()]
-
-    def _login(self, server: object) -> dict:
-        login = self._logins.get(str(server))
-        if login is None:
-            raise LogError(f"there is no login for {str(server)[:80]} any more: add the server under SQL logbooks")
-        return login
-
-    def save(self, server: object, name: object, host: object, port: object, user: object, password: object) -> str:
-        """Keeps a login, a new one when ``server`` is empty, and gives its key. An empty password keeps the one there
-        was, but only for the same account: it must not go to another address."""
-        name = " ".join(str(name or "").split())
-        host, user, password = str(host or "").strip().lower(), str(user or "").strip(), str(password or "")
-        try:
-            number = int(str(port or "").strip() or 3306)
-        except ValueError:
-            number = 0
-        if not name or len(name) > 40:
-            raise LogError("give the server a name, of 40 characters at most")
-        if not re.fullmatch(r"[a-z0-9]([a-z0-9._-]{0,252})", host) or not 0 < number < 65536:
-            raise LogError("fill in the name or address of the server, and its port (usually 3306)")
-        if not user or max(len(user), len(password)) > 200:
-            raise LogError("fill in the user name and password of the server")
-        with self._lock:
-            key = str(server or "")
-            before = self._login(key) if key else {}
-            for other, login in self._logins.items():
-                if other != key and login["name"].casefold() == name.casefold():
-                    raise LogError(f"there is already a server called {login['name']}")
-                if other != key and (login["host"], login["port"], login["user"]) == (host, number, user):
-                    raise LogError(f"this account is there already: {login['name']}")
-            if not password and before:
-                if (before["host"], before["port"], before["user"]) != (host, number, user):
-                    raise LogError("type the password again: this is another server or user name")
-                password = before["password"]
-            if not key:
-                key, n = f"{host}:{number}", 1
-                while key in self._logins:
-                    n += 1
-                    key = f"{host}:{number}#{n}"
-            self._logins = self._logins | {key: {"name": name, "host": host, "port": number, "user": user, "password": password}}
-            write_private(self._path, self._logins)
-        return key
-
-    def forget(self, server: object = None) -> None:
-        """Removes a login; without a server all of them."""
-        with self._lock:
-            self._logins = {k: v for k, v in self._logins.items() if server is not None and k != server}
-            if self._logins:
-                write_private(self._path, self._logins)
-            else:
-                self._path.unlink(missing_ok=True)
-
-    def find(self, server: object) -> list[dict]:
-        """The logbooks on a server: {"database", "name", "station", "qsos", "contest"}."""
-        db = Connection(self._login(server), "", self._connect)
-        try:
-            found = []
-            for (database,) in db.ask(
-                "SELECT table_schema FROM information_schema.tables WHERE table_name IN ('qso', 'meta') "
-                "AND table_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys') "
-                "GROUP BY table_schema HAVING COUNT(DISTINCT table_name) = 2 ORDER BY table_schema"):  # fmt: skip
-                if "`" in database:
-                    continue
-                book = {"database": database, "name": nice(database), "station": "", "qsos": 0, "contest": False}
-                with contextlib.suppress(LogError):  # one that cannot be read does not cost the list
-                    book["qsos"] = int(db.ask(f"SELECT COUNT(*) FROM `{database}`.qso WHERE deleted = 0")[0][0])
-                    book["contest"] = bool(db.ask(f"SELECT COUNT(*) FROM `{database}`.contest")[0][0])
-                    for (call,) in db.ask(f"SELECT value FROM `{database}`.station WHERE `key` = 'Callsign'"):
-                        book["station"] = str(call)
-                found.append(book)
-            return found
-        finally:
-            db.close()
-
-    def make(self, server: str, name: str, station: dict[str, str]) -> str:
-        """Makes an empty logbook as ShackAssistant does and gives its database; ``station`` as in STATION. Never touches
-        one that is there. What says that it is a logbook goes in last, so one that failed halfway can be made again."""
-        login, database = self._login(server), database_for(name)
-        there = LogError(f"there is already a logbook called {nice(database)} on {login['name']}")
-        db = Connection(login, "", self._connect)
-        try:
-            tables = {str(t).lower() for (t,) in db.ask("SELECT table_name FROM information_schema.tables WHERE table_schema = %s", (database,))}
-            if tables - TABLES.keys():
+def make(login: dict, name: str, station: dict[str, str], connect_=connect) -> str:
+    """Makes an empty logbook as ShackAssistant does and gives its database; ``station`` as in STATION. Never touches
+    one that is there. What says that it is a logbook goes in last, so one that failed halfway can be made again."""
+    database = database_for(name)
+    there = LogError(f"there is already a logbook called {nice(database)} on {login['name']}")
+    db = Connection(login, "", connect_)
+    try:
+        tables = {str(t).lower() for (t,) in db.ask("SELECT table_name FROM information_schema.tables WHERE table_schema = %s", (database,))}
+        if tables - TABLES.keys():
+            raise there
+        if not db.ask("SELECT schema_name FROM information_schema.schemata WHERE schema_name = %s", (database,)):
+            db.do(f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4")
+    finally:
+        db.close()
+    db = Connection(login, database, connect_)
+    try:
+        for table in ("meta", "qso"):
+            if table in tables and db.ask(f"SELECT COUNT(*) FROM {table}")[0][0]:
                 raise there
-            if not db.ask("SELECT schema_name FROM information_schema.schemata WHERE schema_name = %s", (database,)):
-                db.do(f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4")
-        finally:
-            db.close()
-        db = Connection(login, database, self._connect)
-        try:
-            for table in ("meta", "qso"):
-                if table in tables and db.ask(f"SELECT COUNT(*) FROM {table}")[0][0]:
-                    raise there
-            for table, columns in TABLES.items():
-                db.do(f"CREATE TABLE IF NOT EXISTS {table} ({columns}) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
-            with db.all_or_nothing():
-                db.do("INSERT IGNORE INTO seq (id, n) SELECT 1, IFNULL(MAX(change_seq), 0) FROM qso")
-                for field, value in station.items():
-                    db.do("INSERT INTO station (`key`, value) VALUES (%s, %s) ON DUPLICATE KEY UPDATE value = VALUES(value)", (STATION[field], value))
-                for key, value in (("schema", SCHEMA), ("book_version", BOOK_VERSION), ("logbook_id", ""), ("head_rev", uuid.uuid4().hex.upper())):
-                    db.do("INSERT INTO meta (`key`, value) VALUES (%s, %s)", (key, value))
-        finally:
-            db.close()
-        return database
-
-    def open(self, server: str, database: str) -> Remote:
-        return Remote(self._login(server), database, self._connect)
+        for table, columns in TABLES.items():
+            db.do(f"CREATE TABLE IF NOT EXISTS {table} ({columns}) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")
+        with db.all_or_nothing():
+            db.do("INSERT IGNORE INTO seq (id, n) SELECT 1, IFNULL(MAX(change_seq), 0) FROM qso")
+            for field, value in station.items():
+                db.do("INSERT INTO station (`key`, value) VALUES (%s, %s) ON DUPLICATE KEY UPDATE value = VALUES(value)", (STATION[field], value))
+            for key, value in (("schema", SCHEMA), ("book_version", BOOK_VERSION), ("logbook_id", ""), ("head_rev", uuid.uuid4().hex.upper())):
+                db.do("INSERT INTO meta (`key`, value) VALUES (%s, %s)", (key, value))
+    finally:
+        db.close()
+    return database

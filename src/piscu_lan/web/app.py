@@ -46,7 +46,8 @@ from .digi import Digi
 from .logbook import Logbook, LogError
 from .logs import LogFiles
 from .qrz import Qrz, QrzError
-from .shackassistant import SECRETS, Servers
+from .servers import KINDS, Servers
+from .shackassistant import SECRETS
 from .upload import SECRETS as UPLOAD_SECRETS
 from .upload import Uploads
 from .rig import RigLink
@@ -88,6 +89,7 @@ STATIC = {
     "/digi.js": ("digi.js", "text/javascript; charset=utf-8"),
     "/digi.css": ("digi.css", "text/css; charset=utf-8"),
     "/logbook.css": ("logbook.css", "text/css; charset=utf-8"),
+    "/servers.js": ("servers.js", "text/javascript; charset=utf-8"),
     "/logs.js": ("logs.js", "text/javascript; charset=utf-8"),
     "/logbook.js": ("logbook.js", "text/javascript; charset=utf-8"),
     "/microphone.js": ("microphone.js", "text/javascript; charset=utf-8"),
@@ -750,7 +752,7 @@ class WebApp:
                 await asyncio.wait_for(self._log_news.wait(), again)
 
     def _save_server(self, data: dict) -> None:
-        key = self.servers.save(*(data.get(k) for k in ("server", "name", "host", "port", "user", "password")))
+        key = self.servers.save(*(data.get(k) for k in ("server", "name", "host", "port", "user", "password", "kind")))
         self.logbook.server_changed(key, next(s["name"] for s in self.servers.known() if s["server"] == key))
 
     def _forget_server(self, server: str) -> None:
@@ -765,7 +767,7 @@ class WebApp:
     def _logbook_state(self) -> dict:
         """What most requests of the logbook page are answered with."""
         book = self.logbook
-        return book.books() | {"qrz": self.qrz.username, "servers": self.servers.known(), "link": book.link, "news": book.news,
+        return book.books() | {"qrz": self.qrz.username, "servers": self.servers.known(), "kinds": {k: v.title for k, v in KINDS.items()}, "link": book.link, "news": book.news,
                                "uploads": self.uploads.state()}  # fmt: skip
 
     async def log_request(self, request: Request) -> Response:
@@ -783,6 +785,7 @@ class WebApp:
             "remove": lambda: book.remove(data.get("uid")),
             "sql-save": lambda: self._save_server(data),
             "sql-open": lambda: book.connect(str(data.get("server")), str(data.get("database"))),
+            "sql-use": lambda: self.servers.use(data.get("server")),
             "sql-forget": lambda: self._forget_server(str(data.get("server"))),
             "setup": lambda: self.uploads.save(data.get("book"), fields),
             "upload-again": lambda: self.uploads.again(data.get("service")),
@@ -803,11 +806,14 @@ class WebApp:
                 return Response.json(await asyncio.to_thread(self.uploads.setup, data.get("book")))
             if data.get("do") == "import":
                 return Response.json(await asyncio.to_thread(book.load, str(data.get("text", ""))))
-            if data.get("do") not in jobs:
+            if data.get("do") not in jobs and data.get("do") != "sql-test":
                 raise LogError("unknown request")
             more = fields.get("more") if isinstance(fields.get("more"), dict) else {}
-            if (data["do"] in ("qrz-login", "sql-save") or any(more.get(key) for key in (*SECRETS, *UPLOAD_SECRETS))) and self.https is not None and not request.secure:
+            if (data["do"] in ("qrz-login", "sql-save", "sql-test") or any(more.get(key) for key in (*SECRETS, *UPLOAD_SECRETS))) and self.https is not None and not request.secure:
                 raise HttpError(403, "over HTTPS only")
+            if data["do"] == "sql-test":
+                return Response.json({"books": await asyncio.to_thread(
+                    self.servers.test, *(data.get(k) for k in ("server", "host", "port", "user", "password", "kind")))})  # fmt: skip
             await asyncio.to_thread(jobs[data["do"]])
             if data["do"] in ("change", "setup", "choose", "remove-book", "sql-save", "sql-forget"):
                 self._log_news.set()

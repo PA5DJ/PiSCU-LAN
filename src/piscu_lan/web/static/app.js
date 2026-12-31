@@ -21,7 +21,7 @@ const FT710_MENU = [
   ["OPERATION SETTING, GENERAL: SCU-LAN10", "ON"],
 ];
 const BAUDS = [4800, 9600, 19200, 38400];
-const PAGES = ["home", "radio", "digi", "logbook", "logs", "status", "settings", "network", "bluetooth", "users", "update"];
+const PAGES = ["home", "radio", "digi", "logbook", "logs", "servers", "status", "settings", "network", "bluetooth", "users", "update"];
 const CONFIG = ["settings", "network", "bluetooth", "users", "update"]; // the pages under Configuration
 // The 40-pin header, the same on every Pi with one, as in Raspberry Pi's documentation.
 const PINOUT = [null, "3V3", "5V", "GPIO 2", "5V", "GPIO 3", "GND", "GPIO 4", "GPIO 14", "GND", "GPIO 15",
@@ -30,7 +30,7 @@ const PINOUT = [null, "3V3", "5V", "GPIO 2", "5V", "GPIO 3", "GND", "GPIO 4", "G
   "GPIO 19", "GPIO 16", "GPIO 26", "GPIO 20", "GND", "GPIO 21"];
 const PAD_COLOURS = { "3V3": "#e08a00", "5V": "#c62828", GND: "#263238" };
 // These pages share the link with the radio: going from one to the other keeps control, the sound and FT8 going.
-const RIG_PAGES = ["radio", "digi", "logbook", "logs"];
+const RIG_PAGES = ["radio", "digi", "logbook", "logs", "servers"];
 const rigShown = () => RIG_PAGES.some((id) => !$(id).hidden);
 let hasDigi = false; // this Pi can do FT8 and FT4
 let settings = {};
@@ -170,7 +170,7 @@ function show(id) {
   // On the home page you first choose with a tile: the bar shows only Log out there.
   for (const link of document.querySelectorAll("#nav > a")) link.hidden = id === "home" || (link.hash === "#digi" && !hasDigi);
   $("subnav").hidden = !CONFIG.includes(id);
-  $("gear").toggleAttribute("aria-current", id === "status" || id === "logs" || CONFIG.includes(id));
+  $("gear").toggleAttribute("aria-current", ["status", "logs", "servers"].includes(id) || CONFIG.includes(id));
   for (const link of document.querySelectorAll("nav a"))
     link.toggleAttribute("aria-current", link.dataset.group === "config" ? CONFIG.includes(id) : link.hash === "#" + id);
 }
@@ -2305,6 +2305,7 @@ async function openPage() {
     if (hasDigi) digiOpen(page === "digi");
     if (page === "logbook") await logOpen();
     if (page === "logs") await logsShow();
+    if (page === "servers") await serversShow();
     if (page === "radio" && !$("log-panel").hidden) await logFold(true);
   } else if (page === "settings") {
     $("saved").textContent = "";
