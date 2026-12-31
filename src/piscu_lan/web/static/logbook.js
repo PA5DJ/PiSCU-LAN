@@ -390,38 +390,46 @@ function logLoadOpen() {
   $("log-load-dialog").showModal();
 }
 
-// The logbooks on the server in use. Of those that were opened before the Pi has a copy: they open without the server too.
-const logServer = () => logState.servers.find((s) => s.in_use);
-
-function logSqlDraw(found) { // null: the server did not answer
-  const box = $("log-sql-dialog"), at = logServer(), kept = logState.books.filter((b) => b.server.split("/")[0] === at.server);
-  const copy = (database) => kept.find((b) => b.server === `${at.server}/${database}`), again = () => logSqlDraw(found);
-  const lost = kept.filter((b) => !found?.some((one) => copy(one.database) === b)).map((b) =>
-    logBookRow(box, { ...b, note: found ? "not on the server any more" : "copy on the Pi" }, b.id === logState.current, { do: "choose", book: b.id }, logRemoveKey(box, b, again)));
+// The logbooks on all the servers, each under its server. Of those that were opened before the Pi has a copy: they open
+// without the server too.
+function logSqlDraw(part, at, found, problem) { // found is null while connecting, and when the server did not answer
+  const box = $("log-sql-dialog"), kept = logState.books.filter((b) => b.server.split("/")[0] === at.server);
+  const copy = (database) => kept.find((b) => b.server === `${at.server}/${database}`), again = () => logSqlDraw(part, at, found, problem);
   const rows = (found ?? []).map((b) => {
     const mine = copy(b.database);
     return logBookRow(box, b, mine && mine.id === logState.current, { do: "sql-open", server: at.server, database: b.database }, mine && logRemoveKey(box, mine, again));
   });
-  $("log-sql-books").replaceChildren(...(found && !found.length ? [rcEl("p", { textContent: "This account sees no logbooks there yet." })] : []), ...rows, ...lost);
+  const lost = kept.filter((b) => !found?.some((one) => copy(one.database) === b)).map((b) =>
+    logBookRow(box, { ...b, note: found ? "not on the server any more" : "copy on the Pi" }, b.id === logState.current, { do: "choose", book: b.id }, logRemoveKey(box, b, again)));
+  const make = rcEl("button", { type: "button", textContent: "New logbook…" });
+  make.onclick = () => { box.close(); logBookForm(false, at); };
+  make.setAttribute("aria-label", `New logbook on ${at.name}`);
+  make.dataset.off = found ? "" : "1";
+  make.disabled = !found;
+  const said = problem ?? (!found ? "Connecting…" : !found.length ? "This account sees no logbooks there yet." : "");
+  part.replaceChildren(
+    rcEl("div", { className: "log-sql-head" }, rcEl("h3", { textContent: at.name }), rcEl("span", { textContent: `${at.user}@${at.host}${at.port === 3306 ? "" : `:${at.port}`}` }), make),
+    ...(said ? [rcEl("p", { className: problem ? "log-problem" : "", textContent: said })] : []), ...rows, ...lost);
 }
 
-async function logSqlFind() {
-  $("log-sql-books").replaceChildren(rcEl("p", { textContent: "Connecting…" }));
-  let books = null;
-  try { ({ books } = await logApi({ do: "sql-find", server: logServer().server })); } finally { logSqlDraw(books); }
+let logSqlAsked = 0; // the latest round: an older answer that comes later is not shown
+
+function logSqlFind() {
+  const mine = ++logSqlAsked;
+  $("log-sql-dialog").querySelector(".log-problem").textContent = "";
+  $("log-sql-books").replaceChildren(...(logState.servers.length ? logState.servers.map((at) => {
+    const part = rcEl("section", { className: "log-sql-part" });
+    logSqlDraw(part, at, null);
+    logApi({ do: "sql-find", server: at.server }).then(({ books }) => [books], (error) => [null, error.message])
+      .then(([books, problem]) => { if (mine === logSqlAsked) logSqlDraw(part, at, books, problem); });
+    return part;
+  }) : [rcEl("p", { textContent: "There is no server yet: add yours under Server settings." })]));
 }
 
 function logSqlOpen() {
-  const box = $("log-sql-dialog"), at = logServer();
-  box.querySelector(".log-problem").textContent = "";
-  $("log-sql-server").textContent = at ? `Server: ${at.name} (${at.user}@${at.host}${at.port === 3306 ? "" : `:${at.port}`})` : "There is no server yet: add yours under Server settings.";
-  $("log-sql-books").replaceChildren();
-  for (const id of ["log-sql-new", "log-sql-again"]) {
-    $(id).dataset.off = at ? "" : "1";
-    $(id).disabled = !at;
-  }
-  box.showModal();
-  if (at) logInside(box, logSqlFind)();
+  $("log-sql-again").hidden = !logState.servers.length;
+  logSqlFind();
+  $("log-sql-dialog").showModal();
 }
 
 // The station of a logbook on a server, with all that ShackAssistant keeps of it; of a logbook on the Pi only what
@@ -704,8 +712,7 @@ addEventListener("DOMContentLoaded", () => {
   $("log-load-new").onclick = () => { loadBox.close(); logBookForm(false); };
   $("log-load-cancel").onclick = () => loadBox.close();
   $("log-sql").onclick = $("log-sql-first").onclick = logSqlOpen;
-  $("log-sql-new").onclick = () => { sqlBox.close(); logBookForm(false, logServer()); };
-  $("log-sql-again").onclick = logInside(sqlBox, logSqlFind);
+  $("log-sql-again").onclick = logSqlFind;
   sqlBox.querySelector("a").onclick = () => sqlBox.close();
   const setupBox = $("log-setup"), setup = setupBox.querySelector("form");
   setup.onsubmit = logInside(setupBox, async () => {

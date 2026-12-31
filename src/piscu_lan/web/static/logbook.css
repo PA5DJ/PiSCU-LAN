@@ -111,7 +111,11 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
   font-family: inherit; color: var(--ink); background: none; border: 0; border-radius: 0; text-decoration: none; }
 #log-file-menu :is(button, a):is(:hover, :focus-visible):not(:disabled) { background: var(--title); }
 #log-name { padding: 0 6px; overflow-wrap: anywhere; }
-#log-sql-server { margin: 0; font-weight: 600; }
+.log-sql-part { display: grid; gap: 6px; margin: 0 0 12px; }
+.log-sql-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 8px; background: var(--title); border-radius: 4px; }
+.log-sql-head h3 { margin: 0; font-size: 15px; }
+.log-sql-head span { margin-right: auto; overflow-wrap: anywhere; }
+.log-sql-part > :not(.log-sql-head) { margin: 0 8px; }
 /* The settings page Network Logbook. */
 .servers-top { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
 #servers-table { flex: 0 1 auto; min-width: 0; }

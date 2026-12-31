@@ -67,15 +67,11 @@ def test_the_logins(tmp_path, server):
             servers.save("", *double)
     again = Servers(tmp_path / "sql.json", server)
     assert again.known() == servers.known() and [s["name"] for s in again.known()] == ["Home", "Club", "Remote"]
-    assert again.known()[0] == {"server": "nas.local:3306", "name": "Home", "host": "nas.local", "port": 3306, "user": "shack", "kind": "shackassistant", "in_use": True}
+    assert again.known()[0] == {"server": "nas.local:3306", "name": "Home", "host": "nas.local", "port": 3306, "user": "shack", "kind": "shackassistant"}
     # The password stays with the same account, and does not go to another address.
     again.save("nas.local:3306", "Shack", "nas.local", 3306, "shack", "")
     with pytest.raises(LogError, match="password again"):
         again.save("nas.local:3306", "Shack", "elsewhere", 3306, "shack", "")
-    # One is in use: the first, until another is chosen; without it the first again.
-    again.use(club)
-    assert [s["name"] for s in Servers(tmp_path / "sql.json").known() if s["in_use"]] == ["Club"]
-    again.use("nas.local:3306")
     # Trying keeps nothing; the saved password goes to its own account only.
     kept = (tmp_path / "sql.json").read_text()
     assert again.test("", *LOGIN) == again.test("nas.local:3306", "nas.local", "3306", "shack", "") == 4
@@ -88,7 +84,7 @@ def test_the_logins(tmp_path, server):
     assert found["sa_pa5dj"] == {"database": "sa_pa5dj", "name": "pa5dj", "station": "PA5DJ", "qsos": 2, "contest": False}
     assert found["sa_contest"]["contest"]
     again.forget("nas.local:3306")
-    assert [s["name"] for s in again.known()] == ["Club", "Remote"] and again.known()[0]["in_use"]
+    assert [s["name"] for s in again.known()] == ["Club", "Remote"]
     with pytest.raises(LogError, match="no login"):
         again.find("nas.local:3306")
     again.forget()
@@ -98,7 +94,7 @@ def test_the_logins(tmp_path, server):
 def test_a_login_from_before_they_had_names(tmp_path, server):
     (tmp_path / "sql.json").write_text(json.dumps({"nas:3306": {"host": "nas", "port": 3306, "user": "shack", "password": "right"}}))
     servers = Servers(tmp_path / "sql.json", server)
-    assert servers.known()[0]["name"] == "nas" and servers.known()[0]["in_use"] and servers.find("nas:3306")
+    assert servers.known()[0]["name"] == "nas" and servers.find("nas:3306")
 
 
 def test_a_server_changes_and_goes(book, base):
@@ -401,8 +397,7 @@ def test_over_the_web(tmp_path, base, server):
         assert status == 200 and "sa_field_day_2027" in server.databases and app.digi.state()["station"]["call"] == "PA5DJ/P"
         assert (await browser("/api/logbook", login | {"do": "sql-test"}))[0] == 400
         assert (await browser("/api/logbook", login | {"do": "sql-test", "password": "right"}))[1] == {"books": 5}
-        state = (await browser("/api/logbook", {"do": "sql-use", "server": "nas:3306"}))[1]
-        assert state["servers"][0]["in_use"] and state["kinds"] == {"shackassistant": "ShackAssistant"}
+        assert state["kinds"] == {"shackassistant": "ShackAssistant"}
         state = (await browser("/api/logbook", {"do": "sql-forget", "server": "nas:3306"}))[1]
         assert state["servers"] == state["books"] == [] and len(base.rows()) == 3
 

@@ -205,7 +205,7 @@
     <fieldset><legend>MySQL / MariaDB server</legend>
       <div class="servers-top">
         <div class="log-table" id="servers-table"><table><thead><tr><th>In use</th><th>Name</th><th>Type</th><th>Host</th><th>Port</th><th>Username</th></tr></thead><tbody id="servers-rows"></tbody></table></div>
-        <div class="servers-keys"><button type="button" id="servers-new">New</button><button type="button" id="servers-rename">Rename</button><button type="button" id="servers-delete">Delete</button><button type="button" id="servers-use">Use this one</button></div>
+        <div class="servers-keys"><button type="button" id="servers-new">New</button><button type="button" id="servers-rename">Rename</button><button type="button" id="servers-delete">Delete</button></div>
       </div>
       <form id="servers-form">
         <h3 id="servers-form-title"></h3>
@@ -222,7 +222,7 @@
       <p class="hint">Fill in the same as in ShackAssistant. The Pi keeps the password and never shows it again; whoever has the SD card can read it. The connection
         itself is not encrypted: use it on your own network or through a VPN only.</p>
     </fieldset>
-    <p>The logbooks on the server in use are on the page <a href="#logbook">Logbook</a>, under File, Network Logbook.</p>
+    <p>The logbooks on these servers are on the page <a href="#logbook">Logbook</a>, under File, Network Logbook.</p>
   </section>
   <section id="logs" class="log" hidden>
     <h2>Logs</h2>
@@ -826,12 +826,11 @@
 </dialog>
 <dialog id="log-sql-dialog" class="log" aria-labelledby="log-sql-title">
   <h2 id="log-sql-title">Network Logbook</h2>
-  <p id="log-sql-server"></p>
   <p class="log-problem" role="alert"></p>
   <div id="log-sql-books" class="log-books"></div>
   <p class="hint">What you log, change or delete in such a logbook is done on the server too, and shows up on your other computers. While the server is
     away it waits on the Pi.</p>
-  <div class="log-keys"><button type="button" id="log-sql-new" class="log-go">New logbook…</button><button type="button" id="log-sql-again">Refresh</button><a class="log-key" href="#servers">Server settings…</a><button type="button" id="log-sql-cancel">Close</button></div>
+  <div class="log-keys"><button type="button" id="log-sql-again">Refresh</button><a class="log-key" href="#servers">Server settings…</a><button type="button" id="log-sql-cancel">Close</button></div>
 </dialog>
 <dialog id="log-qrz-dialog" class="log" aria-labelledby="log-qrz-title">
   <form>

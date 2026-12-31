@@ -1,5 +1,5 @@
 // The settings page Network Logbook: the database servers with logbooks, laid out as in ShackAssistant's settings.
-// Uses app.js: $, run, rcEl, showError; logbook.js: logApi, logState, logShowBooks.
+// Uses app.js: $, run, rcEl, showError; logbook.js: logApi, logBook, logState, logShowBooks.
 
 let serversPicked = ""; // the key of the one in the form, "" for a new one
 
@@ -19,23 +19,22 @@ function serversPick(key) {
     row.classList.toggle("picked", row.dataset.server === serversPicked);
     row.setAttribute("aria-selected", row.dataset.server === serversPicked);
   }
-  for (const id of ["servers-use", "servers-rename", "servers-delete"]) $(id).disabled = !s;
-  if (s?.in_use) $("servers-use").disabled = true;
+  for (const id of ["servers-rename", "servers-delete"]) $(id).disabled = !s;
 }
 
 function serversDraw(key) {
-  const list = logState.servers;
+  const list = logState.servers, used = logBook()?.server.split("/")[0]; // the one of the logbook in use
   $("servers-table").hidden = !list.length;
   $("servers-rows").replaceChildren(...list.map((s) => {
-    const row = rcEl("tr", { tabIndex: 0 }, ...[s.in_use ? "→" : "", s.name, logState.kinds[s.kind] ?? s.kind, s.host, s.port, s.user].map((textContent) => rcEl("td", { textContent })));
-    if (s.in_use) row.firstChild.setAttribute("aria-label", "In use");
+    const row = rcEl("tr", { tabIndex: 0 }, ...[s.server === used ? "→" : "", s.name, logState.kinds[s.kind] ?? s.kind, s.host, s.port, s.user].map((textContent) => rcEl("td", { textContent })));
+    if (s.server === used) row.firstChild.setAttribute("aria-label", "In use");
     row.dataset.server = s.server;
-    row.classList.toggle("in-use", s.in_use);
+    row.classList.toggle("in-use", s.server === used);
     row.onclick = () => serversPick(s.server);
     row.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); serversPick(s.server); } };
     return row;
   }));
-  serversPick(list.some((s) => s.server === key) ? key : list.find((s) => s.in_use)?.server);
+  serversPick(list.some((s) => s.server === key) ? key : (list.find((s) => s.server === used) ?? list[0])?.server);
 }
 
 async function serversShow() {
@@ -50,10 +49,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const at = () => logState.servers.find((s) => s.server === serversPicked);
   $("servers-new").onclick = () => { serversPick(""); f.name.focus(); };
   $("servers-rename").onclick = () => { f.name.focus(); f.name.select(); };
-  $("servers-use").onclick = () => run($("servers-use"), async () => {
-    logShowBooks(await logApi({ do: "sql-use", server: serversPicked }));
-    serversDraw(serversPicked);
-  }).then(() => { $("servers-use").disabled = !at() || at().in_use; });
   $("servers-delete").onclick = () => {
     const s = at(), books = logState.books.filter((b) => b.server.split("/")[0] === s.server), waiting = books.reduce((n, b) => n + b.waiting, 0);
     if (!confirm(`Delete ${s.name} and its login from the Pi?${books.length ? ` These logbooks leave the Pi too: ${books.map((b) => b.name).join(", ")}.` : ""} On the server nothing is deleted.${waiting ? ` But ${waiting} ${waiting === 1 ? "change" : "changes"} made here did not get there yet, and will be lost.` : ""}`)) return;

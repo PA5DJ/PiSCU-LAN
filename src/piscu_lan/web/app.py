@@ -785,7 +785,6 @@ class WebApp:
             "remove": lambda: book.remove(data.get("uid")),
             "sql-save": lambda: self._save_server(data),
             "sql-open": lambda: book.connect(str(data.get("server")), str(data.get("database"))),
-            "sql-use": lambda: self.servers.use(data.get("server")),
             "sql-forget": lambda: self._forget_server(str(data.get("server"))),
             "setup": lambda: self.uploads.save(data.get("book"), fields),
             "upload-again": lambda: self.uploads.again(data.get("service")),

@@ -43,6 +43,10 @@ class Database:
             names, new = ", ".join(row), ", ".join(f"{k} = excluded.{k}" for k in row)
             self.db.execute(f"INSERT INTO qso ({names}) VALUES ({', '.join('?' * len(row))}) ON CONFLICT (uid) DO UPDATE SET {new}", [*row.values()])
 
+    def has_qsos(self):
+        with self.busy:
+            return self.db.execute("SELECT 1 FROM sqlite_master WHERE name = 'qso'").fetchone() is not None
+
     def rows(self, where="deleted = 0"):
         with self.busy:
             cursor = self.db.execute(f"SELECT * FROM qso WHERE {where} ORDER BY id")
@@ -138,7 +142,7 @@ class _Cursor:
             server.databases[name].db.execute(text + ")")
             return 0
         if "information_schema.tables" in sql:
-            self.found = [(n,) for n, b in sorted(server.databases.items()) if b.db.execute("SELECT 1 FROM sqlite_master WHERE name = 'qso'").fetchone()]
+            self.found = [(n,) for n, b in sorted(server.databases.items()) if b.has_qsos()]
             return len(self.found)
         assert self.c.server.uploads or not re.search(r"SELECT .*value.* FROM station", sql) or not {"ClubLogPassword", "QRZAPI", "EqslPassword"} & {*values} or "SELECT `key` FROM" in sql
         if other := re.search(r"`(\w+)`\.(qso|contest|station)", sql):

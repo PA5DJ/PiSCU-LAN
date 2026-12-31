@@ -41,7 +41,7 @@ KINDS = {
 
 class Servers:
     """The logins, each under a name of the operator's. What a logbook here refers to is its key, which stays the same
-    when the name or the address changes; it looks like "host:port". One of them is in use: its logbooks are offered."""
+    when the name or the address changes; it looks like "host:port"."""
 
     def __init__(self, path: Path, connect: Callable | None = None) -> None:
         self._path, self._connect = path, connect
@@ -50,16 +50,14 @@ class Servers:
         try:
             data = json.loads(path.read_text("utf-8"))
             self._logins = {k: {"name": str(v.get("name") or v["host"]), "kind": str(v.get("kind") or "shackassistant"), "host": str(v["host"]),
-                                "port": int(v["port"]), "user": str(v["user"]), "password": str(v["password"]), "in_use": v.get("in_use") is True}
+                                "port": int(v["port"]), "user": str(v["user"]), "password": str(v["password"])}
                             for k, v in data.items()}  # fmt: skip
         except (AttributeError, KeyError, OSError, TypeError, ValueError):
             pass
 
     def known(self) -> list[dict]:
         """Without the passwords."""
-        logins = self._logins
-        used = next((k for k, v in logins.items() if v["in_use"]), next(iter(logins), None))
-        return [{"server": k} | {f: v[f] for f in ("name", "kind", "host", "port", "user")} | {"in_use": k == used} for k, v in logins.items()]
+        return [{"server": k} | {f: v[f] for f in ("name", "kind", "host", "port", "user")} for k, v in self._logins.items()]
 
     def _login(self, server: object) -> dict:
         login = self._logins.get(str(server))
@@ -109,22 +107,15 @@ class Servers:
                     raise LogError(f"there is already a server called {login['name']}")
                 if other != key and all(login[f] == new[f] for f in ("kind", "host", "port", "user")):
                     raise LogError(f"this account is there already: {login['name']}")
-            in_use = self._logins[key]["in_use"] if key else not self._logins
             if not key:
                 address = key = f"{new['host']}:{new['port']}"
                 n = 1
                 while key in self._logins:
                     n += 1
                     key = f"{address}#{n}"
-            self._logins = self._logins | {key: {"name": name, "in_use": in_use} | new}
+            self._logins = self._logins | {key: {"name": name} | new}
             write_private(self._path, self._logins)
         return key
-
-    def use(self, server: object) -> None:
-        with self._lock:
-            self._login(server)
-            self._logins = {k: v | {"in_use": k == server} for k, v in self._logins.items()}
-            write_private(self._path, self._logins)
 
     def forget(self, server: object = None) -> None:
         """Removes a login; without a server all of them."""
