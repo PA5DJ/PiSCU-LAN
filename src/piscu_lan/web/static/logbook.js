@@ -49,7 +49,8 @@ let logQsos = [], logPicked = null, logSort = "start", logDown = true;
 const logApi = (body) => api("logbook", body);
 const logBook = () => logState.books.find((b) => b.id === logState.current);
 const logNow = () => new Date().toISOString().slice(0, 19).replace("T", " ");
-const logPlain = (mode) => (["CW", "RTTY", "PSK31"].includes(mode) ? "599" : ["FT8", "FT4"].includes(mode) ? "" : "59");
+const logRadioOnly = (mode) => mode.startsWith("DATA-"); // what the radio is set to, not what was sent: no logbook knows it
+const logPlain = (mode) => (["CW", "RTTY", "PSK31"].includes(mode) ? "599" : ["FT8", "FT4"].includes(mode) || logRadioOnly(mode) ? "" : "59");
 const logMhz = (text) => Number(text.trim().replace(",", "."));
 
 function logForm(place, names) {
@@ -90,6 +91,7 @@ function logTake(form, old = {}) {
     if (!f[name]) continue;
     const text = f[name].value.trim();
     if (name === "mode") {
+      if (logRadioOnly(text)) throw new Error(`Choose the mode used: ${text} is no log mode.`);
       if (LOG_MODES[text]) [qso.mode, qso.submode] = LOG_MODES[text];
     } else if (name === "mhz") {
       if (text && !(logMhz(text) > 0)) throw new Error("The frequency is in MHz, for example 14.250.");
@@ -106,7 +108,7 @@ function logTake(form, old = {}) {
 // What the radio is set to now.
 function logFromRadio() {
   const [key, data] = rig && rv("mode0") ? rcMode(0) : ["USB", 0], hz = rig ? rcFreq(0) : 0;
-  const [mode, submode] = LOG_MODES[data ? (key === "FM" ? "FM" : "FT8") : key === "PSK" ? "PSK31" : key] ?? ["SSB", "USB"];
+  const [mode, submode] = data ? [{ USB: "DATA-U", LSB: "DATA-L", FM: "DATA-FM" }[key], ""] : LOG_MODES[key === "PSK" ? "PSK31" : key] ?? ["SSB", "USB"];
   return { freq: hz || "", mode, submode };
 }
 
@@ -214,6 +216,12 @@ function logWipe() {
   logAbout();
 }
 
+// In the panel itself: the top of the page is out of sight there.
+function logSay(text, bad = false) {
+  $("log-said").textContent = text;
+  $("log-said").classList.toggle("bad", bad);
+}
+
 // The panel is under the radio's controls, folded in until somebody wants to log.
 const logFolded = () => $("radio").hidden || $("log-panel").hidden;
 
@@ -221,7 +229,7 @@ async function logFold(open) {
   $("log-panel").hidden = !open;
   $("log-fold").setAttribute("aria-expanded", open);
   if (!open) return;
-  $("log-said").textContent = "";
+  logSay("");
   logShowBooks(await logApi({ do: "books" }));
   if (!$("log-add").elements.callsign.value) logWipe();
 }
@@ -450,7 +458,7 @@ async function logFind(more = false) {
 
 async function logAfter(state, text) {
   logShowBooks(state);
-  $("log-done").textContent = $("log-said").textContent = text;
+  logSay($("log-done").textContent = text);
   await logFind();
   await logWorked();
 }
@@ -475,7 +483,7 @@ async function logDelete(qso, key) {
 
 // The FT8 page tells of a QSO that was logged; also when it did so by itself.
 function logChanged(callsign) {
-  $("log-done").textContent = $("log-said").textContent = `Logged: ${callsign}.`;
+  logSay($("log-done").textContent = `Logged: ${callsign}.`);
   if (!$("logbook").hidden) logApi({ do: "books" }).then((state) => logAfter(state, `Logged: ${callsign}.`)).catch(showError);
 }
 
@@ -539,11 +547,13 @@ addEventListener("DOMContentLoaded", () => {
     else $("log-fold").blur(); // the space bar is PTT again
   });
   onSubmit(form, async () => {
-    const qso = logTake(form);
-    const state = await logApi({ do: "add", fields: qso });
-    logWipe();
-    await logAfter(state, `Logged: ${qso.callsign.toUpperCase()}.`);
-    f.callsign.focus();
+    try {
+      const qso = logTake(form);
+      const state = await logApi({ do: "add", fields: qso });
+      logWipe();
+      await logAfter(state, `Logged: ${qso.callsign.toUpperCase()}.`);
+      f.callsign.focus();
+    } catch (error) { logSay(error.message, true); }
   });
   let typing = 0;
   for (const one of [form, ask, edit]) one.elements.callsign.addEventListener("input", () => logForget(one));

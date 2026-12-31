@@ -28,6 +28,7 @@ main:has(> #logbook:not([hidden])) { max-width: 1500px; }
 #log-fold::before { content: "▸ "; }
 #log-fold[aria-expanded="true"]::before { content: "▾ "; }
 #log-said { color: var(--good); font-weight: 600; }
+#log-said.bad { color: var(--warn); }
 #log-none { margin: 0; }
 #log-add { display: grid; grid-template-columns: minmax(0, 1fr) 330px 112px; gap: 8px; padding: 6px 8px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
 #log-add[hidden] { display: none; }
