@@ -139,6 +139,13 @@ try() {
     pi test -x /opt/piscu-lan/bin/piscu-acc-pio
     pi ldd /opt/piscu-lan/bin/piscu-acc-pio
     pi test -e /usr/share/zoneinfo/iso3166.tab
+    echo "== FT8 decoder"
+    pi test -x /opt/piscu-lan/ft8/usr/bin/jt9
+    pi test -s /opt/piscu-lan/ft8/cty.dat
+    pi test -s /opt/piscu-lan/ft8/cty.csv
+    for i in jt9 ft8code ft4code; do
+        refuse pi sh -c "LD_LIBRARY_PATH=\$(echo /opt/piscu-lan/ft8/usr/lib/*-linux-gnu) ldd /opt/piscu-lan/ft8/usr/bin/$i | grep 'not found'"
+    done
 
     pi /opt/piscu-lan/bin/python -c 'from piscu_lan.bluetooth import BluetoothSerial; from dbus_fast.aio import MessageBus'
     pi test -x /usr/bin/bluetoothctl

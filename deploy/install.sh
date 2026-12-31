@@ -68,8 +68,11 @@ fan_overlay() {
 
 # FT8 and FT4 (a trial), only on a Pi 4 or later: jt9 of WSJT-X and the libraries that Pi OS Lite lacks,
 # unpacked in a folder of their own and not installed. To remove: rm -r /opt/piscu-lan/ft8
+# An image is for any Pi, so it always has them; the program itself refuses FT8 on an older Pi.
 ft8_decoder() { # model
-    [[ $1 =~ ^Raspberry\ Pi\ (Compute\ Module\ )?([0-9]+) ]] && [ "${BASH_REMATCH[2]}" -ge 4 ] || return 0
+    if [ -z "$IMAGE" ]; then
+        [[ $1 =~ ^Raspberry\ Pi\ (Compute\ Module\ )?([0-9]+) ]] && [ "${BASH_REMATCH[2]}" -ge 4 ] || return 0
+    fi
     [ ! -x "$APP/ft8/usr/bin/jt9" ] || return 0
     mkdir "$WORK/debs" "$WORK/ft8"
     if ! (cd "$WORK/debs" && apt-get download -q wsjtx libqt5core5t64 libgfortran5 libhamlib4t64); then
@@ -170,11 +173,9 @@ main() {
     install -m 755 "$WORK/piscu-acc-pio" "$APP/bin/"
     scope_overlay "$src" "$scope"
     fan_overlay
-    if [ -z "$IMAGE" ]; then
-        step 75 "FT8 decoder"
-        ft8_decoder "$model"
-        country_list
-    fi
+    step 75 "FT8 decoder"
+    ft8_decoder "$model"
+    country_list
     install -m 755 "$src/deploy/install.sh" "$APP/install.sh"
 
     step 80 "Configuration"
