@@ -45,7 +45,7 @@ class Services:
 
 @pytest.fixture
 def clock(monkeypatch):
-    """Moves the time, without the two minutes to wait."""
+    """Moves the time."""
     ahead = [0.0]
     now, count = time.time, time.monotonic
 
@@ -94,9 +94,7 @@ def test_from_the_logbook_to_all_four(ups, home, out, clock):
     ups.save(1, ALL_ON)
     assert go(ups) == [False] * 4 and marks(home) == {}  # from now on, not what was there already
     home.add(QSO | {"callsign": "K2ABC"})
-    assert go(ups) == [False] * 4 and set(marks(home, "K2ABC").values()) == {"waiting"}
-    assert [s["waiting"] for s in ups.state()] == [1] * 4
-    clock.forward(121)
+    assert set(marks(home, "K2ABC").values()) == {"waiting"} and [s["waiting"] for s in ups.state()] == [1] * 4
     assert go(ups) == [True] * 4 and go(ups) == [False] * 4
     assert out.names() == [*services.NAMES] and marks(home, "K2ABC") == dict.fromkeys(services.NAMES, "done")
     assert [(s["on"], s["waiting"], s["why"]) for s in ups.state()] == [(True, 0, "")] * 4
@@ -124,7 +122,6 @@ def test_each_logbook_its_own_login(ups, home, out, clock):
     home.add(QSO)
     ups.save(2, {"more": {"QRZUpload": True, "QRZAPI": "Key-2"}})
     home.add(QSO)
-    clock.forward(121)
     assert [ups.step("qrz") for _ in range(3)] == [True, True, False]
     assert sorted(("Key-1" in b, "PA5DJ" in b, "Key-2" in b, "PI4ABC" in b) for _, b, _ in out.got) == [(False, False, True, True), (True, True, False, False)]
 
@@ -134,7 +131,6 @@ def test_a_refused_login_stops_it(ups, home, out, clock, tmp_path, caplog):
     ups.save(1, {"more": {"QRZUpload": True, "QRZAPI": "Key-1"}})
     for call in ("K1ABC", "K2ABC"):
         home.add(QSO | {"callsign": call})
-    clock.forward(121)
     out.says["qrz"] = "RESULT=FAIL&REASON=invalid api key Key-1"
     assert ups.step("qrz") and not ups.step("qrz")
     clock.forward(86400)
@@ -149,7 +145,6 @@ def test_a_refused_login_stops_it(ups, home, out, clock, tmp_path, caplog):
     assert ups.step("qrz") and ups.step("qrz") and not ups.step("qrz") and "Key-2" in out.got[-1][1]
     out.says["qrz"] = "RESULT=AUTH"
     home.add(QSO | {"callsign": "K3ABC"})
-    clock.forward(121)
     assert ups.step("qrz") and not ups.step("qrz")
     ups.again("qrz")  # the operator says so
     assert ups.step("qrz") and not ups.step("qrz")
@@ -158,7 +153,6 @@ def test_a_refused_login_stops_it(ups, home, out, clock, tmp_path, caplog):
 def test_nothing_filled_in(ups, home, out, clock):
     ups.save(1, {"more": {"ClubLogUpload": True}})
     home.add(QSO)
-    clock.forward(121)
     assert not ups.step("clublog") and out.got == [] and "no token" in ups.state()[0]["why"]
     ups.save(1, {"more": {"ClubLogToken": "cl_1"}})
     assert ups.step("clublog") and marks(home) == {"clublog": "done"}
@@ -168,7 +162,6 @@ def test_no_connection_and_back(ups, home, out, clock):
     ups.save(1, {"more": {"QRZUpload": True, "QRZAPI": "Key-1"}})
     for call in ("K1ABC", "K2ABC"):
         home.add(QSO | {"callsign": call})
-    clock.forward(121)
     out.says["qrz"] = urllib.error.URLError("no route")
     for minutes in (1, 5, 15, 60, 60):
         assert ups.step("qrz") and not ups.step("qrz")
@@ -205,15 +198,12 @@ def test_given_up_after_a_week(ups, home, out, clock):
 def test_a_refused_qso(ups, home, out, clock):
     ups.save(1, {"more": {"EqslUpload": True, "EqslPassword": "x"}})
     home.add(QSO)
-    clock.forward(121)
     out.says["eqsl"] = "Warning: Bad Mode<BR>Result: 0 out of 1 records added"
     assert ups.step("eqsl") and not ups.step("eqsl")
     qso = home.find()["qsos"][0]
     assert qso["up"] == {"eqsl": ["refused", "Warning: Bad Mode"]} and ups.state()[0]["refused"] == 1
-    home.edit(qso["uid"], {"received": "57"})  # corrected: again, after two minutes
+    home.edit(qso["uid"], {"received": "57"})  # corrected: again
     del out.says["eqsl"]
-    assert not ups.step("eqsl")
-    clock.forward(121)
     assert ups.step("eqsl") and marks(home) == {"eqsl": "done"}
 
 
@@ -221,7 +211,6 @@ def test_answers_that_nobody_understands(ups, home, out, clock):
     ups.save(1, {"more": {"QRZUpload": True, "QRZAPI": "Key-1"}})
     for n in range(5):
         home.add(QSO | {"callsign": f"K{n}ABC"})
-    clock.forward(121)
     out.says["qrz"] = "<html>Welcome to the hotel, Key-1"
     assert [ups.step("qrz") for _ in range(4)] == [True] * 3 + [False]
     assert ups.state()[0]["paused"] and "Key-1" not in json.dumps([ups.state(), home.find()])
@@ -235,7 +224,6 @@ def test_skip_off_and_removed(ups, home, out, clock):
     ups.skip("hrdlog")
     assert set(marks(home)) == {"eqsl", "clublog"}
     ups.save(1, {"more": {"EqslUpload": False}})
-    clock.forward(121)
     assert go(ups) == [False, False, False, True] and out.names() == ["clublog"]
     assert next(s for s in ups.state() if s["service"] == "eqsl")["why"] == "switched off"
     home.remove(uid)
@@ -247,7 +235,6 @@ def test_skip_off_and_removed(ups, home, out, clock):
 def test_another_callsign(ups, home, out, clock):
     ups.save(1, {"more": {"QRZUpload": True, "QRZAPI": "Key-1"}})
     home.add(QSO | {"station": "PA5DJ/P"})
-    clock.forward(121)
     assert ups.step("qrz") and out.got == [] and marks(home) == {"qrz": "refused"}
 
 
@@ -256,7 +243,6 @@ def test_not_without_the_time(home, tmp_path, out, clock):
     ups = Uploads(tmp_path / "uploads.json", home, out, lambda: right[0])
     ups.save(1, ALL_ON)
     home.add(QSO)
-    clock.forward(121)
     assert go(ups) == [False] * 4 and "clock" in ups.state()[0]["why"]
     right[0] = True
     assert go(ups) == [True] * 4
@@ -297,7 +283,6 @@ def test_a_logbook_of_shackassistant(book, base, server, tmp_path, out, clock): 
     book.add(QSO)
     book.sync()
     assert len(base.rows()) == 4 and book.upload_counts(1) == {("qrz", "waiting"): 1, ("clublog", "waiting"): 1}
-    clock.forward(121)
     server.away = True
     assert go(ups) == [False] * 4 and "on the server" in ups.state()[0]["why"]
     server.away = False
@@ -312,7 +297,6 @@ def test_a_logbook_of_shackassistant(book, base, server, tmp_path, out, clock): 
     book.sync()
     assert book.current["uploads"] == "qrz eqsl clublog"
     book.add(QSO | {"callsign": "K9ABC"})
-    clock.forward(121)
     assert ups.step("eqsl") and "\r\n\r\n x \r\n" in out.got[-1][1]
     # Deleted there: not sent.
     uid = book.add(QSO | {"callsign": "K8ABC"})
@@ -342,7 +326,6 @@ def test_over_the_web(tmp_path, monkeypatch, caplog):
     there = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=there.serve_forever, daemon=True).start()
     monkeypatch.setattr(services, "URLS", {n: f"http://127.0.0.1:{there.server_port}/{n}" for n in services.NAMES})
-    monkeypatch.setattr(logbook, "FIRST", 0)
 
     async def test(app, browser, path):
         app.uploads._clock_set = lambda: True
@@ -351,7 +334,6 @@ def test_over_the_web(tmp_path, monkeypatch, caplog):
         said = [await browser("/api/logbook", {"do": "setup", "book": 1, "fields": ALL_ON}), await browser("/api/logbook", {"do": "station-setup", "book": 1})]
         assert [status for status, _ in said] == [200, 200] and said[1][1]["more"]["QRZAPI"] is True
         said.append(await browser("/api/logbook", {"do": "add", "fields": QSO}))
-        app.uploads.wake()
         for _ in range(100):
             await asyncio.sleep(0.05)
             said.append(await browser("/api/logbook", {"do": "find"}))

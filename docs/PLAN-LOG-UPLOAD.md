@@ -10,6 +10,7 @@ echt ingelogd en geen QSO verstuurd. Wat anders is geworden dan hieronder staat:
 - **De gegevens komen bij een SQL-logboek uit de Station Setup van ShackAssistant** op de server. Alleen het Club Log-token staat op de Pi.
   Bij een logboek op de Pi staat alles in `/var/lib/piscu-lan/uploads.json` (0600), met de knop **Uploads…** op de logboekpagina in plaats van een eigen tabblad.
 - **Het SQL-logboek is geen bestemming in deze wachtrij:** de Pi werkt er rechtstreeks in (`web/shackassistant.py`).
+- **Geen twee minuten wachten:** een QSO gaat meteen weg na het loggen, zoals bij ShackAssistant (PA5DJ, 31 december).
 - Nog niet gemaakt: **Check** zonder QSO, oudere QSO's uploaden, verbeteren en verwijderen bij de dienst, en de uploadstatus in de ADIF-export.
 
 Het gaat om QRZ.com, HRDLog.net en eQSL.cc, en later om het SQL-logboek van ShackAssistant als vierde bestemming. Uploaden is een optie bovenop het QSO-log op de Pi, dat een aparte sessie

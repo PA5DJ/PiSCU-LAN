@@ -238,7 +238,12 @@ class WebApp:
         except (LogError, OSError, sqlite3.Error) as exc:
             log.error("the logbook cannot be opened: %s", exc)
         loop = asyncio.get_running_loop()
-        self.logbook.changed = lambda what, uid: loop.call_soon_threadsafe(self._log_news.set)
+
+        def changed(what: str, uid: str) -> None:
+            loop.call_soon_threadsafe(self._log_news.set)
+            self.uploads.wake()
+
+        self.logbook.changed = changed
         self._syncing = asyncio.create_task(self._sync_logbook(), name="logbook-server")
         self._uploading = asyncio.create_task(self.uploads.run(), name="uploads")
         web = self.config.web

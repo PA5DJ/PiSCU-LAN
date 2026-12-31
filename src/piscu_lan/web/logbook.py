@@ -78,8 +78,6 @@ PAGE = 200
 LACKS = ("end", "qth", "power")
 #: Seconds until the server is asked again: all is well, it does not answer, it refused something.
 AGAIN = {"ok": 5, "away": 30, "refused": 60}
-#: Seconds before a QSO goes to QRZ.com and the like: time to correct it.
-FIRST = 120
 #: Changes that go to the server in one go.
 TOGETHER = 100
 
@@ -692,7 +690,7 @@ class Logbook:
                   (uid, book["id"], now(), *qso.values()))  # fmt: skip
         for service in book["uploads"].split() if upload else ():
             at = int(time.time())
-            self._run("INSERT INTO upload (uid, service, logbook, made, next_try) VALUES (?, ?, ?, ?, ?)", (uid, service, book["id"], at, at + FIRST))
+            self._run("INSERT INTO upload (uid, service, logbook, made, next_try) VALUES (?, ?, ?, ?, ?)", (uid, service, book["id"], at, at))
         self.worked.add((qso["callsign"], qso["band"]))
         self.version += 1
         return uid
@@ -723,7 +721,7 @@ class Logbook:
             names = ", ".join(f'"{f}" = ?' for f in qso)
             self._run(f"UPDATE qso SET changed = ?, {names} WHERE uid = ?", (now(), *qso.values(), uid))
             self._run("UPDATE upload SET state = 'waiting', tries = 0, made = ?, next_try = ? WHERE uid = ? AND state = 'refused'",
-                      (int(time.time()), int(time.time()) + FIRST, uid))  # fmt: skip
+                      (int(time.time()), int(time.time()), uid))  # fmt: skip
             self._read_worked()
         self.changed("change", str(uid))
 
