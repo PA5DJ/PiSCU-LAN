@@ -246,7 +246,7 @@ def test_a_whole_qso(station):
         slot = on // 2
         assert slot % 2 == (0 if first else 1) and on - slot * 2 == pytest.approx(0.28, abs=0.08)
         assert off - on == pytest.approx(0.79 + 0.28, abs=0.12)
-        assert max(array("h", d.radio.sound)) == pytest.approx(7500, rel=0.02)  # level 25
+        assert max(array("h", d.radio.sound)) == pytest.approx(7536, rel=0.02)  # -12 dB
         hear(d, "PA5DJ K1ABC -03")
         await until(lambda: d.sending == "K1ABC PA5DJ R-08" or d.sending == "K1ABC PA5DJ R-12")
         assert d.pending is None
@@ -534,6 +534,13 @@ def test_moving_while_sending(station, monkeypatch):
     run(d, test)
 
 
+@pytest.mark.parametrize(("kept", "db"), [({"level": 4}, -28), ({"level": 100}, 0), ({"level": 1}, -40), ({"level": 0}, -12), ({}, -12),
+                                         ({"level": "x"}, -12), ({"level": 4, "tx_db": -20.5}, -20.5)])  # fmt: skip
+def test_the_level_of_an_older_version(tmp_path, kept, db):
+    (tmp_path / "digi.json").write_text(json.dumps(kept))
+    assert digi.Digi(lambda: None, tmp_path, lambda: PI4, kept=tmp_path / "digi.json").kept["tx_db"] == db
+
+
 def test_the_runaway_timeout(station):
     d = station
 
@@ -574,8 +581,12 @@ def test_what_the_operator_fills_in(station):
         for wrong in ({"cq": "EUROPE"}, {"free": "x" * 14}, {"dx": "HELLO"}, {"step": 9}, {"x": 1}):
             with pytest.raises(ValueError):
                 await d.command(page, {"set": wrong})
-        await d.command(page, {"set": {"tx_hz": 9999, "level": 300}})
-        assert d.kept["tx_hz"] == digi.TX_HIGH and d.kept["level"] == 100
+        await d.command(page, {"set": {"tx_hz": 9999, "tx_db": 3}})
+        assert d.kept["tx_hz"] == digi.TX_HIGH and d.kept["tx_db"] == 0 and d._amplitude() == digi.digi_tx.TOP
+        for db, kept in ((-28.3, -28.5), (-6, -6), (-99, -50)):
+            await d.command(page, {"set": {"tx_db": db}})
+            assert d.kept["tx_db"] == kept and type(d.kept["tx_db"]) is float
+        assert d._amplitude() == pytest.approx(digi.digi_tx.TOP * 0.00316, rel=0.01)
         await d.command(page, {"set": {"dx": ""}})
         with pytest.raises(ValueError, match="DX call"):
             await d.command(page, {"set": {"step": 2}})
@@ -603,7 +614,7 @@ def test_the_waterfall_program(tmp_path):
         w.watch(True)
         await until(lambda: w._proc is not None)
         for _ in range(4):
-            w.feed(bytes(2 * waterfall.SIZE))
+            w.feed(bytes(2 * waterfall.STEP))
         await until(lambda: len(rows) == 4, 15)
         assert rows[0] == bytes(waterfall.BINS)
         await w.stop()

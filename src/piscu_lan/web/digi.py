@@ -74,8 +74,11 @@ TUNE_TIME = 15.0
 RADIO_MODES = ("C", "2")
 #: From the PTT to the sound (ms): what the way of the sound takes anyway, and all there is before the message begins.
 TX_DELAY = 200, 500
+#: The level of the TX audio, in dB under the highest: the ALC of a radio begins somewhere low down, and there a
+#: percentage has steps of 2 dB.
+TX_DB = -50.0, 0.0
 #: What is kept over a restart, with its first value.
-KEPT = {"rx_hz": 1500, "tx_hz": 1500, "first": True, "hold": False, "level": 25, "call_first": True, "auto_log": False,
+KEPT = {"rx_hz": 1500, "tx_hz": 1500, "first": True, "hold": False, "tx_db": -12.0, "call_first": True, "auto_log": False,
         "psk": False, "colours": [], "tx_delay": 200, "qrz": False, "runaway": 3}  # fmt: skip
 LINE = re.compile(r"^\d{4,6}\s+(-?\d+)\s+(-?[\d.]+)\s+(\d+)\s+[~+]\s+(.*\S)")
 
@@ -280,9 +283,16 @@ class Digi:
     def _read_kept(self) -> dict:
         try:
             data = json.loads(self._file.read_text())
+            if "tx_db" not in data and (level := data.get("level")):  # older versions had a percentage
+                data["tx_db"] = self._tx_db(20 * math.log10(level / 100))
             return {k: data[k] for k, v in KEPT.items() if type(data.get(k)) is type(v)}
-        except (AttributeError, OSError, ValueError):
+        except (AttributeError, OSError, TypeError, ValueError):
             return {}
+
+    @staticmethod
+    def _tx_db(value: float) -> float:
+        """In range, and in steps of half a dB."""
+        return max(TX_DB[0], min(TX_DB[1], round(value * 2) / 2))
 
     def _keep(self) -> None:
         """Puts the settings in their file, once they are left alone: a marker that is dragged changes all the time."""
@@ -384,8 +394,8 @@ class Digi:
         for key, value in wanted.items():
             if key in ("rx_hz", "tx_hz") and isinstance(value, (int, float)):
                 self.kept[key] = max(TX_LOW, min(TX_HIGH, round(value)))
-            elif key == "level" and isinstance(value, (int, float)):
-                self.kept[key] = max(0, min(100, round(value)))
+            elif key == "tx_db" and isinstance(value, (int, float)):
+                self.kept[key] = self._tx_db(value)
             elif key == "tx_delay" and isinstance(value, (int, float)):
                 self.kept[key] = max(TX_DELAY[0], min(TX_DELAY[1], round(value)))
             elif key == "runaway" and isinstance(value, (int, float)):
@@ -507,7 +517,7 @@ class Digi:
             self._sender = None
 
     def _amplitude(self) -> float:
-        return digi_tx.TOP * self.kept["level"] / 100
+        return digi_tx.TOP * 10 ** (self.kept["tx_db"] / 20)
 
     async def _tune(self, page: Page, on: bool) -> None:
         if not on:

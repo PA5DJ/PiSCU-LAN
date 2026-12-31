@@ -379,7 +379,8 @@
         </div>
       </div>
       <div class="digi-power">
-        <label>TX audio <output id="digi-level-out"></output><input type="range" id="digi-level" min="0" max="100"></label>
+        <div class="digi-level"><label for="digi-level">TX audio</label> <output id="digi-level-out"></output>
+          <button type="button" id="digi-softer" class="rc-key" aria-label="TX audio half a dB down">−</button><input type="range" id="digi-level" min="-50" max="0" step="0.5"><button type="button" id="digi-louder" class="rc-key" aria-label="TX audio half a dB up">+</button></div>
         <div id="digi-meters"></div>
         <p id="digi-input" class="warning" hidden>The radio takes its DATA sound from another input. <button type="button" id="digi-usb" class="rc-key">Set DATA MOD to USB</button></p>
         <label><input type="checkbox" data-kept="call_first"> Answer the first caller to my CQ</label>

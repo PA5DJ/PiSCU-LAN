@@ -25,7 +25,7 @@ LEAD = 0.22
 #: Silence after the sound, so that all of it is played before the radio is unkeyed (s).
 TAIL = 0.28
 CHUNK = 320  # samples: 20 ms
-#: The highest amplitude, at level 100.
+#: The highest amplitude, at 0 dB.
 TOP = 30000
 
 

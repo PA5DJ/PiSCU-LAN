@@ -80,7 +80,9 @@
 .digi-messages .air > :is(.rc-key:first-child, input) { background: #d22828; border-color: #8a1010; color: #fff; }
 .digi-messages .typed > input { border-color: var(--warn); background: var(--panel); color: inherit; }
 .digi-power { display: grid; gap: 8px; align-content: start; }
-.digi-power label:first-child { display: grid; grid-template-columns: auto auto minmax(0, 1fr); }
+.digi-level { display: grid; grid-template-columns: auto 64px auto minmax(0, 1fr) auto; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+.digi-level output { text-align: right; font-variant-numeric: tabular-nums; }
+.digi-level .rc-key { min-width: 36px; padding: 2px 8px; font-size: 16px; }
 .digi-power p { margin: 0; }
 #digi-meters { display: grid; gap: 4px; }
 @media (max-width: 1180px) {

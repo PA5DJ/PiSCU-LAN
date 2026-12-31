@@ -11,7 +11,8 @@ const DIGI_SLOT = { FT8: 15, FT4: 7.5 };
 const DIGI_WIDE = { FT8: 50, FT4: 83 }; // Hz of one signal
 const DIGI_ROWS = 300;
 const DIGI_TOP = 3000; // Hz shown in the waterfall
-const DIGI_BIN = 16000 / 2048; // Hz per level of a row
+const DIGI_BIN = 16000 / 4096; // Hz per level of a row
+const DIGI_MEAN = 6; // rows in the mean that is drawn: 0.75 s
 const DIGI_NEAR = 10; // Hz: this close to the RX marker counts as on it
 let digi = null; // { ws, last, floor, shown and the Pi's state }
 let digiTimer = 0;
@@ -26,6 +27,8 @@ const digiNow = () => Date.now() / 1000 + (digi?.skew ?? 0);
 function digiSend(request) {
   if (digi?.ws.readyState === WebSocket.OPEN) digi.ws.send(JSON.stringify(request));
 }
+const digiLevel = (db) => { $("digi-level-out").textContent = `${db < 0 ? "−" : ""}${Math.abs(db).toFixed(1)} dB`; };
+
 function digiSet(values) {
   showError(null);
   digiSend({ set: values });
@@ -102,18 +105,27 @@ function digiTick() {
 
 const digiContrast = () => Number($("digi-contrast").value);
 
-// One row: a byte that is 1 while the Pi sends, then levels of half a dB. The noise is made equally dark all the time.
+const DIGI_POWER = Float32Array.from({ length: 256 }, (_, level) => 10 ** (level / 20));
+
+// One row: a byte that is 1 while the Pi sends, then levels of half a dB. What is drawn is the mean power of the last
+// rows: that takes the grain out of the noise and makes a band of a signal, which jumps between its tones. The noise
+// is made equally dark all the time, and the brightness bends off, so that strong stations keep their edges.
 function digiRow(data) {
   const canvas = $("digi-water"), c = canvas.getContext("2d", { alpha: false }), slot = DIGI_SLOT[digi.mode];
   const bins = Math.min(data.length - 1, Math.round(DIGI_TOP / DIGI_BIN)), sending = data[0] === 1;
-  const levels = data.subarray(1, 1 + bins);
-  if (!sending) {
-    const middle = Float32Array.from(levels.subarray(26)).sort()[Math.floor((bins - 26) * 0.4)]; // from 200 Hz on
+  const levels = new Float32Array(bins), low = Math.round(200 / DIGI_BIN);
+  if (sending) digi.recent = [];
+  else {
+    digi.recent = [...(digi.recent ?? []).slice(1 - DIGI_MEAN), data.subarray(1, 1 + bins)];
+    for (const row of digi.recent) for (let i = 0; i < bins; i++) levels[i] += DIGI_POWER[row[i]];
+    for (let i = 0; i < bins; i++) levels[i] = 20 * Math.log10(levels[i] / digi.recent.length);
+    const middle = levels.slice(low).sort()[Math.floor((bins - low) * 0.4)];
     digi.floor = digi.floor ? digi.floor + (middle - digi.floor) * 0.1 : middle;
   }
   digi.line ??= new ImageData(bins, 1);
+  const contrast = digiContrast();
   for (let i = 0; i < bins; i++) {
-    const at = Math.max(0, Math.min(255, 36 + (levels[i] - digi.floor) * digiContrast()));
+    const at = 16 + 239 * (1 - Math.exp(-Math.max(0, levels[i] - digi.floor) * contrast / 239));
     const [r, g, b] = sending ? [60, 12, 12] : COLOURS[Math.round(at)];
     digi.line.data.set([r, g, b, 255], i * 4);
   }
@@ -383,8 +395,8 @@ function digiShow() {
   digiFill("digi-cqwho", digi.cq);
   digiFill("digi-free", digi.free);
   digiFill("digi-first", digi.first ? 1 : 0);
-  if (document.activeElement !== $("digi-level")) $("digi-level").value = digi.level;
-  $("digi-level-out").textContent = `${digi.level} %`;
+  if (document.activeElement !== $("digi-level")) $("digi-level").value = digi.tx_db;
+  digiLevel(digi.tx_db);
   const names = mode === "FT4" ? ["1st slot (0, 15, 30, 45)", "2nd slot (7.5, 22.5 …)"] : ["1st slot (00, 30)", "2nd slot (15, 45)"];
   names.forEach((name, i) => { $("digi-first").options[i].textContent = name; });
   for (const box of document.querySelectorAll("#digi [data-kept]")) box.checked = digi[box.dataset.kept];
@@ -522,7 +534,10 @@ addEventListener("DOMContentLoaded", () => {
     $(id).onkeydown = (event) => { if (event.key === "Enter") $(id).blur(); };
   }
   $("digi-first").onchange = () => { digiSet({ first: $("digi-first").value === "1" }); $("digi-first").blur(); };
-  $("digi-level").oninput = () => { $("digi-level-out").textContent = `${$("digi-level").value} %`; digiSet({ level: Number($("digi-level").value) }); };
+  $("digi-level").oninput = () => { const db = Number($("digi-level").value); digiLevel(db); digiSet({ tx_db: db }); };
+  for (const [key, step] of [["digi-softer", -0.5], ["digi-louder", 0.5]]) {
+    $(key).onclick = () => { $("digi-level").value = Number($("digi-level").value) + step; $("digi-level").oninput(); };
+  }
   $("digi-level").onchange = () => $("digi-level").blur();
   for (const box of document.querySelectorAll("#digi [data-kept]")) box.onchange = () => digiSet({ [box.dataset.kept]: box.checked });
 

@@ -1,6 +1,6 @@
-"""The rows of the FT8 waterfall: the radio's sound as levels per 7.8 Hz, eight rows a second.
+"""The rows of the FT8 waterfall: the radio's sound as levels per 3.9 Hz, eight rows a second.
 
-The transform takes several ms of a Pi 4's processor, too long to do between the packets of the radio
+The transform takes 18 ms of a Pi 4's processor, too long to do between the packets of the radio
 link: so ``python -m piscu_lan.web.waterfall`` does it, as a program of its own at the lowest priority.
 In: 16 kHz S16LE mono. Out: rows of BINS bytes, half a dB per step.
 """
@@ -18,14 +18,16 @@ from collections.abc import Callable
 log = logging.getLogger(__name__)
 
 RATE = 16000
-SIZE = 2048
+SIZE = 4096
+#: From one row to the next (samples).
+STEP = 2048
 #: From 0 up to 3.5 kHz.
-BINS = 448
+BINS = 896
 HZ_PER_BIN = RATE / SIZE
 #: Sound waiting for the program at most (bytes); more is dropped.
 BEHIND = 64000
 
-_TWIDDLE = {2**i: [cmath.exp(-2j * math.pi * k / 2**i) for k in range(2 ** (i - 1))] for i in range(1, 12)}
+_TWIDDLE = {2**i: [cmath.exp(-2j * math.pi * k / 2**i) for k in range(2 ** (i - 1))] for i in range(1, 13)}
 _WINDOW = [0.5 - 0.5 * math.cos(2 * math.pi * i / SIZE) for i in range(SIZE)]
 
 
@@ -103,8 +105,10 @@ class Waterfall:
 
 
 def main() -> None:
-    while len(data := sys.stdin.buffer.read(2 * SIZE)) == 2 * SIZE:
-        sys.stdout.buffer.write(row(array("h", data)))
+    sound = bytes(2 * SIZE)
+    while len(data := sys.stdin.buffer.read(2 * STEP)) == 2 * STEP:
+        sound = sound[2 * STEP :] + data
+        sys.stdout.buffer.write(row(array("h", sound)))
         sys.stdout.buffer.flush()
 
 
