@@ -67,8 +67,8 @@ These parts do not depend on the radio:
 | Making a new network logbook on the server | ❌ tried with a stand-in server only |
 | Uploading QSOs to QRZ.com, Club Log, eQSL.cc and HRDLog.net | ✅ |
 | Reporting to PSK Reporter | ❌ |
-| Antenna Meister: the connection, choosing an antenna and SWAP | ✅ |
-| Antenna Meister: following the radio in AUTOMATIC, and writing its settings | ❌ tried with a stand-in switch only |
+| Antenna Meister: following the radio in AUTOMATIC, choosing an antenna, SWAP, and writing bands per antenna | ✅ |
+| Antenna Meister: failsafe and a slave | ❌ tried with a stand-in switch only |
 | Antenna Genius | ❌ tried with a stand-in switch only |
 | BCD controller for the band | ❌ tried with a stand-in only |
 

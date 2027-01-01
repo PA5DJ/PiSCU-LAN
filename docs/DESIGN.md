@@ -474,7 +474,7 @@ a plugin. Settings are in `plugins.json` in the state folder, so an update keeps
   the port is kept by USB id and serial number, not by a name that can be another device's after a restart.
 - Left out from Station Manager: the UDP listener and its continuous update (the frequency comes from the radio), start with Windows, always on top, window size and position, and coming to the front.
 - Tested against fake switches (`tests/fake_switch.py`): the Meister after its firmware 2.4, the Genius after the documentation and Station Manager, and a fake serial port.
-  With a real Meister the connection, the antenna keys and SWAP were tried; following, its settings, the Genius and the BCD controller not yet.
+  With a real Meister following, the antenna keys, SWAP and writing the antennas were tried; its failsafe and a slave, the Genius and the BCD controller not yet.
 
 ### Not built
 
