@@ -1548,22 +1548,24 @@ for (const pane of scopePanes) for (const canvas of [pane.spectrum, pane.waterfa
 
 // --------------------------------------------------------------- sound and PTT
 // RX: 20 ms of 16 kHz S16LE mono per message, played as buffers lined up one after the other
-// (this works without HTTPS too). TX: the microphone through microphone.js, only while PTT is held;
+// (this works without HTTPS too). The context has that same rate: with another one the browser converts every buffer on
+// its own, which gives a click at each of the 50 seams per second. TX: the microphone through microphone.js, only while PTT is held;
 // the key is repeated every 250 ms, and the Pi unkeys when it stops coming (a dead man's switch).
 
+const SOUND_RATE = 16000;
 const SOUND_AHEAD = 0.12; // s of sound buffered on (re)start
-const SOUND_MAX_AHEAD = 0.4; // further ahead than this: the clocks drifted, start again
-let sound = null; // { ws, ctx, gain, next, mic, ptt }
+const SOUND_MAX_AHEAD = 0.4; // further ahead than this: the clocks drifted, leave out sound until SOUND_AHEAD is left
+let sound = null; // { ws, ctx, gain, next (in samples), late, mic, ptt }
 
 function soundStart() {
   if (sound) return sound;
-  const ctx = new AudioContext();
+  const ctx = new AudioContext({ sampleRate: SOUND_RATE });
   const gain = ctx.createGain();
   gain.gain.value = Number($("rc-volume").value) / 100;
   gain.connect(ctx.destination);
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/ws/audio`);
   ws.binaryType = "arraybuffer";
-  sound = { ws, ctx, gain, next: 0, mic: null, held: false, keyed: false, repeat: 0 };
+  sound = { ws, ctx, gain, next: 0, late: false, mic: null, held: false, keyed: false, repeat: 0 };
   ws.onmessage = (event) => {
     if (typeof event.data !== "string") return soundPlay(new Int16Array(event.data));
     const m = JSON.parse(event.data);
@@ -1594,24 +1596,29 @@ function soundStop() {
   sound = null;
   s.ws.onclose = s.ws.onmessage = null;
   s.ws.close();
-  if (s.mic) s.mic.stream.getTracks().forEach((t) => t.stop());
+  if (s.mic) {
+    s.mic.stream.getTracks().forEach((t) => t.stop());
+    s.mic.ctx.close();
+  }
   s.ctx.close();
   soundShow();
   micShow();
 }
 
 function soundPlay(samples) {
-  const { ctx } = sound;
-  const buffer = ctx.createBuffer(1, samples.length, 16000);
+  const { ctx } = sound, now = Math.ceil(ctx.currentTime * SOUND_RATE);
+  const ahead = (sound.next - now) / SOUND_RATE;
+  sound.late = ahead > (sound.late ? SOUND_AHEAD : SOUND_MAX_AHEAD);
+  if (sound.late) return;
+  if (ahead < 0.02) sound.next = now + SOUND_AHEAD * SOUND_RATE;
+  const buffer = ctx.createBuffer(1, samples.length, SOUND_RATE);
   const out = buffer.getChannelData(0);
   for (let i = 0; i < samples.length; i++) out[i] = samples[i] / 32768;
   const source = ctx.createBufferSource();
   source.buffer = buffer;
   source.connect(sound.gain);
-  const now = ctx.currentTime;
-  if (sound.next < now + 0.02 || sound.next > now + SOUND_MAX_AHEAD) sound.next = now + SOUND_AHEAD;
-  source.start(sound.next);
-  sound.next += buffer.duration;
+  source.start(sound.next / SOUND_RATE);
+  sound.next += samples.length;
 }
 
 function soundShow() {
@@ -1651,7 +1658,8 @@ async function micOpen() {
     delete audio.deviceId; // that microphone is gone: the default one
     stream = await navigator.mediaDevices.getUserMedia({ audio });
   }
-  const { ctx } = sound;
+  const ctx = new AudioContext(); // the microphone's own rate; microphone.js makes 16 kHz of it
+  ctx.resume(); // Safari may start it paused
   await ctx.audioWorklet.addModule("microphone.js");
   const node = new AudioWorkletNode(ctx, "microphone");
   const gain = ctx.createGain();
@@ -1667,7 +1675,7 @@ async function micOpen() {
   node.port.onmessage = (event) => {
     if (sound && sound.held && sound.keyed && sound.ws.readyState === WebSocket.OPEN) sound.ws.send(event.data);
   };
-  sound.mic = { stream, node, gain, meter, source };
+  sound.mic = { ctx, stream, node, gain, meter, source };
   micDevices();
   micMeter();
   return sound.mic;
@@ -1675,11 +1683,12 @@ async function micOpen() {
 
 function micClose() {
   if (!sound || !sound.mic) return;
-  const { stream, source, node } = sound.mic;
+  const { ctx, stream, source, node } = sound.mic;
   stream.getTracks().forEach((t) => t.stop());
   source.disconnect();
   node.port.onmessage = null;
   node.disconnect();
+  ctx.close();
   sound.mic = null;
 }
 
