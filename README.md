@@ -178,6 +178,7 @@ After that the same address has:
   the Pi ends a transmission keyed in the browser.
 - **FT8 / FT4:** [see below](#ft8-and-ft4).
 - **Logbook:** [see below](#logbook).
+- **Antenna Genius** and **Antenna Meister:** the panel of your antenna switch, once you switch its [plugin](docs/GUIDE.md#plugins) on.
 - Under the gear **⚙**: **Status** (the connections, the sound and scope streams), **Logs** (kept over a restart),
   **Logbook settings**, and **Configuration** (radio and ports, network, Bluetooth, plugins, users and updates).
 

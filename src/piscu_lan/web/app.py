@@ -23,7 +23,7 @@ import time
 import tomllib
 import urllib.request
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from importlib.resources import files
 from pathlib import Path
@@ -95,6 +95,7 @@ STATIC = {
     "/logs.js": ("logs.js", "text/javascript; charset=utf-8"),
     "/logbook.js": ("logbook.js", "text/javascript; charset=utf-8"),
     "/plugins.js": ("plugins.js", "text/javascript; charset=utf-8"),
+    "/plugins.css": ("plugins.css", "text/css; charset=utf-8"),
     "/microphone.js": ("microphone.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
 }
@@ -219,7 +220,7 @@ class WebApp:
         self._syncing: asyncio.Task | None = None
         self.digi = Digi(lambda: self.server, hub=self.audio, rig=self._dial, log_=self.logbook, kept=folder / "digi.json", look_up=self.qrz.look_up)
         self.rig.on_yield = self.digi.give_way
-        self.plugins = Plugins(folder / "plugins.json", PLUGINS, self.rig.on_air, self.rig.frequency)
+        self.plugins = Plugins(folder / "plugins.json", PLUGINS, self.rig.on_air, self.rig.frequency, lambda: self.config.radio.port)
 
     @property
     def new(self) -> bool:
@@ -407,6 +408,7 @@ class WebApp:
         state["hotspot"] = self.hotspot.active
         if login:
             state["digi"] = self.digi.supported
+            state["plugins"] = self.plugins.active()
         return Response.json(state | ({"setup": self.setup} if self.new else {}))
 
     def update_waits(self) -> bool:
@@ -966,10 +968,40 @@ class WebApp:
 
     async def find_plugin(self, request: Request) -> Response:
         """The switches of a plugin's kind that are on the network."""
+        return Response.json({"found": await self._plugin(self.plugins.find(request.json().get("plugin")))})
+
+    async def _plugin(self, doing: Awaitable) -> object:
         try:
-            return Response.json({"found": await self.plugins.find(request.json().get("plugin"))})
+            return await doing
         except PluginError as exc:
             raise HttpError(409, str(exc)) from None
+        except OSError as exc:
+            raise HttpError(500, f"cannot save: {exc}") from None
+
+    async def plugin_panel(self, request: Request) -> Response:
+        form = request.json()
+        try:
+            return Response.json(self.plugins.panel(form.get("plugin"), form.get("after")))
+        except PluginError as exc:
+            raise HttpError(409, str(exc)) from None
+
+    async def plugin_act(self, request: Request) -> Response:
+        form = request.json()
+        await self._plugin(self.plugins.act(form.get("plugin"), form.get("do"), form.get("value")))
+        return await self.plugin_panel(request)
+
+    async def plugin_config(self, request: Request) -> Response:
+        return Response.json(await self._plugin(self.plugins.config(request.json().get("plugin"))))
+
+    async def plugin_options(self, request: Request) -> Response:
+        form = request.json()
+        await self._plugin(self.plugins.options(form.get("plugin"), form))
+        return await self.plugin_config(request)
+
+    async def plugin_write(self, request: Request) -> Response:
+        """Settings in the switch itself: first asked without "confirm", and then again with what the answer said."""
+        form = request.json()
+        return Response.json(await self._plugin(self.plugins.write(form.get("plugin"), form.get("part"), form.get("values"), form.get("confirm"))))
 
     # --------------------------------------------------------------- network
 
@@ -1262,6 +1294,11 @@ class WebApp:
         ("GET", "/api/plugins"): ("get_plugins", False),
         ("POST", "/api/plugins"): ("set_plugin", False),
         ("POST", "/api/plugins/find"): ("find_plugin", False),
+        ("POST", "/api/plugins/panel"): ("plugin_panel", False),
+        ("POST", "/api/plugins/do"): ("plugin_act", False),
+        ("POST", "/api/plugins/config"): ("plugin_config", False),
+        ("POST", "/api/plugins/options"): ("plugin_options", False),
+        ("POST", "/api/plugins/write"): ("plugin_write", False),
         ("GET", "/api/network"): ("get_network", False),
         ("GET", "/api/network/confirm"): ("network_confirm", False),
         ("POST", "/api/network/keep"): ("network_keep", False),

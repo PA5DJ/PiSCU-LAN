@@ -292,10 +292,6 @@ body { --on: light-dark(#96dc96, #3f8f4f); --key: light-dark(#f0f0f0, #2a3a3f); 
   color: var(--ink); font: 13px Arial, system-ui, sans-serif; font-weight: 400; white-space: nowrap; cursor: pointer; }
 .rc-key.on { background: var(--on); }
 .rc-key:disabled { opacity: .45; cursor: default; }
-.plugin-found { display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px; }
-.plugin-found:empty { display: none; }
-.plugin-status:empty { display: none; }
-.plugin-status.bad { color: var(--warn); }
 .rc select { display: block; width: 100%; max-width: none; min-height: 26px; margin: 0; padding: 1px 4px; border-radius: 0;
   font: 13px Arial, system-ui, sans-serif; border-color: var(--keyline); background: var(--key); }
 .rc select.on { background: var(--on); }

@@ -9,7 +9,7 @@ import pytest
 
 from piscu_lan.config import parse
 from piscu_lan.plugins import KINDS, PluginError, Plugins, manager
-from piscu_lan.plugins.base import Band, Plugin
+from piscu_lan.plugins.base import Plugin
 from piscu_lan.web import rig as web_rig
 
 from fake_switch import FakeMeister
@@ -53,7 +53,7 @@ class Broken(Plugin):
 
     async def run(self):
         Broken.runs += 1
-        self.antennas, self.receives, self.bands = {1: "One", 2: "Two"}, {2: 2}, {1: Band("20m", 14_000_000, 14_350_000)}
+        self.antennas = {1: "One", 2: "Two"}
         self.selected, self.connected = {1: 1, 2: 0}, True
         if Broken.runs == 1:
             raise ValueError("a mistake")
@@ -62,7 +62,11 @@ class Broken(Plugin):
         if Broken.runs > 3:
             await asyncio.Event().wait()
 
-    async def select(self, antenna):
+    def look(self, hz):
+        self.says = f"The radio is on {hz}."
+        return 2 if hz else None
+
+    async def do(self, wish):
         await asyncio.Event().wait()
 
 
@@ -79,7 +83,7 @@ def with_plugins(tmp_path, test, kinds=KINDS):
             await test(plugins)
         finally:
             await plugins.stop()
-        assert plugins._following is None and not plugins._tasks
+        assert plugins._following is None and not plugins._tasks and not plugins.switching
 
     asyncio.run(main())
 
@@ -156,7 +160,7 @@ def test_following_goes_on_after_a_mistake(tmp_path, monkeypatch):
         await plugins.change("broken", OFF | {"on": True, "host": "x"})
         await asyncio.sleep(0.1)
         plugins._frequency = lambda: 14_074_000
-        await until(lambda: "14.074" in plugins.running["broken"].status)
+        await until(lambda: "14074000" in plugins.running["broken"].status)
 
     with_plugins(tmp_path, test, {"broken": Broken})
 

@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="digi.css">
+<link rel="stylesheet" href="plugins.css">
 <link rel="stylesheet" href="logbook.css">
 <script src="theme.js"></script>
 </head>
@@ -669,9 +670,9 @@
 
   <section id="plugins" class="set" hidden>
     <h1>Plugins</h1>
-    <p>Extras that come with PiSCU-LAN. The antenna switch follows the radio: on another band it gets the antenna that you ticked for that band
-      in the switch. While the radio transmits, or does not say whether it does, the antenna stays as it is.</p>
-    <div id="plugin-list" class="frames"></div>
+    <p>Extras that come with PiSCU-LAN. One that you switch on gets its own page, in the menu at the top. The antenna switch follows the radio; while the
+      radio transmits, or does not say whether it does, nothing is switched.</p>
+    <div id="plugin-list"></div>
   </section>
 
   <section id="users" class="set" hidden>
@@ -749,6 +750,14 @@
         </div>
       </form>
     </dialog>
+<dialog id="plugin-confirm" class="log" aria-labelledby="plugin-confirm-title">
+  <form method="dialog">
+    <h2 id="plugin-confirm-title"></h2>
+    <ul id="plugin-confirm-list"></ul>
+    <p id="plugin-confirm-text" class="warning"></p>
+    <div class="log-keys"><button value="" autofocus>Cancel</button><button value="go" id="plugin-confirm-go" class="log-go"></button></div>
+  </form>
+</dialog>
 <dialog id="digi-setup" class="log" aria-labelledby="digi-setup-title">
   <h2 id="digi-setup-title">FT8 / FT4 settings</h2>
   <label class="digi-delay">TX delay <input type="number" id="digi-delay" min="200" max="500" step="10"> ms</label>

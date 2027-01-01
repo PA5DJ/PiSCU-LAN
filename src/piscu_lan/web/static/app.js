@@ -2288,7 +2288,8 @@ async function openPage() {
   const hash = hashPage(); // the scope is part of rig control
   settings = await api("settings");
   document.querySelector('nav a[href="#bluetooth"]').hidden = !settings.has_bluetooth;
-  const offered = PAGES.includes(hash) && (hash !== "bluetooth" || settings.has_bluetooth) && (hash !== "digi" || hasDigi);
+  const offered = PAGES.includes(hash) && (hash !== "bluetooth" || settings.has_bluetooth) && (hash !== "digi" || hasDigi) &&
+    (!$(hash)?.classList.contains("pl") || pluginOffered(hash));
   const page = offered ? hash : "home";
   show(page);
   if (page === "home") {
@@ -2307,6 +2308,7 @@ async function openPage() {
     if (page === "logs") await logsShow();
     if (page === "servers") await serversShow();
     if (page === "radio" && !$("log-panel").hidden) await logFold(true);
+    if (pluginOffered(page)) await pluginOpen(page);
   } else if (page === "settings") {
     $("saved").textContent = "";
     fill($("settings").querySelector("form"));
@@ -2503,6 +2505,7 @@ async function start() {
   homeVersion = state.version;
   hasDigi = Boolean(state.digi);
   for (const tile of document.querySelectorAll('.tile[href="#digi"]')) tile.hidden = !hasDigi;
+  pluginMenu(state.plugins ?? []);
   showUpdateWaits(Boolean(state.update));
   if (!state.login) {
     for (const element of document.querySelectorAll("#code .with-code")) element.hidden = state.setup !== "code";
