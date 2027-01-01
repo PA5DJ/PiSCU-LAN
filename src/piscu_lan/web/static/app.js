@@ -1562,7 +1562,7 @@ function rcShow() {
   $("rc").classList.toggle("busy", !control);
   scopeRun(Boolean(control));
   for (const canvas of scopePanes.flatMap((pane) => [pane.spectrum, pane.waterfall]))
-    canvas.title = control ? "Click to tune, scroll to step" : "";
+    canvas.title = control ? "Click to tune, drag or scroll to step" : "";
   const start = $("rc-start"), power = $("rc-power"), status = $("rc-status");
   start.textContent = control ? "Stop control" : "Start control";
   start.classList.toggle("on", Boolean(control));
@@ -1618,8 +1618,9 @@ function scopeRange(pane) {
   return !high && !rv("scope_mode", at) && span && f ? [f - span / 2, f + span / 2] : [low, high];
 }
 
-// A finger that swipes sideways over the scope tunes, as far as it moves over the picture. In CENTER the picture goes
-// along with the finger; in CURSOR and FIX it stands still, and the red line goes along. Up and down scrolls the page.
+// A finger that swipes sideways over the scope tunes, and so does dragging with the mouse, as far as it moves over the
+// picture. In CENTER the picture goes along with it; in CURSOR and FIX it stands still, and the red line goes along.
+// Up and down scrolls the page.
 let swipe = null; // { id, x, from, scale (hz per pixel), hz, sent, timer, moved }
 let swipeLast = { rx: 0, hz: 0, at: 0 }; // the next swipe goes on from here: the radio tells its frequency a moment later
 function swipeTune(pane) {
@@ -1628,7 +1629,7 @@ function swipeTune(pane) {
 }
 function swipeStart(event, pane) {
   if (event.isPrimary) swipe = null;
-  if (event.pointerType === "mouse" || !event.isPrimary || !rig || rcBusy()) return;
+  if (event.button || !event.isPrimary || !rig || rcBusy()) return;
   const [low, high] = scopeRange(pane), last = swipeLast.rx === pane.rx && performance.now() - swipeLast.at < 800;
   const from = last ? swipeLast.hz : rcFreq(pane.rx);
   if (!high || !from) return;
@@ -1639,9 +1640,12 @@ function swipeStart(event, pane) {
 function swipeMove(event, pane) {
   if (swipe?.id !== event.pointerId) return;
   if (!swipe.moved) {
-    if (Math.abs(event.clientX - swipe.x) < 10) return; // still a tap
+    const went = event.clientX - swipe.x, slack = event.pointerType === "mouse" ? 4 : 10;
+    if (Math.abs(went) < slack) return; // still a click or a tap
     swipe.moved = true;
-    swipe.x = event.clientX; // no jump
+    event.currentTarget.setPointerCapture(event.pointerId); // the mouse may leave the scope
+    event.currentTarget.classList.add("dragged");
+    swipe.x += Math.sign(went) * slack; // no jump
   }
   swipe.hz = Math.round((swipe.from + (event.clientX - swipe.x) * swipe.scale) / rcStep()) * rcStep();
   const mine = swipe;
@@ -1650,6 +1654,7 @@ function swipeMove(event, pane) {
 function swipeEnd(event, pane) {
   if (swipe?.id !== event.pointerId) return;
   clearTimeout(swipe.timer);
+  event.currentTarget.classList.remove("dragged");
   if (swipe.moved) {
     swipeTune(pane);
     swipeLast = { rx: pane.rx, hz: swipe.hz, at: performance.now() };

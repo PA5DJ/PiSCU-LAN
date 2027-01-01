@@ -224,6 +224,7 @@ main:has(> :is(#radio, #digi):not([hidden])) { max-width: 1600px; }
 #radio .spectrum { height: calc(140px * var(--scope, 1)); cursor: crosshair; }
 #radio .waterfall { height: calc(180px * var(--scope, 1)); cursor: crosshair; }
 #radio :is(.spectrum, .waterfall) { touch-action: pan-y pinch-zoom; } /* sideways is for tuning */
+#radio canvas.dragged { cursor: grabbing; }
 .scope-grip { display: grid; place-items: center; height: 14px; cursor: ns-resize; touch-action: none; user-select: none; }
 .scope-grip::before { content: ""; width: 56px; height: 4px; border-radius: 2px; background: var(--keyline); }
 .scope-grip:hover::before { background: var(--ink); }

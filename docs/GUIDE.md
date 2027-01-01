@@ -162,8 +162,8 @@ radio on or off (off asks first).
 FT8 / FT4, Logbook, the plugins, Logs and Logbook settings keep control and the sound going. Opening another page ends them, so that
 is asked first; you can also open it in a new tab.
 
-**Scope.** Click in the spectrum or the waterfall to tune there; the mouse wheel tunes in steps of **Step**. On a
-touch screen, swipe sideways over it to tune: in CENTER the picture goes along with your finger, in CURSOR and FIX the red line. The red
+**Scope.** Click in the spectrum or the waterfall to tune there; the mouse wheel tunes in steps of **Step**. Or drag
+sideways over it, with the mouse or a finger: in CENTER the picture goes along, in CURSOR and FIX the red line. The red
 line is where the radio is tuned, the grey band is the receive filter. **Span** and **CENTER** (CENTER, CURSOR or FIX)
 set the radio's own scope. Drag the bar under the scope for a higher or lower one; double-click it for the standard
 height. Each browser keeps its own. **⛶ Full screen** shows the panel alone on the whole screen, with the scope and waterfall
