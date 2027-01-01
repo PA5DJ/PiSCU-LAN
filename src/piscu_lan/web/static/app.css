@@ -354,7 +354,7 @@ body { --on: light-dark(#96dc96, #3f8f4f); --key: light-dark(#f0f0f0, #2a3a3f); 
 #rc-status { margin: 0; font-size: 14px; }
 #rc-status.warn { color: var(--warn); font-weight: 600; }
 
-.rc-tabs { display: none; }
+.rc-tabs, .rc .rc-vfo-phone { display: none; }
 /* MIC SET, EQ SET and VOX SET: a key with a window under it. */
 .rc-sets { margin-top: 2px; }
 .rc-pop > summary.rc-key { display: flex; align-items: center; justify-content: center; font-size: 12px; }
@@ -404,42 +404,54 @@ body { --on: light-dark(#96dc96, #3f8f4f); --key: light-dark(#f0f0f0, #2a3a3f); 
   header .theme select { font-size: 13px; min-height: 30px; }
   /* The PTT bar covers the lowest part of the screen: the page ends above it, and what is scrolled to stays clear of it. */
   html:has(#radio:not([hidden])) { --ptt: calc(65px + env(safe-area-inset-bottom)); scroll-padding-bottom: calc(var(--ptt) + 8px); }
-  main:has(> #radio:not([hidden])) { padding: 8px; }
-  body:has(#radio:not([hidden])) { padding-bottom: var(--ptt); }
-  /* Full screen scrolls by itself, and has the scope as high as the bar under it says. */
-  #radio:fullscreen { display: block; padding: 8px 8px calc(var(--ptt) + 8px); scroll-padding-bottom: calc(var(--ptt) + 8px); }
-  #radio:fullscreen > .scopes, #radio:fullscreen > .scopes.dual { display: block; min-height: 0; }
-  #radio:fullscreen .scope-frame:not([hidden]) { display: block; }
-  #radio:fullscreen .spectrum { height: calc(90px * var(--scope, 1)); min-height: 0; }
-  #radio:fullscreen .waterfall { height: calc(110px * var(--scope, 1)); min-height: 0; }
-  #radio:fullscreen .scope-grip { display: grid; }
+  body:has(#radio:not([hidden])) { display: flex; flex-direction: column; box-sizing: border-box; min-height: 100vh; min-height: 100dvh; padding-bottom: var(--ptt); }
+  main:has(> #radio:not([hidden])) { flex: 1; display: flex; flex-direction: column; box-sizing: border-box; width: 100%; margin: 0; padding: 8px; }
+  body:has(#radio:not([hidden])) > #credits { display: none; }
+  /* From the top: the control keys, the VFO, the tabs, and the group of the chosen tab. The scope takes all the height that is left. */
+  #radio:not([hidden]), #radio:fullscreen { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+  #radio:fullscreen { padding: 8px 8px calc(var(--ptt) + 8px); scroll-padding-bottom: calc(var(--ptt) + 8px); }
+  #radio > * { order: 3; flex: 0 0 auto; }
+  #radio > :is(.rc-control, .rc-mic) { order: 0; margin: 0; }
+  #radio > .rc { display: contents; }
+  #radio > .scopes, #radio:fullscreen > .scopes, #radio:fullscreen > .scopes.dual { flex: 1 1 0; display: flex; flex-direction: column; gap: 6px; min-height: 140px; }
+  #radio > .scopes.dual, #radio:fullscreen > .scopes.dual { min-height: 300px; }
+  #radio .scope-frame:not([hidden]) { flex: 1 1 0; min-height: 0; margin: 0; display: flex; flex-direction: column; }
+  #radio .spectrum, #radio:fullscreen .spectrum { flex: 2 1 0; height: auto; min-height: 40px; }
+  #radio .waterfall, #radio:fullscreen .waterfall { flex: 3 1 0; height: auto; min-height: 50px; }
+  #radio .axis { flex: none; }
+  #radio .scope-grip { display: none; }
+  #radio:not([data-tab="scope"]):has(.rc-tabs) > :is(.rc-scopebar, .scopes, #no-scope) { display: none; }
+  #radio:not([data-tab="log"]):has(.rc-tabs) > .log-fold { display: none; }
+  #radio:has(.rc-tabs):not([data-tab="rx"]) > #rc-volume-phone { display: none; }
+  #radio:has(#rc-start.on) #rc-status:not(.warn) { display: none; }
+  .log-fold { margin: 0; }
   #radio .rc-control { gap: 6px; padding: 6px; }
   #radio .rc-control .rc-key { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 4px 6px; }
   #radio .rc-control #rc-start { flex-grow: 1.7; } /* the longest labels: "Start control", "SOUND ON" */
   #radio .rc-control #rc-sound { flex-grow: 1.4; }
-  #radio .rc-volume { flex: 1 1 100%; order: 1; }
+  #radio .rc-volume { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; }
   #rc-status { order: 2; }
   #radio .rc-volume input { flex: 1; width: auto; }
   #rc-status { font-size: 13px; }
   #radio .rc-control #log-fold { flex: 0 0 auto; order: 2; margin-left: auto; }
-  .rc-scopebar { gap: 4px 8px; }
-  #radio .spectrum { height: calc(90px * var(--scope, 1)); }
-  #radio .waterfall { height: calc(110px * var(--scope, 1)); }
-  .scope-grip { height: 26px; }
+  .rc-scopebar { gap: 4px 8px; padding: 0; }
+  .rc-scopebar #rc-full { min-width: 40px; font-size: 18px; }
+  .rc-scopebar #rc-full span { display: none; }
   #radio:has(.rc-tabs) #log-fold { display: none; } /* the log is a tab */
   .rc { font-size: 14px; }
   .rc-row { display: contents; }
   .rc fieldset { order: 3; flex: none !important; }
   .rc fieldset:has(> .rc-key) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rc fieldset:has(.rc-vfo) { order: 1; }
-  .rc-tabs { order: 2; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; border-bottom: 2px solid var(--line); }
+  .rc-tabs { order: 2; display: grid; grid-template-columns: repeat(7, auto); gap: 0; border-bottom: 2px solid var(--line); }
   .rc-tabs button { min-height: 40px; padding: 6px 0; border: 0; border-radius: 0; background: none; color: var(--soft);
-    font: 600 14px system-ui, sans-serif; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+    font: 600 13px system-ui, sans-serif; border-bottom: 3px solid transparent; margin-bottom: -2px; }
   .rc-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--brand); }
   .rc[data-tab] fieldset:not([data-tab=""]) { display: none; }
-  .rc[data-tab="band"] fieldset[data-tab="band"], .rc[data-tab="rx"] fieldset[data-tab="rx"],
+  .rc[data-tab="band"] fieldset[data-tab="band"], .rc[data-tab="rx"] fieldset[data-tab="rx"], .rc[data-tab="filter"] fieldset[data-tab="filter"],
   .rc[data-tab="tx"] fieldset[data-tab="tx"], .rc[data-tab="meters"] fieldset[data-tab="meters"] { display: flex; }
-  .rc[data-tab="rx"] fieldset[data-tab="rx"]:has(> .rc-key), .rc[data-tab="tx"] fieldset[data-tab="tx"]:has(> .rc-key),
+  .rc[data-tab="rx"] fieldset[data-tab="rx"]:has(> .rc-key), .rc[data-tab="filter"] fieldset[data-tab="filter"]:has(> .rc-key),
+  .rc[data-tab="tx"] fieldset[data-tab="tx"]:has(> .rc-key),
   .rc[data-tab="band"] fieldset[data-tab="band"]:has(> .rc-key) { display: grid; }
   .rc-key, .rc select { min-height: 40px; font-size: 14px; }
   .rc-freq { font-size: 26px; padding: 4px; }

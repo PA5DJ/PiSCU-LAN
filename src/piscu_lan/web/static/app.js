@@ -1144,6 +1144,8 @@ function rcVfos() {
       rcKey("SPLIT", () => rcSend({ set: "split", value: rig.values.split ? 0 : 1 }), () => rig.values.split));
   }
   const frame = rcFrame("VFO", grid, keys);
+  keys.classList.add("rc-vfo-keys");
+  rcVfoFrame = frame;
   frame.style.flex = "2 1 340px";
   return frame;
 }
@@ -1445,14 +1447,14 @@ function rcPtt() {
   return rcEl("div", { className: "rc-ptt" }, rcEl("div", { className: "rc-rxtx" }, rx, tx), ptt);
 }
 
-const RC_TABS = { band: "Band", rx: "RX", tx: "TX", meters: "Meters", log: "Log" };
-const RC_TAB_FRAMES = { band: ["Band", "Mode"], rx: ["RF", "Receive", "Filter", "RIT/XIT"], tx: ["Transmit", "Duplex / Tone"], meters: ["Meters"], log: [] };
-const RC_PHONE = matchMedia("(max-width: 760px)"); // as in the CSS: here the groups are tabs, and so is the log
-let rcTabNow = "band";
+const RC_TABS = { scope: "Scope", band: "Band", rx: "RX", filter: "Filter", tx: "TX", meters: "Meters", log: "Log" };
+const RC_TAB_FRAMES = { scope: [], band: ["VFO keys", "Band", "Mode"], rx: ["RF", "Receive"], filter: ["Filter", "RIT/XIT"], tx: ["Transmit", "Duplex / Tone"], meters: ["Meters"], log: [] };
+const RC_PHONE = matchMedia("(max-width: 760px)"); // as in the CSS: here everything but the VFO is a tab
+let rcTabNow = "scope", rcVfoFrame = null;
 
 function rcTab(tab) {
   rcTabNow = tab;
-  $("rc").dataset.tab = tab;
+  $("rc").dataset.tab = $("radio").dataset.tab = tab;
   for (const b of $("rc").querySelectorAll(".rc-tabs button")) b.setAttribute("aria-selected", b.dataset.tab === tab);
 }
 
@@ -1460,13 +1462,28 @@ function rcTab(tab) {
 function rcTabPick(tab) {
   rcTab(tab);
   if ($("log-panel").hidden === (tab === "log")) logFold(tab === "log").catch(showError);
-  if (tab === "log") $("rc").querySelector(".rc-tabs").scrollIntoView({ block: "start" }); // the whole form in sight
+  if (tab === "log") $("rc").querySelector(".rc-tabs").scrollIntoView({ block: "start" }); // as much of the form as fits
+  else (document.fullscreenElement ?? document.scrollingElement).scrollTo(0, 0);
 }
 function rcTabLog() {
   if (RC_PHONE.matches && !$("log-panel").hidden) rcTab("log");
-  else rcTab(rcTabNow === "log" ? "band" : rcTabNow);
+  else rcTab(rcTabNow === "log" ? "scope" : rcTabNow);
 }
-RC_PHONE.addEventListener("change", () => { if (rig?.model) rcTabLog(); });
+// On a phone the volume is with the other sound on the RX tab, and the keys of the VFOs are on the Band tab.
+const rcVolume = $("rc-volume").parentElement;
+function rcPhone() {
+  if (RC_PHONE.matches) $("rc-volume-phone").append(rcVolume);
+  else $("rc-sound").after(rcVolume);
+  if (!rig?.model) return;
+  rcKeysPlace();
+  rcTabLog();
+}
+function rcKeysPlace() {
+  const keys = $("rc").querySelector(".rc-vfo-keys");
+  if (keys) (RC_PHONE.matches ? $("rc").querySelector(".rc-vfo-phone") : rcVfoFrame).append(keys);
+}
+RC_PHONE.addEventListener("change", rcPhone);
+addEventListener("DOMContentLoaded", rcPhone);
 
 // The bar under the scope: drag it, or use the arrow keys, for a higher or lower scope; twice on it is the standard
 // height. Kept in this browser, as a part of the standard height, which differs between a phone and a computer.
@@ -1512,6 +1529,8 @@ function rcBuild() {
   meters.style.flex = "2 1 260px";
   meters.classList.add("rc-meters");
   // On a phone the VFO stays on top and the other groups are tabs (CSS); the PTT sits at the bottom.
+  const phoneKeys = rcFrame("VFO keys");
+  phoneKeys.classList.add("rc-vfo-phone");
   const tabs = rcEl("div", { className: "rc-tabs", role: "tablist" });
   for (const [tab, label] of Object.entries(RC_TABS)) {
     const b = rcEl("button", { type: "button", role: "tab", textContent: label });
@@ -1521,12 +1540,13 @@ function rcBuild() {
   }
   $("rc").replaceChildren(
     tabs,
-    rcEl("div", { className: "rc-row" }, band, modes, rcVfos(), meters),
+    rcEl("div", { className: "rc-row" }, phoneKeys, band, modes, rcVfos(), meters),
     rcEl("div", { className: "rc-row" }, rcRf(), rcReceive(), rcTransmit(), rcFilter(), rcClarifier(), rcTone(), rcPtt()));
   for (const frame of $("rc").querySelectorAll("fieldset")) {
     const title = frame.querySelector("legend").textContent;
     frame.dataset.tab = Object.keys(RC_TABS).find((tab) => RC_TAB_FRAMES[tab].includes(title)) ?? "";
   }
+  rcKeysPlace();
   rcTabLog();
   rcScopeBar();
   const step = $("rc-step");
@@ -1950,7 +1970,7 @@ if (document.fullscreenEnabled) {
   full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $("radio").requestFullscreen()).catch(() => {});
   document.addEventListener("fullscreenchange", () => {
     const on = document.fullscreenElement === $("radio");
-    full.textContent = on ? "⛶ Exit full screen" : "⛶ Full screen";
+    full.querySelector("span").textContent = on ? " Exit full screen" : " Full screen"; // on a phone only the sign
     full.classList.toggle("on", on);
   });
 }

@@ -167,7 +167,7 @@ touch screen, swipe sideways over it to tune: in CENTER the picture goes along w
 line is where the radio is tuned, the grey band is the receive filter. **Span** and **CENTER** (CENTER, CURSOR or FIX)
 set the radio's own scope. Drag the bar under the scope for a higher or lower one; double-click it for the standard
 height. Each browser keeps its own. **⛶ Full screen** shows the panel alone on the whole screen, with the scope and waterfall
-as high as the screen allows (on a phone: as high as you dragged it); Esc leaves it. The iPhone has no full screen for a web page, so it has no such key.
+as high as the screen allows; Esc leaves it. The iPhone has no full screen for a web page, so it has no such key.
 
 **Sound.** **SOUND** plays the radio's sound in the browser, **Volume** sets how loud. **MIC** opens the microphone
 settings: which microphone, its gain and a level meter. **TEST** opens the microphone without transmitting: aim for
@@ -222,7 +222,8 @@ one above the other. Each has its own span and mode, and a click tunes that rece
 
 The panels for the FTDX101 and FT-710 follow Yaesu's CAT manuals and have not been tried on a real radio yet.
 
-On a phone the VFO stays at the top and the other groups are tabs: **Band**, **RX**, **TX**, **Meters** and **Log**.
+On a phone everything is under a tab: **Scope**, **Band**, **RX**, **Filter**, **TX**, **Meters** and **Log**. Only the control keys, the frequencies with
+the S meter, and the PTT at the bottom stay in sight. The scope fills its tab. **Volume** is under **RX**; the keys for the VFOs are under **Band**.
 
 #### Log a QSO
 
