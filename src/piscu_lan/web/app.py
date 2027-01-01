@@ -34,6 +34,8 @@ from ..config import Config, ConfigError, parse
 from ..hotspot import ADDRESS, INTERVAL, Hotspot
 from ..network import Network, NetworkError
 from ..protocol.messages import SCOPE_HIDDEN, SCOPE_LAYOUTS, SCOPE_ROW_LEN, ScopeRange, scope_af, scope_range, scope_vfo
+from ..plugins import KINDS as PLUGINS
+from ..plugins import PluginError, Plugins
 from ..probe import probe_radio
 from ..quietlog import NoRepeats
 from ..server.udp import ScuLanServer
@@ -92,6 +94,7 @@ STATIC = {
     "/servers.js": ("servers.js", "text/javascript; charset=utf-8"),
     "/logs.js": ("logs.js", "text/javascript; charset=utf-8"),
     "/logbook.js": ("logbook.js", "text/javascript; charset=utf-8"),
+    "/plugins.js": ("plugins.js", "text/javascript; charset=utf-8"),
     "/microphone.js": ("microphone.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
 }
@@ -216,6 +219,7 @@ class WebApp:
         self._syncing: asyncio.Task | None = None
         self.digi = Digi(lambda: self.server, hub=self.audio, rig=self._dial, log_=self.logbook, kept=folder / "digi.json", look_up=self.qrz.look_up)
         self.rig.on_yield = self.digi.give_way
+        self.plugins = Plugins(folder / "plugins.json", PLUGINS, self.rig.on_air)
 
     @property
     def new(self) -> bool:
@@ -263,6 +267,7 @@ class WebApp:
                 log.info("not set up yet: open the web interface within %d minutes after the start", web.setup_minutes)
         else:
             await self._start_server()
+        self.plugins.start()
         self._watching = asyncio.create_task(self._watch_updates(), name="update-check")
         self._hotspotting = asyncio.create_task(self._watch_network(), name="hotspot")
 
@@ -306,6 +311,7 @@ class WebApp:
         for ws in list(self.sockets):
             await ws.close(1001)
         await self.digi.close()
+        await self.plugins.stop()
         await asyncio.to_thread(self.logbook.close)
         await self._stop_server()
         logging.getLogger().removeHandler(self.log)
@@ -557,6 +563,8 @@ class WebApp:
             return "press Start control first"
         if self.config.audio.tx == "off":
             return "transmit audio is off: switch it on under Configuration, Radio and ports"
+        if self.plugins.switching:
+            return "the antenna is being switched"
         return ""
 
     def _dial(self) -> dict:
@@ -620,8 +628,8 @@ class WebApp:
         """The radio panel. Sends {"type": "hello", "model": ..., "values": ..., "user": ...,
         "control": ..., "swr": ..., "digi": whether this Pi can do FT8 and FT4} once, then {"type": "state", "values": what changed, "user": who else has the radio,
         "control": the web user who
-        started control, "" when the panel only shows, "swr": the SWR warning (RigLink.swr) or null} when
-        something changed.
+        started control, "" when the panel only shows, "swr": the SWR warning (RigLink.swr) or null,
+        "plugins": the antenna switches (Plugins.state)} when something changed.
         "asking": who wants to connect while the panel has the radio (RigLink.asking) or null, answered with
         {"set": "connection", "who": ..., "value": 1/0}.
         Takes {"set": "control", "value": 1/0} to start and stop control.
@@ -652,9 +660,10 @@ class WebApp:
             try:
                 sent = dict(self.rig.state.values)
                 user, control, swr, asking = self.rig.user, self.rig.controller, self.rig.swr, self.rig.asking
+                plugins = self.plugins.state()
                 await ws.send(json.dumps({"type": "hello", "model": self.rig.model.info(), "values": sent,
                                           "user": user, "control": control, "swr": swr, "asking": asking,
-                                          "digi": self.digi.supported}))
+                                          "plugins": plugins, "digi": self.digi.supported}))
                 while self._logged_in(request) and not listening.done():
                     try:
                         await asyncio.wait_for(ws.closed.wait(), RIG_PUSH)
@@ -663,12 +672,12 @@ class WebApp:
                         pass
                     now = self.rig.state.values
                     changed = {k: v for k, v in now.items() if sent.get(k) != v}
-                    who = (self.rig.user, self.rig.controller, self.rig.swr, self.rig.asking)
-                    if changed or who != (user, control, swr, asking):
+                    who = (self.rig.user, self.rig.controller, self.rig.swr, self.rig.asking, self.plugins.state())
+                    if changed or who != (user, control, swr, asking, plugins):
                         sent |= changed
-                        user, control, swr, asking = who
+                        user, control, swr, asking, plugins = who
                         await ws.send(json.dumps({"type": "state", "values": changed, "user": user,
-                                                  "control": control, "swr": swr, "asking": asking}))
+                                                  "control": control, "swr": swr, "asking": asking, "plugins": plugins}))
                 if not ws.closed.is_set():
                     await ws.close(4001, "log in first")
             finally:
@@ -940,6 +949,29 @@ class WebApp:
         self._save_logins()
         return self._log_in(you, request.secure) if you == name and change is settings.change_password else Response.json({})
 
+    # --------------------------------------------------------------- plugins
+
+    async def get_plugins(self, request: Request) -> Response:
+        return Response.json({"plugins": self.plugins.known()})
+
+    async def set_plugin(self, request: Request) -> Response:
+        form = request.json()
+        try:
+            await self.plugins.change(form.get("plugin"), form.get("on"), form.get("port"))
+        except PluginError as exc:
+            raise HttpError(400, str(exc)) from None
+        except OSError as exc:
+            raise HttpError(500, f"cannot save: {exc}") from None
+        return await self.get_plugins(request)
+
+    async def select_antenna(self, request: Request) -> Response:
+        form = request.json()
+        try:
+            await self.plugins.select(form.get("plugin"), form.get("antenna"))
+        except PluginError as exc:
+            raise HttpError(409, str(exc)) from None
+        return Response.json({})
+
     # --------------------------------------------------------------- network
 
     async def _net(self, do: Callable, *args: object) -> object:
@@ -1195,6 +1227,7 @@ class WebApp:
             await asyncio.to_thread(self.qrz.set_login, "", "")
             await asyncio.to_thread(self.servers.forget)
             await asyncio.to_thread(self.uploads.forget)
+            await self.plugins.forget()
             await asyncio.to_thread(self.logs.clear)
         log.warning("settings reset to the defaults by %s: the wizard is open, setup code %s", user or "the wizard", code)
         return Response.json({"code": code})
@@ -1227,6 +1260,9 @@ class WebApp:
         ("POST", "/api/users/add"): ("add_user", False),
         ("POST", "/api/users/password"): ("change_password", False),
         ("POST", "/api/users/remove"): ("remove_user", False),
+        ("GET", "/api/plugins"): ("get_plugins", False),
+        ("POST", "/api/plugins"): ("set_plugin", False),
+        ("POST", "/api/antenna"): ("select_antenna", False),
         ("GET", "/api/network"): ("get_network", False),
         ("GET", "/api/network/confirm"): ("network_confirm", False),
         ("POST", "/api/network/keep"): ("network_keep", False),

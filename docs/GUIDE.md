@@ -349,7 +349,7 @@ and the log since the start; older lines are under [Logs](#logs). **Restart the 
 
 ### Configuration
 
-Under the gear. All settings, each on its own tab: **Radio and ports**, **Network**, **Bluetooth**, **Users** and **Update**.
+Under the gear. All settings, each on its own tab: **Radio and ports**, **Network**, **Bluetooth**, **Plugins**, **Users** and **Update**.
 
 #### Radio and ports
 
@@ -398,6 +398,18 @@ first login.
 Only in the menu when the Pi has Bluetooth. Raspberry Pi OS keeps Bluetooth blocked until the Wi-Fi country
 is set; PiSCU-LAN unblocks it by itself. Gives a program the radio's CAT port as a serial port, without sound or scope. Switch it on, choose **Pair a
 new device** and compare the codes.
+
+#### Plugins
+
+Extras that come with PiSCU-LAN, off until you switch them on. Plugins of others cannot be loaded. For now there is one, the
+**Simulated antenna switch**: it shows how the Antenna panel works and switches nothing.
+
+Choose **Use this plugin** and the port of the switch that this radio is on, then **Save**. **Rig control** now has a panel **Antenna**, on a phone
+under **Band**. An antenna that the other port uses cannot be chosen. You do not need **Start control** for it.
+
+PiSCU-LAN asks the radio whether it transmits before it switches, and leaves the antenna as it is when the radio transmits or gives no answer. While
+another program has the radio, that depends on what this program asks the radio. It cannot prevent that someone keys the radio at the same moment, with a
+microphone or a key: for that, the PTT line has to go through the antenna switch.
 
 #### Users
 

@@ -448,6 +448,18 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
   `/run/piscu-lan/update`; a systemd path unit then runs the installer from GitHub.
 - No `rigctld`: the CAT channel is a plain tunnel, like on the real SCU-LAN10.
 
+### Plugins
+
+`plugins/` holds extras that come with the program; `KINDS` lists them and nothing is loaded from a file, because this program can key the
+transmitter and read the saved logins. `manager.py` keeps one task per plugin that is on, starts it again after a failure, and is the only way to
+a plugin. Settings are in `plugins.json` in the state folder, so an update keeps them and a change does not restart the radio server.
+
+- A plugin gets the number of its port and no access to the radio. It gives data; the page draws the panel (`static/plugins.js`).
+- Before a switch the manager waits for `RigLink.on_air()`: the radio's own answer to `TX;` and `AC;`, at most 1 s old. No answer means no
+  switching. With another client in control PiSCU-LAN asks nothing and only hears the answers to that client, so it may have to refuse.
+- While a switch is busy, PTT from the web and FT8 are refused. This does not cover the network client, Bluetooth or keying at the radio.
+- Still to come: the PA5DJ Antenna Meister, the 4O3A Antenna Genius, and following the band.
+
 ### Not built
 
 - Read-only SD card. The overlay file system of `raspi-config` would also throw away the settings

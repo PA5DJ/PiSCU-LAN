@@ -37,6 +37,7 @@
     <a href="#settings">Radio and ports</a>
     <a href="#network">Network</a>
     <a href="#bluetooth">Bluetooth</a>
+    <a href="#plugins">Plugins</a>
     <a href="#users">Users</a>
     <a href="#update">Update</a>
   </nav>
@@ -194,7 +195,7 @@
       <a class="tile" href="#settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11M19 17.5h1"/><circle cx="15" cy="6.5" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17.5" r="2"/></svg>
         <b>Configuration</b>
-        <span>Radio and ports, network, Bluetooth, users, updates</span>
+        <span>Radio and ports, network, Bluetooth, plugins, users, updates</span>
         <small id="tile-config" class="pill">–</small>
       </a>
     </div>
@@ -666,6 +667,13 @@
     </div>
   </section>
 
+  <section id="plugins" class="set" hidden>
+    <h1>Plugins</h1>
+    <p>Extras that come with PiSCU-LAN. An antenna switch gets a panel on <a href="#radio">Rig control</a>. While the radio transmits, or does not say
+      whether it does, PiSCU-LAN does not switch the antenna.</p>
+    <div id="plugin-list" class="frames"></div>
+  </section>
+
   <section id="users" class="set" hidden>
     <h1>Users</h1>
     <p>Each user can connect with the remote software and open this page. One can be connected at a time.</p>
@@ -883,6 +891,7 @@
 <script src="logs.js"></script>
 <script src="logbook.js"></script>
 <script src="servers.js"></script>
+<script src="plugins.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

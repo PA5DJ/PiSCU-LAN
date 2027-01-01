@@ -39,6 +39,8 @@ GROUP_PAUSE = 0.15
 READ_BACK = 0.25
 #: Switching on: PS1 wakes the radio's CAT, the second PS1 switches it on (CAT manuals: within 1-2 s).
 WAKE_PAUSE = 1.0
+#: Wait this long for the radio to say whether it transmits (s).
+ON_AIR_WAIT = 1.0
 
 
 class RigLink:
@@ -204,6 +206,34 @@ class RigLink:
     def _send(self, commands: list[str]) -> bool:
         server = self._server()
         return bool(commands) and server is not None and server.cat_from_web("".join(commands))
+
+    async def on_air(self) -> str:
+        """"" when the radio says now that it does not transmit, also not keyed at the radio itself; else why an
+        antenna cannot be switched. While another client has the radio this can only listen to the answers to its
+        questions; without one it is not known, and that is not good enough."""
+        server = self._server()
+        if server is None:
+            return "PiSCU-LAN is not running: finish the settings first"
+        if server.sessions.ptt.keyed:
+            return "the radio is transmitting"
+        heard, known = RigState(), asyncio.Event()
+
+        def listen(frame: str) -> None:
+            heard.feed(frame)
+            if "tx" in heard.values and (not asked or "tuner" in heard.values):
+                known.set()
+
+        asked = server.cat_from_web("AC;TX;")
+        server.cat_listeners.append(listen)
+        try:
+            await asyncio.wait_for(known.wait(), ON_AIR_WAIT)
+        except TimeoutError:
+            return "the radio does not say whether it transmits, so the antenna stays as it is"
+        finally:
+            server.cat_listeners.remove(listen)
+        if heard.values["tx"] or server.sessions.ptt.keyed:
+            return "the radio is transmitting"
+        return "the radio is tuning" if heard.values.get("tuner") == 2 else ""
 
     async def _poll(self) -> None:
         loop = asyncio.get_running_loop()

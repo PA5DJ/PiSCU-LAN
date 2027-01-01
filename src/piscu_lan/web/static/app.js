@@ -21,8 +21,8 @@ const FT710_MENU = [
   ["OPERATION SETTING, GENERAL: SCU-LAN10", "ON"],
 ];
 const BAUDS = [4800, 9600, 19200, 38400];
-const PAGES = ["home", "radio", "digi", "logbook", "logs", "servers", "status", "settings", "network", "bluetooth", "users", "update"];
-const CONFIG = ["settings", "network", "bluetooth", "users", "update"]; // the pages under Configuration
+const PAGES = ["home", "radio", "digi", "logbook", "logs", "servers", "status", "settings", "network", "bluetooth", "plugins", "users", "update"];
+const CONFIG = ["settings", "network", "bluetooth", "plugins", "users", "update"]; // the pages under Configuration
 // The 40-pin header, the same on every Pi with one, as in Raspberry Pi's documentation.
 const PINOUT = [null, "3V3", "5V", "GPIO 2", "5V", "GPIO 3", "GND", "GPIO 4", "GPIO 14", "GND", "GPIO 15",
   "GPIO 17", "GPIO 18", "GPIO 27", "GND", "GPIO 22", "GPIO 23", "3V3", "GPIO 24", "GPIO 10", "GND", "GPIO 9", "GPIO 25",
@@ -816,7 +816,8 @@ function rigConnect() {
   ws.onmessage = (event) => {
     const m = JSON.parse(event.data);
     if (m.type === "hello") {
-      rig = { model: m.model, values: m.values, user: m.user, control: m.control, swr: m.swr, asking: m.asking };
+      rig = { model: m.model, values: m.values, user: m.user, control: m.control, swr: m.swr, asking: m.asking, plugins: m.plugins };
+      pluginsDrawn = "";
       rcBuild();
     } else if (m.type === "state" && rig) {
       Object.assign(rig.values, m.values);
@@ -824,6 +825,7 @@ function rigConnect() {
       rig.control = m.control;
       rig.swr = m.swr;
       rig.asking = m.asking;
+      rig.plugins = m.plugins;
     } else if (m.type === "error") {
       showError(new Error(m.text));
       clearTimeout(rcErrorTimer);
@@ -1458,6 +1460,7 @@ function rcBuild() {
   $("rc").replaceChildren(
     tabs,
     rcEl("div", { className: "rc-row" }, band, modes, rcVfos(), meters),
+    rcEl("div", { className: "rc-row", id: "rc-plugins", hidden: true }),
     rcEl("div", { className: "rc-row" }, rcRf(), rcReceive(), rcTransmit(), rcFilter(), rcClarifier(), rcTone(), rcPtt()));
   for (const frame of $("rc").querySelectorAll("fieldset")) {
     const title = frame.querySelector("legend").textContent;
@@ -1494,6 +1497,7 @@ function rcShow() {
   if (rig.user && sound) soundStop();
   rcAsk();
   for (const view of rigViews) view();
+  pluginsDraw();
   rcSwrShow();
   digiRig();
   logRig();
@@ -2321,6 +2325,8 @@ async function openPage() {
   } else if (page === "bluetooth") {
     fill($("bt-form"));
     await bluetooth();
+  } else if (page === "plugins") {
+    await pluginsShow();
   } else if (page === "users") {
     await users();
   } else {

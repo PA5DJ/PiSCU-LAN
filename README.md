@@ -179,7 +179,7 @@ After that the same address has:
 - **FT8 / FT4:** [see below](#ft8-and-ft4).
 - **Logbook:** [see below](#logbook).
 - Under the gear **⚙**: **Status** (the connections, the sound and scope streams), **Logs** (kept over a restart),
-  **Logbook settings**, and **Configuration** (radio and ports, network, Bluetooth, users and updates).
+  **Logbook settings**, and **Configuration** (radio and ports, network, Bluetooth, plugins, users and updates).
 
 While someone operates the radio in the browser and the remote software wants to connect, the page asks whether to accept.
 After that PiSCU-LAN only works as an SCU-LAN10 until you start control again.
