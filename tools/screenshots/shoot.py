@@ -9,6 +9,7 @@ Needs Playwright (pip install playwright) and Microsoft Edge or Chrome. From the
     python tools/screenshots/shoot.py --browser chrome
     python tools/screenshots/shoot.py --only rig      # only the pictures of rig control
     python tools/screenshots/shoot.py --only log      # only those of FT8, the logbook and the logs
+    python tools/screenshots/shoot.py --only plugins
 """
 
 import argparse
@@ -45,7 +46,8 @@ def wait_for_server(server: subprocess.Popen) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--browser", default="msedge", help="msedge or chrome")
-    ap.add_argument("--only", choices=["pages", "rig", "log"], help="only the pictures of the wizard and the pages, of rig control, or of FT8 and the logbook")
+    ap.add_argument("--only", choices=["pages", "rig", "log", "plugins"],
+                    help="only the pictures of the wizard and the pages, of rig control, of FT8 and the logbook, or of the plugins")
     args = ap.parse_args()
     if args.only in (None, "pages"):
         run(args.browser, shoot_all)
@@ -54,11 +56,13 @@ def main() -> None:
         run(args.browser, shoot_two_scopes, "FTDX101MP")
     if args.only in (None, "log"):
         run(args.browser, shoot_log, "FTDX10")
+    if args.only in (None, "plugins"):
+        run(args.browser, shoot_plugins, "FTDX10", "plugins")
 
 
-def run(channel: str, shoot, *model: str) -> None:
+def run(channel: str, shoot, *how: str) -> None:
     with tempfile.TemporaryDirectory() as work:
-        server = subprocess.Popen([str(PYTHON), str(HERE / "serve.py"), work, *model], cwd=ROOT)
+        server = subprocess.Popen([str(PYTHON), str(HERE / "serve.py"), work, *how], cwd=ROOT)
         try:
             wait_for_server(server)
             with sync_playwright() as pw:
@@ -137,6 +141,10 @@ def shoot_log(page) -> None:
     page.goto(URL + "#logbook")
     page.locator("#log-rows tr", has_text="K9XYZ").wait_for()
     shot(page, "logbook.png")
+    page.locator("#log-rows tr", has_text="G0AAA").click(button="right")
+    page.locator("#log-context").wait_for()
+    shot(page, "logbook-menu.png", full=False)
+    page.keyboard.press("Escape")
     page.locator("#log-file").click()
     page.locator("#log-sql").click()
     page.locator("#log-sql-books", has_text="466 QSOs").wait_for()
@@ -156,6 +164,24 @@ def shoot_log(page) -> None:
     page.goto(URL + "#logs")
     page.locator("#logs-rows tr").first.wait_for()
     shot(page, "logs.png")
+
+
+def shoot_plugins(page) -> None:
+    """The list of plugins, and the page of an antenna switch."""
+    start_control(page, 1080, 800, wait=0)
+    page.goto(URL + "#meister")
+    page.locator("#meister .pl-state", has_text="Antenna OK").wait_for()
+    page.locator('#meister button.on[data-port="1"]').wait_for()
+    shot(page, "plugin-meister.png")
+    page.locator("#meister .pl-tabs button", has_text="Settings").click()
+    page.locator("#meister .pl-parts button", has_text="Antennas").click()
+    page.locator("#meister .pl-masks").wait_for()
+    shot(page, "plugin-antennas.png")
+    page.locator("#rc-start").evaluate("(key) => key.click()")  # leaving the radio's pages asks otherwise
+    page.wait_for_timeout(1000)
+    page.goto(URL + "#plugins")
+    page.locator("#plugin-status-meister.good").wait_for()
+    shot(page, "plugins.png")
 
 
 def shoot_two_scopes(page) -> None:

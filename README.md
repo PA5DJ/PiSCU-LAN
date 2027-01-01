@@ -5,7 +5,8 @@ An open replacement for the Yaesu **SCU-LAN10** network interface, built on a Ra
 The Pi connects to the radio (FTDX10, FTDX101D/MP or FT-710) by USB and speaks
 the same UDP protocol on the network as the real SCU-LAN10. The existing Yaesu remote software
 therefore works unchanged, with CAT, RX/TX audio and the spectrum scope. The radio can also be operated
-from a web browser, without any other software: with scope and sound, FT8 and FT4, and a logbook.
+from a web browser, without any other software: with scope and sound, FT8 and FT4, and a logbook. An Antenna Genius or
+Antenna Meister can follow the radio.
 
 > [!IMPORTANT]
 > **PiSCU-LAN needs a Raspberry Pi 3, 4, 5 or Zero 2 W** with the 64-bit Raspberry Pi OS. All four
@@ -17,7 +18,7 @@ from a web browser, without any other software: with scope and sound, FT8 and FT
 
 ## Status
 
-All planned parts are built. This is what has been tested up to 31 December 2026:
+All planned parts are built. This is what has been tested up to 1 January 2027:
 
 - ✅ works on a real radio
 - 🧪 tested with the simulated radio only
@@ -66,6 +67,10 @@ These parts do not depend on the radio:
 | Making a new network logbook on the server | ❌ tried with a stand-in server only |
 | Uploading QSOs to QRZ.com, Club Log, eQSL.cc and HRDLog.net | ✅ |
 | Reporting to PSK Reporter | ❌ |
+| Antenna Meister: the connection, choosing an antenna and SWAP | ✅ |
+| Antenna Meister: following the radio in AUTOMATIC, and writing its settings | ❌ tried with a stand-in switch only |
+| Antenna Genius | ❌ tried with a stand-in switch only |
+| BCD controller for the band | ❌ tried with a stand-in only |
 
 Which Raspberry Pi was tested with what is under [Which Raspberry Pi?](#which-raspberry-pi)
 
@@ -84,6 +89,7 @@ architecture and the open questions.
 - **FT8 and FT4:** the Pi decodes and makes the signals itself, with the programs of WSJT-X; the browser only shows
   the page. A trial, for a Pi 4 or later.
 - **Logbook:** for QSOs in every mode, on the Pi or shared with ShackAssistant through a database server.
+- **Plugins:** control of a 4O3A Antenna Genius or a PA5DJ Antenna Meister, which then follows the radio's band.
 - **Software:** Python/asyncio daemon with four UDP channels (CTRL, CAT, AUDIO, SCOPE) and a web
   interface.
 
@@ -178,7 +184,7 @@ After that the same address has:
   the Pi ends a transmission keyed in the browser.
 - **FT8 / FT4:** [see below](#ft8-and-ft4).
 - **Logbook:** [see below](#logbook).
-- **Antenna Genius** and **Antenna Meister:** the panel of your antenna switch, once you switch its [plugin](docs/GUIDE.md#plugins) on.
+- **Antenna Genius** and **Antenna Meister:** only when you switched them on, [see below](#plugins).
 - Under the gear **⚙**: **Status** (the connections, the sound and scope streams), **Logs** (kept over a restart),
   **Logbook settings**, and **Configuration** (radio and ports, network, Bluetooth, plugins, users and updates).
 
@@ -237,9 +243,25 @@ let FT8 do it.
 - **Network Logbook:** work in the logbooks that ShackAssistant keeps on a MySQL or MariaDB server, from the Pi and
   your computers together. The Pi keeps a copy, so you can go on when the server is away; what waits goes there later.
   Contest logbooks can only be used in ShackAssistant.
+- **Edit** one QSO with all its fields, or many at once, and keep track of QSL cards. The right mouse button opens a menu with all of it.
 - **Look up** a callsign at QRZ.com, with your own login. All details need QRZ's XML subscription.
 - **Uploads** to QRZ.com (paid subscription), Club Log, eQSL.cc and HRDLog.net, right after logging. All are off until
-  you fill them in. The Pi only uploads what is logged on the Pi, not what you import or what was logged before.
+  you fill them in. By itself the Pi only uploads what is logged on the Pi, not what you import or what was logged before. Those
+  QSOs you can choose in the list and send by hand.
+
+#### Plugins
+
+![The page of the Antenna Meister: AUTOMATIC, SWAP and the antennas of both ports](docs/images/plugin-meister.png)
+
+Extras that come with PiSCU-LAN, switched on under **Configuration**, **Plugins**. There are two, each for an antenna switch on your
+network: the **Antenna Genius** of 4O3A and the **Antenna Meister** of PA5DJ.
+
+- In **AUTOMATIC** the antenna follows the radio's band, also without a web page open. In **MANUAL** you choose it on the page.
+- The bands, antennas and failsafe can be set on the page too, and a BCD controller on a USB port of the Pi can switch a filter or amplifier.
+- PiSCU-LAN switches nothing while the radio transmits, or does not say whether it does. Let the PTT line go through the antenna switch all the
+  same: see the [guide](docs/GUIDE.md#plugins) for what PiSCU-LAN cannot prevent.
+
+### The USB cable
 
 The radio's USB cable provides:
 
@@ -370,6 +392,7 @@ The parts:
   browser's PTT.
 - **Logbook** in `web/logbook.py` (SQLite), with ShackAssistant's database in `web/shackassistant.py` and the uploads in
   `web/upload.py`. Another program's database can be added in `web/servers.py`.
+- **Plugins** in `plugins/`: the antenna switches. They come with the program; nothing is loaded from elsewhere.
 - **Web interface, installer and SD card image**, tested automatically on 64-bit ARM Linux.
 
 At the first transmission, check that the log says "transmitting". If it does not, the PTT safety does
@@ -439,9 +462,10 @@ the Pi itself, which keeps the link private but does not prove to a browser whic
 shows the fingerprint to compare). The login is shared by both, so choose a password you use nowhere else. Leave SSH off when you do not need it,
 and change its first password `pisculan` at once (the Pi asks for that).
 
-The logins for QRZ.com, the uploads and the database server are kept on the Pi, in files that only its service can read. The web
+The logins for QRZ.com, the uploads, the database server and an antenna switch are kept on the Pi, in files that only its service can read. The web
 interface never shows them again, but whoever has the SD card can read them. For ShackAssistant's logbooks the upload logins
-are on the database server. The connection to that server is not encrypted: use it on your own network or through a VPN only.
+are on the database server. The connections to that server and to
+an antenna switch are not encrypted: use them on your own network or through a VPN only.
 
 ## Disclaimer
 

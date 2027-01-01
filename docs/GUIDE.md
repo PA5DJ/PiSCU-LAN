@@ -134,7 +134,7 @@ The README has a table of [what has been tested](../README.md#status).
 
 ## 6. The web interface
 
-The menu has **Home**, **Rig control**, **FT8 / FT4** (on a Pi 4 or later) and **Logbook**. The gear **⚙** opens **Status**,
+The menu has **Home**, **Rig control**, **FT8 / FT4** (on a Pi 4 or later), **Logbook**, and each [plugin](#plugins) that is on. The gear **⚙** opens **Status**,
 **Logs**, **Logbook settings**, **Configuration** and **Log out**. On a phone the menu is behind the ☰ key.
 
 **Theme** chooses the colours: as the system, light, light grey, dark, slate, night (red) or high contrast. A
@@ -159,7 +159,7 @@ seconds without an answer, control, sound and FT8/FT4 in the browser stop and Pi
 program may have given up by then: connect again. The sound comes on with **Start control**. **POWER** switches the
 radio on or off (off asks first).
 
-FT8 / FT4, Logbook, Logs and Logbook settings keep control and the sound going. Opening another page ends them, so that
+FT8 / FT4, Logbook, the plugins, Logs and Logbook settings keep control and the sound going. Opening another page ends them, so that
 is asked first; you can also open it in a new tab.
 
 **Scope.** Click in the spectrum or the waterfall to tune there; the mouse wheel tunes in steps of **Step**. The red
@@ -279,7 +279,7 @@ decodes to that public website, with your callsign and locator. It is off until 
 
 ![The logbook page](images/logbook.png)
 
-The QSOs in the logbook in use. Click a heading to sort, a QSO to select it for **Edit QSO** and **Delete QSO**. The first time the
+The QSOs in the logbook in use. Click a heading to sort, and a QSO to choose it. The boxes in front, or Ctrl or Shift with a click, choose more. The first time the
 page asks for a name, callsign and locator to make a logbook.
 
 - **File, Local:** make, load or remove a logbook on the Pi, for example one for each callsign.
@@ -291,6 +291,19 @@ page asks for a name, callsign and locator to make a logbook.
   those for the time of the QSO.
 
 ![The window to export a logbook, with the choice of format](images/logbook-export.png)
+
+**Changing QSOs.** **Edit QSO** has all the fields of ShackAssistant, among them contest, satellite, parks and islands, and the QSL
+card. With more QSOs chosen it is **Bulk Edit**: only the fields with a tick are changed, in all of them. A tick with an empty field empties it.
+
+**The right mouse button** on a QSO opens a menu for the chosen QSOs:
+
+![The menu for a QSO](images/logbook-menu.png)
+
+- **Quick Confirm Received** and **Quick Confirm Sent:** a QSL card, with how it came or went.
+- **SWL Card Received…:** only in a logbook of ShackAssistant.
+- **Update DXCC Information** and, with a [QRZ login](#logbook-settings), the name or the station from QRZ.com. These write over what is there.
+- **Upload to…:** sends them to a service that is on under [Uploads](#uploads), also QSOs that were logged before.
+- **Edit**, **Export to ADIF…** and **Delete**, for the chosen QSOs only.
 
 #### Network Logbook
 
@@ -317,8 +330,8 @@ the logbooks of all your servers.
 | eQSL.cc | your password, and the QTH nickname if you have more than one |
 | HRDLog.net | your upload code |
 
-The Pi only uploads what is logged on the Pi: not what you import, nor what was logged before you switched a service on. Without internet the
-QSOs wait. When a service refuses a QSO or the login, the logbook page says so, with **Try again** and **Skip**.
+By itself the Pi only uploads what is logged on the Pi: not what you import, nor what was logged before you switched a service on. Those you can
+send with the right mouse button in the list. Without internet the QSOs wait. When a service refuses a QSO or the login, the logbook page says so, with **Try again** and **Skip**.
 Does another program upload the same QSOs? Then leave the service off here.
 
 ### Logbook settings
@@ -401,6 +414,8 @@ new device** and compare the codes.
 
 #### Plugins
 
+![The plugins, each with its switch](images/plugins.png)
+
 Extras that come with PiSCU-LAN, off until you switch them on. Plugins of others cannot be loaded. There are two, for an antenna switch:
 
 - **Antenna Genius**, of 4O3A.
@@ -410,6 +425,8 @@ Each has a row with a switch, what it does now, and the **Settings of the connec
 **It asks for a password** if the switch has one, choose the port that this radio is on, and **Save**. A plugin that is on has its own page, in the menu at the top and
 on the home page. Going there does not end rig control.
 
+![The page of the Antenna Meister](images/plugin-meister.png)
+
 The page works as Station Manager:
 
 - **Control.** The connection, the frequency of the radio, the state of the antenna, and the two ports with their antennas. The port of this radio is orange and the
@@ -418,6 +435,9 @@ The page works as Station Manager:
 - **SWAP A↔B** (Antenna Meister) changes the antennas of the two ports over and puts both on MANUAL. It also moves the radio on the other port.
 - **Settings.** The name, bands and antennas, and for the Antenna Meister the band outputs, a slave and the failsafe; for the Antenna Genius the in-band port and band protection.
   These are in the switch itself. So PiSCU-LAN first shows what will change, and only writes it when you agree.
+
+  ![The bands that each antenna is for](images/plugin-antennas.png)
+
 - **Failsafe.** The antenna to use when the other port has yours, or outside the bands. The Antenna Meister does this itself. For the Antenna Genius PiSCU-LAN does it,
   as Station Manager does.
 - **BCD controller.** The one of Station Manager, on a USB port of the Pi: it gets the band as a number from 0 to 15.
@@ -456,7 +476,11 @@ The Pi asks GitHub every 6 hours. When a newer version is ready, **Update** in t
 
 A Pi follows the branch it was installed from: `main`, or a test branch such as `rig-control` when its image was
 made from that branch. Its updates then come from that branch, until the branch is gone from GitHub; after that
-from `main` again.
+from `main` again. To go to `main` yourself, log in with [SSH](#network) and run the installer once more:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/PA5DJ/PiSCU-LAN/main/deploy/install.sh | sudo PISCU_BRANCH=main bash
+```
 
 ## 7. If something does not work
 
@@ -479,6 +503,8 @@ from `main` again.
 | FT8 transmits without power | Press **Set DATA MOD to USB** if the page shows it, and turn **TX audio** up |
 | QSOs are not uploaded | The logbook page and **Logs**, **Uploads** say why |
 | The database server refuses the login | The account must be allowed to log in from the Pi's address, not only from your computer's |
+| The antenna does not follow the radio | Look at the page of the plugin: it must say AUTOMATIC and connected, with the right port. The line under **Antenna status** says what it waits for |
+| The antenna switch is not found or refuses | Type its address under **Configuration**, **Plugins**, and tick **It asks for a password** if it has one |
 | A page looks wrong after an update | Reload it with Ctrl+F5: a page left open keeps the old version |
 
 For the scope there is a test on the Pi itself. It should show about 25 frames per second:

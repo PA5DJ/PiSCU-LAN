@@ -3,10 +3,10 @@
 Runs on any computer: the parts that need a Raspberry Pi (the Pi model, the network, Bluetooth,
 SSH, updates) answer with fixed example values. Started by shoot.py; by hand:
 
-    .venv/bin/python tools/screenshots/serve.py WORKDIR [MODEL]
+    .venv/bin/python tools/screenshots/serve.py WORKDIR [MODEL [plugins]]
 
 With a MODEL, such as FTDX101MP, it is already set up for that radio: no wizard, and a login of its own
-(ACCOUNT below), for this example server only.
+(ACCOUNT below), for this example server only. With "plugins" it also has an antenna switch.
 """
 
 import asyncio
@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 
 import ft8  # noqa: E402
+from fake_switch import FakeMeister  # noqa: E402
 from sql_server import Database, Server  # noqa: E402
 
 from piscu_lan import clock, detect, settings, ssh
@@ -164,6 +165,18 @@ def example_logbook(app: WebApp) -> None:
     app.logbook.load("".join(map(adif, QSOS)))
 
 
+async def example_switch(app: WebApp) -> None:
+    """An Antenna Meister, for the plugins."""
+    switch = FakeMeister()
+    switch.names = dict(enumerate(("160m", "Dipole_80/40", "Beam", "Vertical", "Loop", "6m_Yagi", "-", "Dummy_load"), 1))
+    switch.tx = switch.rx = {1: 1 << 1, 2: 1 << 2 | 1 << 4, 3: 1 << 6 | 1 << 8, 4: 1 << 4 | 1 << 6, 5: 1 << 2}
+    switch.bands[6][0] = "20m"
+    switch.selected = {1: 3, 2: 2}
+    await switch.start()
+    app.example_switch = switch
+    await app.plugins.change("meister", {"on": True, "host": "127.0.0.1", "tcp": switch.port})
+
+
 class ExampleScope(SimulatedScope):
     """The simulated picture with what a radio's frame tells besides: the range (20 kHz CENTER around
     the filter, USB) and an audio spectrum with a 1000 Hz tone, for each receiver."""
@@ -247,7 +260,7 @@ class ExampleApp(WebApp):
         return Response.json({})
 
 
-async def main(workdir: Path, model: str = "") -> None:
+async def main(workdir: Path, model: str = "", plugins: str = "") -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
     path = workdir / "piscu-lan.toml"
     account = '\n[radio]\nmodel = "%s"\n\n[[account]]\nusername = "%s"\npassword = "%s"\n\n[audio]\ntx = "alsa"\n' % (model, *ACCOUNT)
@@ -258,6 +271,8 @@ async def main(workdir: Path, model: str = "") -> None:
     await app.start()
     if model:
         example_logbook(app)
+    if plugins:
+        await example_switch(app)
     try:
         await asyncio.Event().wait()
     finally:
@@ -265,4 +280,4 @@ async def main(workdir: Path, model: str = "") -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main(Path(sys.argv[1]), *sys.argv[2:3]))
+    asyncio.run(main(Path(sys.argv[1]), *sys.argv[2:4]))
