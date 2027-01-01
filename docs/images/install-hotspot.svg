@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 250" width="900" height="250" role="img" aria-label="Without a network cable: join the Wi-Fi network PiSCU-LAN-xxxx, password pisculan, and open 10.42.0.1" font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<rect x="1" y="1" width="898" height="248" rx="12" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<rect x="24" y="24" width="400" height="202" rx="8" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<text x="46" y="58" font-size="19" font-weight="700" fill="#16323a" text-anchor="start">Wi-Fi</text>
+<path d="M24 74H424M24 124H424M24 174H424" fill="none" stroke="#c5d3d6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="46" y="106" font-size="17" font-weight="600" fill="#16323a" text-anchor="start">PiSCU-LAN-xxxx</text>
+<text x="46" y="156" font-size="15.5" font-weight="400" fill="#5a6f75" text-anchor="start">Password</text>
+<text x="140" y="156" font-size="17" font-weight="600" fill="#16323a" text-anchor="start" font-family="Consolas, Menlo, monospace">pisculan</text>
+<text x="46" y="206" font-size="15.5" font-weight="400" fill="#5a6f75" text-anchor="start">No internet? Stay connected.</text>
+<rect x="27" y="75" width="394" height="48" rx="9" fill="none" stroke="#d02020" stroke-width="3.5"/>
+<circle cx="392" cy="99" r="15" fill="#d02020"/><text x="392" y="105" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+<circle cx="392" cy="149" r="15" fill="#d02020"/><text x="392" y="155" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+<path d="M442 125h22m-8-8l8 8l-8 8" fill="none" stroke="#0b5563" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="482" y="24" width="394" height="202" rx="8" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<path d="M482 70V32a8 8 0 0 1 8-8H868a8 8 0 0 1 8 8V70z" fill="#e6f0f2"/>
+<rect x="498" y="32" width="362" height="30" rx="15" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<text x="518" y="53" font-size="16" font-weight="600" fill="#16323a" text-anchor="start" font-family="Consolas, Menlo, monospace">http://10.42.0.1</text>
+<circle cx="842" cy="47" r="15" fill="#d02020"/><text x="842" y="53" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+<text x="679" y="128" font-size="18" font-weight="700" fill="#16323a" text-anchor="middle">The wizard opens.</text>
+<text x="679" y="156" font-size="15.5" font-weight="400" fill="#5a6f75" text-anchor="middle">Add your own Wi-Fi in step 4.</text>
+</svg>

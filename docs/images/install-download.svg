@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 312" width="900" height="312" role="img" aria-label="The release page on GitHub: choose the file that ends in .img.xz, under Assets" font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<rect x="1" y="1" width="898" height="310" rx="12" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<rect x="20" y="18" width="860" height="38" rx="19" fill="#e6f0f2" stroke="none" stroke-width="1.5"/>
+<text x="40" y="43" font-size="15.5" font-weight="400" fill="#16323a" text-anchor="start">github.com/PA5DJ/PiSCU-LAN/releases</text>
+<text x="30" y="92" font-size="22" font-weight="700" fill="#16323a" text-anchor="start">PiSCU-LAN, SD card image</text>
+<text x="30" y="128" font-size="17" font-weight="600" fill="#16323a" text-anchor="start">▾ Assets</text>
+<rect x="30" y="142" width="840" height="148" rx="8" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<path d="M30 191H870M30 240H870" fill="none" stroke="#c5d3d6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="52" y="173" font-size="17" font-weight="600" fill="#0969da" text-anchor="start">piscu-lan-….img.xz</text>
+<text x="850" y="173" font-size="15" font-weight="400" fill="#5a6f75" text-anchor="end">about 570 MB</text>
+<text x="52" y="222" font-size="17" font-weight="400" fill="#0969da" text-anchor="start">piscu-lan-….img.xz.sha256</text>
+<text x="850" y="222" font-size="15" font-weight="400" fill="#5a6f75" text-anchor="end">only to check the download</text>
+<text x="52" y="271" font-size="17" font-weight="400" fill="#0969da" text-anchor="start">Source code (zip)</text>
+<text x="850" y="271" font-size="15" font-weight="400" fill="#5a6f75" text-anchor="end">not this one</text>
+<rect x="37" y="144" width="200" height="45" rx="9" fill="none" stroke="#d02020" stroke-width="3.5"/>
+<circle cx="262" cy="167" r="15" fill="#d02020"/><text x="262" y="173" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+</svg>

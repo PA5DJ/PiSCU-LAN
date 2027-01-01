@@ -12,6 +12,13 @@ Antenna Meister can follow the radio.
 > **PiSCU-LAN needs a Raspberry Pi 3, 4, 5 or Zero 2 W** with the 64-bit Raspberry Pi OS. All four
 > have been tried, and the wiring is the same on each: [which Pi](#which-raspberry-pi).
 
+## 👉 [Start here: install it step by step](docs/INSTALL.md)
+
+[![Four steps: download, write the SD card, connect, open in the browser](docs/images/install-overview.svg)](docs/INSTALL.md)
+
+> [!WARNING]
+> **FT8 and FT4 need a Pi 4 or Pi 5.** A Pi 3 or Zero 2 W is good enough for the basics, but not for FT8 and FT4.
+
 **[Guide with pictures](docs/GUIDE.md):** wiring, installation, the wizard and every page.
 
 **[No browser warning, and PiSCU-LAN as an app](docs/CERTIFICATE.md):** the steps with pictures.
@@ -124,52 +131,20 @@ slower and have less memory than a Pi 5. [FT8 and FT4](#ft8-and-ft4) need a Pi 4
 
 ## Install
 
-You need a [Raspberry Pi 3, 4, 5 or Zero 2 W](#which-raspberry-pi). There are two ways; both end in the same wizard in your browser.
+**[Step by step, with pictures](docs/INSTALL.md):** from an empty SD card to the radio in your browser. In short:
 
-### With the SD card image
+| | |
+|---|---|
+| **1. Download** | the [image](https://github.com/PA5DJ/PiSCU-LAN/releases) (`piscu-lan-….img.xz`) and [Raspberry Pi Imager](https://www.raspberrypi.com/software/) |
+| **2. Write the card** | in Imager: **Use custom**, at the bottom of the list |
+| **3. Connect** | SD card, network cable, radio, and the power last. Wait two minutes |
+| **4. Open** | <http://piscu-lan.local>, within 30 minutes |
 
-1. Download `piscu-lan-….img.xz` from the [releases](https://github.com/PA5DJ/PiSCU-LAN/releases), if
-   there is one yet.
-2. Write it to an SD card (8 GB or larger) with [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
-   choose **Use custom** as the operating system. One image serves every Pi.
-3. Put the card in the Pi, connect it to your router **with a cable**, connect the radio and switch
-   both on. Wait two minutes. No cable, or a Zero 2 W? See [Without a network cable](#without-a-network-cable).
-4. Open <http://piscu-lan.local> in a browser, or the Pi's address from your router's device list.
-   The Pi sends the browser on to HTTPS with a certificate of its own, so the browser warns once
-   ("not private" or "not secure"): choose to continue. The status page shows the certificate's
-   SHA-256 fingerprint if you want to check it is this Pi's.
+No network cable, or a Zero 2 W? The Pi makes [a Wi-Fi network of its own](docs/INSTALL.md#without-a-network-cable). There is also an installer for
+[an existing Raspberry Pi OS](docs/INSTALL.md#on-an-existing-raspberry-pi-os).
 
-The image has no setup code, so do this within 30 minutes after switching the Pi on. After that the
-wizard stays closed until the Pi starts again. Wi-Fi can be set in the wizard.
-
-Imager offers no OS customisation (user, SSH, Wi-Fi) for a custom image, and PiSCU-LAN does not need
-it. For a terminal on the Pi, switch on SSH in the web interface under **Network**, then log in with
-`ssh pi@piscu-lan.local`, password `pisculan`, which you must change at the first login. A screen on the
-Pi may ask for a new user; you can ignore it.
-
-#### Without a network cable
-
-A few minutes after it starts without a network, the Pi makes a Wi-Fi network of its own.
-
-1. Join `PiSCU-LAN-xxxx` with a phone or computer, password `pisculan`. If the phone says that this network
-   has no internet, stay connected.
-2. Open <http://10.42.0.1>, continue past the browser's warning and go through the wizard. In step 4, set the country and add your own Wi-Fi network.
-3. The hotspot goes away. Join your own Wi-Fi again and open <http://piscu-lan.local>. If the Pi could not join,
-   for example because of a wrong password, the hotspot comes back and the page says why.
-
-The password is the same for everybody, so somebody nearby could get to the wizard before you. To prevent that,
-make a text file `piscu-lan-hotspot.txt` on the SD card's `bootfs` partition with a password of your own (8 to 63
-characters) before the first start.
-
-### On an existing Raspberry Pi OS
-
-This needs the 64-bit version; Lite is enough. Log in on the Pi and run:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/PA5DJ/PiSCU-LAN/main/deploy/install.sh | sudo bash
-```
-
-At the end it shows a web address and a setup code. Open the address in a browser.
+For a terminal on the Pi, switch on SSH in the web interface under **Network**, then log in with
+`ssh pi@piscu-lan.local`, password `pisculan`, which you must change at the first login.
 
 ### The web interface
 

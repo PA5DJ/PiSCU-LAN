@@ -14,7 +14,7 @@ The pictures were made with a simulated radio and example addresses. Yours will 
 
 ## 1. What you need
 
-- Raspberry Pi 5, or a Pi 3, 4 or Zero 2 W ([which Pi](../README.md#which-raspberry-pi)), with its own power supply (Pi 5: 5 V, 5 A) and an SD card of 8 GB or larger
+- Raspberry Pi 5 or 4, or for the basics **without FT8 and FT4** a Pi 3 or Zero 2 W ([which Pi](../README.md#which-raspberry-pi)), with its own power supply (Pi 5: 5 V, 5 A) and an SD card of 8 GB or larger
 - USB A-B cable to the radio
 - Network cable to your router
 - For the scope of an FTDX10 or FTDX101: a 13-pin DIN plug, two 470 Ω resistors and four wires
@@ -39,20 +39,8 @@ A table of all 13 pins is in the [README](../README.md#wiring-the-13-pin-acc-soc
 
 ## 3. Install PiSCU-LAN
 
-**With the SD card image,** if there is one in the [releases](https://github.com/PA5DJ/PiSCU-LAN/releases):
-write it to the card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/) (**Use custom**), put
-the card in the Pi and connect the network cable. Switch on the radio and the Pi, and wait two minutes. One
-image serves every Pi. Imager offers no OS customisation for it, and you need none: SSH can be switched on
-later under [Network](#network). Without a network cable, as on a Zero 2 W, the Pi makes a
-[Wi-Fi hotspot](../README.md#without-a-network-cable) after a few minutes.
-
-**On an existing 64-bit Raspberry Pi OS:** log in on the Pi and run
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/PA5DJ/PiSCU-LAN/main/deploy/install.sh | sudo bash
-```
-
-It ends with a web address and a setup code.
+**[Step by step, with pictures](INSTALL.md):** downloading, writing the SD card, and the first start, with or without a network cable. It also has the
+installer for an existing Raspberry Pi OS.
 
 ## 4. The wizard
 

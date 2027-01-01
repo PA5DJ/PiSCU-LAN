@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 390" width="900" height="390" role="img" aria-label="Imager, Storage: choose the SD card, then Next" font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<rect x="1" y="1" width="898" height="388" rx="12" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<path d="M1 44V13a12 12 0 0 1 12-12H887a12 12 0 0 1 12 12V44z" fill="#e6f0f2"/>
+<text x="20" y="29" font-size="15" font-weight="400" fill="#16323a" text-anchor="start">Raspberry Pi Imager</text>
+<text x="880" y="29" font-size="16" font-weight="400" fill="#5a6f75" text-anchor="end">–   □   ×</text>
+<text x="28" y="80" font-size="17" font-weight="700" fill="#b3153f" text-anchor="start">Setup steps</text>
+<path d="M232 64V370" fill="none" stroke="#c5d3d6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="36" y="120" font-size="16" font-weight="400" fill="#5a6f75" text-anchor="start">Device</text>
+<text x="36" y="164" font-size="16" font-weight="400" fill="#5a6f75" text-anchor="start">OS</text>
+<rect x="22" y="184" width="192" height="36" rx="5" fill="#b3153f" stroke="none" stroke-width="1.5"/>
+<text x="36" y="208" font-size="16" font-weight="600" fill="#fff" text-anchor="start">Storage</text>
+<text x="36" y="252" font-size="16" font-weight="400" fill="#a9b4b7" text-anchor="start">Customisation</text>
+<text x="36" y="296" font-size="16" font-weight="400" fill="#5a6f75" text-anchor="start">Writing</text>
+<text x="36" y="340" font-size="16" font-weight="400" fill="#5a6f75" text-anchor="start">Done</text>
+<text x="260" y="88" font-size="24" font-weight="700" fill="#16323a" text-anchor="start">Select your storage device</text>
+<rect x="260" y="108" width="612" height="56" rx="8" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/><text x="282" y="132" font-size="17" font-weight="600" fill="#16323a" text-anchor="start">SD card reader</text><text x="282" y="153" font-size="14.5" font-weight="400" fill="#5a6f75" text-anchor="start">32 GB   ·   the size tells you that it is your card</text>
+<rect x="255" y="103" width="622" height="66" rx="9" fill="none" stroke="#d02020" stroke-width="3.5"/>
+<circle cx="842" cy="136" r="15" fill="#d02020"/><text x="842" y="142" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+<g transform="translate(0 0) scale(0.001)"><path d="M0 6a6 6 0 0 1 6-6h36l18 18v58a6 6 0 0 1-6 6H6a6 6 0 0 1-6-6z" fill="#0b5563"/><rect x="8" y="8" width="5" height="14" rx="1" fill="#f2c14e" stroke="none" stroke-width="1.5"/><rect x="17" y="8" width="5" height="14" rx="1" fill="#f2c14e" stroke="none" stroke-width="1.5"/><rect x="26" y="8" width="5" height="14" rx="1" fill="#f2c14e" stroke="none" stroke-width="1.5"/><rect x="35" y="8" width="5" height="14" rx="1" fill="#f2c14e" stroke="none" stroke-width="1.5"/><rect x="8" y="36" width="44" height="36" rx="4" fill="#fff" stroke="none" stroke-width="1.5"/><text x="30" y="59" font-size="17" font-weight="700" fill="#0b5563" text-anchor="middle">SD</text></g>
+<rect x="260" y="186" width="612" height="62" rx="8" fill="#fdeeee" stroke="#eab4b4" stroke-width="1.5"/>
+<text x="282" y="212" font-size="16" font-weight="700" fill="#d02020" text-anchor="start">Everything on this card will be erased.</text>
+<text x="282" y="235" font-size="14.5" font-weight="400" fill="#16323a" text-anchor="start">Not sure which one it is? Take the card out, see which line goes away, and put it back.</text>
+<rect x="260" y="272" width="20" height="20" rx="4" fill="#b3153f" stroke="none" stroke-width="1.5"/>
+<path d="M265 282l4 4l7-8" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="292" y="288" font-size="15.5" font-weight="400" fill="#16323a" text-anchor="start">Exclude system drives</text>
+<text x="452" y="288" font-size="14.5" font-weight="400" fill="#5a6f75" text-anchor="start">leave this on</text>
+<rect x="762" y="334" width="110" height="38" rx="5" fill="#b3153f" stroke="none" stroke-width="1.5"/><text x="817.0" y="359" font-size="15" font-weight="600" fill="#fff" text-anchor="middle">NEXT</text><rect x="757" y="329" width="120" height="48" rx="9" fill="none" stroke="#d02020" stroke-width="3.5"/><circle cx="734" cy="353" r="15" fill="#d02020"/><text x="734" y="359" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+</svg>
