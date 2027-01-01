@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 910 300" width="910" height="300" role="img" aria-label="Chrome on Linux: open chrome://certificate-manager, Installed by you, Trusted certificates, Import" font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<rect x="1" y="1" width="908" height="298" rx="12" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<rect x="1" y="1" width="908" height="298" rx="12" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<rect x="20" y="18" width="870" height="38" rx="19" fill="#e6f0f2" stroke="none" stroke-width="1.5"/>
+<text x="40" y="43" font-size="15.5" font-weight="400" fill="#16323a" text-anchor="start" font-family="Consolas, Menlo, monospace">chrome://certificate-manager/localcerts/usercerts</text>
+<circle cx="866" cy="37" r="15" fill="#d02020"/><text x="866" y="43" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+<text x="30" y="96" font-size="20" font-weight="700" fill="#16323a" text-anchor="start">Installed by you</text>
+<rect x="30" y="116" width="850" height="54" rx="8" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<text x="50" y="149" font-size="16" font-weight="600" fill="#16323a" text-anchor="start">Trusted certificates</text>
+<rect x="770" y="126" width="92" height="34" rx="17" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<text x="816" y="148" font-size="14.5" font-weight="600" fill="#0a66d8" text-anchor="middle">Import</text>
+<rect x="765" y="121" width="102" height="44" rx="9" fill="none" stroke="#d02020" stroke-width="3.5"/>
+<circle cx="742" cy="143" r="15" fill="#d02020"/><text x="742" y="149" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+<rect x="30" y="178" width="850" height="46" rx="8" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<text x="50" y="207" font-size="15.5" font-weight="400" fill="#5a6f75" text-anchor="start">Intermediate certificates</text>
+<text x="842" y="207" font-size="14.5" font-weight="400" fill="#5a6f75" text-anchor="end">not this one</text>
+<text x="30" y="262" font-size="16" font-weight="600" fill="#16323a" text-anchor="start">Then choose piscu-lan.crt.</text>
+<circle cx="246" cy="256" r="15" fill="#d02020"/><text x="246" y="262" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+</svg>

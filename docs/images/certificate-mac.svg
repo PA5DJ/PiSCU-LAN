@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 910 346" width="910" height="346" role="img" aria-label="Mac: drag the file into Keychain Access, login; double-click the certificate, open Trust, and choose Always Trust" font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<rect x="1" y="1" width="908" height="344" rx="12" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<rect x="20" y="20" width="420" height="270" rx="10" fill="#fff" stroke="#7d8b90" stroke-width="2"/><path d="M21 56V30a9 9 0 0 1 9-9h400a9 9 0 0 1 9 9v26z" fill="#e6f0f2"/><text x="230.0" y="45" font-size="15" font-weight="700" fill="#16323a" text-anchor="middle">Keychain Access</text>
+<circle cx="38" cy="39" r="6" fill="#ff5f57"/><circle cx="56" cy="39" r="6" fill="#febc2e"/><circle cx="74" cy="39" r="6" fill="#28c840"/>
+<path d="M21 57h120v232H31a10 10 0 0 1-10-10z" fill="#e6f0f2"/>
+<text x="36" y="86" font-size="12.5" font-weight="700" fill="#5a6f75" text-anchor="start">Keychains</text>
+<rect x="30" y="98" width="102" height="30" rx="5" fill="#0b5563" stroke="none" stroke-width="1.5"/>
+<text x="44" y="118" font-size="15" font-weight="600" fill="#fff" text-anchor="start">login</text>
+<rect x="25" y="93" width="112" height="40" rx="9" fill="none" stroke="#d02020" stroke-width="3.5"/>
+<circle cx="81" cy="156" r="15" fill="#d02020"/><text x="81" y="162" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+<text x="44" y="196" font-size="15" font-weight="400" fill="#5a6f75" text-anchor="start">System</text>
+<rect x="166" y="96" width="248" height="80" rx="8" fill="#fbfcfc" stroke="#c5d3d6" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="290" y="128" font-size="16" font-weight="600" fill="#16323a" text-anchor="middle">piscu-lan.crt</text>
+<text x="290" y="152" font-size="14" font-weight="400" fill="#5a6f75" text-anchor="middle">drag it here from Downloads</text>
+<circle cx="166" cy="96" r="15" fill="#d02020"/><text x="166" y="102" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+<rect x="160" y="214" width="260" height="36" rx="6" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<text x="174" y="237" font-size="15" font-weight="600" fill="#16323a" text-anchor="start">PiSCU-LAN piscu-lan</text>
+<rect x="155" y="209" width="270" height="46" rx="9" fill="none" stroke="#d02020" stroke-width="3.5"/>
+<circle cx="398" cy="232" r="15" fill="#d02020"/><text x="398" y="238" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+<text x="290" y="278" font-size="14" font-weight="400" fill="#5a6f75" text-anchor="middle">Double-click it.</text>
+<rect x="468" y="20" width="422" height="270" rx="10" fill="#fff" stroke="#7d8b90" stroke-width="2"/><path d="M469 56V30a9 9 0 0 1 9-9h402a9 9 0 0 1 9 9v26z" fill="#e6f0f2"/><text x="679.0" y="45" font-size="15" font-weight="700" fill="#16323a" text-anchor="middle">PiSCU-LAN piscu-lan</text>
+<circle cx="486" cy="39" r="6" fill="#ff5f57"/><circle cx="504" cy="39" r="6" fill="#febc2e"/><circle cx="522" cy="39" r="6" fill="#28c840"/>
+<text x="490" y="96" font-size="16" font-weight="700" fill="#16323a" text-anchor="start">▾  Trust</text>
+<rect x="479" y="71" width="96" height="40" rx="9" fill="none" stroke="#d02020" stroke-width="3.5"/>
+<circle cx="598" cy="91" r="15" fill="#d02020"/><text x="598" y="97" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+<text x="490" y="146" font-size="14.5" font-weight="400" fill="#16323a" text-anchor="start">When using this certificate:</text>
+<rect x="690" y="126" width="180" height="32" rx="6" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<text x="702" y="147" font-size="14.5" font-weight="600" fill="#16323a" text-anchor="start">Always Trust</text>
+<text x="858" y="147" font-size="14" font-weight="400" fill="#5a6f75" text-anchor="end">⌄</text>
+<rect x="685" y="121" width="190" height="42" rx="9" fill="none" stroke="#d02020" stroke-width="3.5"/>
+<circle cx="780" cy="186" r="15" fill="#d02020"/><text x="780" y="192" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">5</text>
+<text x="490" y="230" font-size="15" font-weight="600" fill="#16323a" text-anchor="start">Then close this window.</text>
+<text x="490" y="254" font-size="14" font-weight="400" fill="#5a6f75" text-anchor="start">Your Mac may ask for your password.</text>
+<text x="230" y="322" font-size="14" font-weight="600" fill="#16323a" text-anchor="middle">Keychain Access: search for it with Spotlight (⌘ Space)</text>
+<text x="679" y="322" font-size="14" font-weight="600" fill="#16323a" text-anchor="middle">Always Trust</text>
+</svg>

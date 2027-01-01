@@ -388,7 +388,7 @@ again. With saved Wi-Fi networks, and nobody on the hotspot, it goes away for a 
 ##### Without the browser's warning, and as an app
 
 The Pi makes its certificate itself, so a browser warns about it and does not offer to install PiSCU-LAN as an app. You can leave that as it is:
-everything works. If you want it otherwise, follow **[the steps with pictures for Windows](CERTIFICATE.md)**. In short, go to **Configuration**,
+everything works. If you want it otherwise, follow **[the steps with pictures for each device](CERTIFICATE.md)**. In short, go to **Configuration**,
 **Network** and, in this order:
 
 1. Choose **Make the certificate**. The page shows when it was made. Nothing else changes yet.
@@ -401,7 +401,7 @@ Chrome and Edge then offer to install the app: with the key **Install PiSCU-LAN 
 - The certificate can only be used for this Pi: its name and the address it had. The key it was signed with is thrown away.
 - A device on which you did not install it warns once more, as it did the first time.
 - It is valid for a little over two years. Make and install a new one before that, or when the Pi gets another name.
-- Only Windows has been tried, with Chrome and Edge. Firefox has a list of certificates of its own.
+- Only Windows has been tried, with Chrome and Edge. Firefox on Windows and Mac normally uses the same list of certificates.
 - To undo it on Windows: open **Manage user certificates**, **Trusted Root Certification Authorities**, **Certificates**, and delete
   **PiSCU-LAN** with the name of your Pi.
 

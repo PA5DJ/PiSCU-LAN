@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 910 250" width="910" height="250" role="img" aria-label="Firefox on Windows and Mac: under Certificates, let Firefox trust third-party root certificates you install" font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<rect x="1" y="1" width="908" height="248" rx="12" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<rect x="20" y="20" width="870" height="210" rx="10" fill="#fff" stroke="#7d8b90" stroke-width="2"/><path d="M21 56V30a9 9 0 0 1 9-9h850a9 9 0 0 1 9 9v26z" fill="#e6f0f2"/><text x="455.0" y="45" font-size="15" font-weight="700" fill="#16323a" text-anchor="middle">Firefox</text>
+<text x="46" y="92" font-size="15.5" font-weight="600" fill="#16323a" text-anchor="start">Settings   ›   Privacy &amp; Security   ›   Certificates</text>
+<circle cx="470" cy="87" r="15" fill="#d02020"/><text x="470" y="93" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+<rect x="46" y="118" width="818" height="48" rx="8" fill="#fff" stroke="#c5d3d6" stroke-width="1.5"/>
+<rect x="60" y="132" width="20" height="20" rx="4" fill="#0a66d8" stroke="none" stroke-width="1.5"/>
+<path d="M65 142l4 4l7-8" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="92" y="148" font-size="15.5" font-weight="600" fill="#16323a" text-anchor="start">Allow Firefox to automatically trust third-party root certificates you install</text>
+<rect x="41" y="113" width="828" height="58" rx="9" fill="none" stroke="#d02020" stroke-width="3.5"/>
+<circle cx="838" cy="142" r="15" fill="#d02020"/><text x="838" y="148" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+<text x="46" y="202" font-size="14.5" font-weight="400" fill="#5a6f75" text-anchor="start">This is normally on already. Then it uses what you installed in Windows or on the Mac.</text>
+</svg>
