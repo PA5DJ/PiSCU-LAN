@@ -594,6 +594,22 @@ def test_wiring_follows_the_pi(tmp_path, monkeypatch):
     with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n')
 
 
+def test_the_page_can_be_an_app_with_its_own_icon(tmp_path):
+    async def test(app, browser, path):
+        page = (await browser("/"))[1].decode()
+        for link in ("icon.svg", "icons/icon-full.png", "app.webmanifest"):
+            assert f'href="{link}"' in page
+        assert (await browser("/icon.svg"))[1].startswith(b"<svg")
+        status, head, body = await browser.raw(b"GET /app.webmanifest HTTP/1.1\r\nHost: pi\r\n\r\n")  # a browser asks for it without a login
+        assert status == 200 and "application/manifest+json" in head
+        for icon in json.loads(body)["icons"]:
+            status, png = await browser("/" + icon["src"])
+            assert status == 200 and png.startswith(b"\x89PNG\r\n\x1a\n")
+            assert "x".join(str(int.from_bytes(png[at : at + 4], "big")) for at in (16, 20)) == icon["sizes"]
+
+    with_app(tmp_path, test, "")
+
+
 def test_page_knows_every_step_of_the_installer():
     steps = re.findall(r'^ +step (\d+) "(.+)"$', (ROOT / "deploy/install.sh").read_text("utf-8"), re.M)
     percents = [int(n) for n, _ in steps]

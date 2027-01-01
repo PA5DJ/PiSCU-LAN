@@ -140,6 +140,10 @@ The menu has **Home**, **Rig control**, **FT8 / FT4** (on a Pi 4 or later), **Lo
 **Theme** chooses the colours: as the system, light, light grey, dark, slate, night (red) or high contrast. A
 browser stays logged in for 30 days.
 
+**On the desktop or home screen.** PiSCU-LAN has an icon for a shortcut: in Chrome or Edge look in the menu for a shortcut or for installing the site,
+on an iPhone or iPad choose **Share**, **Add to Home Screen**. Browsers do not offer the full installation as an app, because the Pi makes its
+certificate itself.
+
 ### Home
 
 ![Home page: radio, connection, transmitter and version, and a tile for each part](images/home.png)

@@ -25,7 +25,7 @@ piscu-acc-dump = "piscu_lan.scope.acc_pio:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"piscu_lan.web" = ["static/*"]
+"piscu_lan.web" = ["static/*", "static/icons/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

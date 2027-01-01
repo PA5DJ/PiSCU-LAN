@@ -448,6 +448,12 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
   `/run/piscu-lan/update`; a systemd path unit then runs the installer from GitHub.
 - No `rigctld`: the CAT channel is a plain tunnel, like on the real SCU-LAN10.
 
+### Icon and app
+
+`app.webmanifest` and the icons (drawn by `tools/icon/make.py`) make the page an installable web app, without a service worker. Edge accepts it on localhost,
+but not with a self-signed certificate after clicking past the warning (measured January 2027). Do not advise to trust the Pi's certificate on a computer:
+it is a CA certificate, so whoever has the Pi's key could then pose as any website there. That would need a certificate that can do less.
+
 ### Plugins
 
 `plugins/` holds extras that come with the program; `KINDS` lists them and nothing is loaded from a file, because this program can key the
