@@ -2446,6 +2446,19 @@ function showCertificate({ possible, used, new: made }) {
 }
 
 $("cert-make").onclick = () => run($("cert-make"), async () => showCertificate(await api("certificate", { do: "make" })));
+// The page fetches the file itself: Chrome's own downloads refuse the Pi's certificate, also after the operator accepted it.
+// Safari gets the plain link: an iPhone only offers to install the certificate when it comes from there.
+$("cert-file").onclick = (event) => {
+  if ("standalone" in navigator) return;
+  event.preventDefault();
+  run($("cert-file"), async () => {
+    const response = await fetch("/piscu-lan.crt");
+    if (!response.ok) throw new Error((await response.json()).error);
+    const url = URL.createObjectURL(new Blob([await response.arrayBuffer()], { type: "application/x-x509-ca-cert" }));
+    rcEl("a", { href: url, download: "piscu-lan.crt" }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  });
+};
 $("cert-use").onclick = () => run($("cert-use"), async () => {
   if (!confirm("Did you install the certificate on this device? If not, the browser warns about this page again.")) return;
   showCertificate(await api("certificate", { do: "use" }));
