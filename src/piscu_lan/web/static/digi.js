@@ -305,7 +305,7 @@ function digiSteps() {
   if (!box.children.length) {
     for (let step = 1; step <= 6; step++) {
       const next = rcEl("button", { type: "button", className: "rc-key", textContent: DIGI_STEPS[step] });
-      const field = rcEl("input", { type: "text", maxLength: 37, autocomplete: "off", spellcheck: false });
+      const field = rcEl("input", { type: "text", maxLength: 37, enterKeyHint: "done", autocomplete: "off", spellcheck: false });
       const apply = rcEl("button", { type: "button", className: "rc-key" });
       const write = (text, take) => {
         text = text.toUpperCase().trim().replace(/\s+/g, " ");
@@ -534,6 +534,7 @@ addEventListener("DOMContentLoaded", () => {
 
   for (const [id, name] of [["digi-dx", "dx"], ["digi-grid", "dx_grid"], ["digi-sent", "sent"], ["digi-cqwho", "cq"], ["digi-free", "free"]]) {
     $(id).onchange = () => digiSet({ [name]: $(id).value });
+    $(id).enterKeyHint = "done";
     $(id).onkeydown = (event) => { if (event.key === "Enter") $(id).blur(); };
   }
   $("digi-first").onchange = () => { digiSet({ first: $("digi-first").value === "1" }); $("digi-first").blur(); };

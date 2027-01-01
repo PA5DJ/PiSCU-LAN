@@ -977,13 +977,19 @@ function rcWheelTune(event, key, from, vfo, rx) {
 
 // One VFO: its name, its frequency (type it, or turn the wheel over it), and the S meter.
 function rcVfo(label, key, vfo, rx, selected) {
-  const field = rcEl("input", { className: "rc-freq", inputMode: "decimal", autocomplete: "off" });
+  const field = rcEl("input", { className: "rc-freq", inputMode: "decimal", enterKeyHint: "go", autocomplete: "off" });
+  let typed = false;
+  const tune = () => { if (typed) rcTune(rcParse(field.value), vfo, rx); typed = false; };
   field.setAttribute("aria-label", `${label} frequency`);
-  field.onfocus = () => field.select();
+  field.onfocus = () => { typed = false; field.select(); };
+  field.oninput = () => { typed = true; };
   field.onkeydown = (event) => {
-    if (event.key === "Enter") { rcTune(rcParse(field.value), vfo, rx); field.blur(); }
-    if (event.key === "Escape") field.blur();
+    if (event.key === "Enter") { tune(); field.blur(); }
+    if (event.key === "Escape") { typed = false; field.blur(); }
   };
+  // The number keys of a phone can lack Enter, as on an iPhone: there, leaving the field tunes too. Not when only the
+  // app is left: the field then stays the active one.
+  field.onblur = () => { if (document.activeElement !== field && matchMedia("(pointer: coarse)").matches) tune(); };
   field.onwheel = (event) => rcWheelTune(event, key, rv(key), vfo, rx);
   rigViews.push(() => {
     if (document.activeElement !== field) field.value = rcHz(rv(key));
