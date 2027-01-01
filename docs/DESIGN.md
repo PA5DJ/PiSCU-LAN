@@ -452,7 +452,15 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
 
 `app.webmanifest` and the icons (drawn by `tools/icon/make.py`) make the page an installable web app, without a service worker. Edge accepts it on localhost,
 but not with a self-signed certificate after clicking past the warning (measured January 2027). Do not advise to trust the Pi's certificate on a computer:
-it is a CA certificate, so whoever has the Pi's key could then pose as any website there. That would need a certificate that can do less.
+it is a CA certificate, so whoever has the Pi's key could then pose as any website there.
+
+For that there is a second certificate (`tls.make_trusted`, Configuration > Network), only if the user asks for it. An authority with critical name constraints (the
+Pi's name, `.local` and its private addresses) signs one certificate for the Pi; its key is encrypted with a password that is never written and removed
+right after. So a stolen SD card gives the Pi's own key, not a way to make other certificates. Hence a renewal is a new authority, to be installed again. It lasts
+820 days, because Apple takes at most 825. `trusted-new.pem` is made first and becomes `trusted.pem` when the user has installed it. The ordinary `web.crt` stays and
+is used if the other cannot be loaded. A device without the authority warns as before. Measured on Windows (January 2027) with a certificate of the same
+design in the user's own root store: Edge and Chrome open the page without a warning and offer the app, also with ESET in between, which replaces
+certificates and only passes on trust that Windows has. Trust in the browser's own list is not enough there. Mac, iOS and Android are not tried.
 
 ### Plugins
 

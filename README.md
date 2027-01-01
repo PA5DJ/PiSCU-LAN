@@ -192,7 +192,8 @@ While someone operates the radio in the browser and the remote software wants to
 After that PiSCU-LAN only works as an SCU-LAN10 until you start control again.
 
 The web interface uses HTTPS with a certificate the Pi makes itself, so the browser warns once. A browser
-stays logged in for 30 days.
+stays logged in for 30 days. Without that warning, and as an app: see
+[the guide](docs/GUIDE.md#without-the-browsers-warning-and-as-an-app).
 
 - **Network:** the router gives the Pi its address (DHCP) unless you choose a fixed one, for the cable
   and for each Wi-Fi network. Several Wi-Fi networks can be saved, in order of preference. A changed

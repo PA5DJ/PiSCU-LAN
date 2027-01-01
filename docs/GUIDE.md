@@ -141,8 +141,8 @@ The menu has **Home**, **Rig control**, **FT8 / FT4** (on a Pi 4 or later), **Lo
 browser stays logged in for 30 days.
 
 **On the desktop or home screen.** PiSCU-LAN has an icon for a shortcut: in Chrome or Edge look in the menu for a shortcut or for installing the site,
-on an iPhone or iPad choose **Share**, **Add to Home Screen**. Browsers do not offer the full installation as an app, because the Pi makes its
-certificate itself.
+on an iPhone or iPad choose **Share**, **Add to Home Screen**. Browsers offer the full installation as an app only with
+[a certificate that you install](#without-the-browsers-warning-and-as-an-app).
 
 ### Home
 
@@ -396,6 +396,25 @@ When the Pi has no network for some minutes, it makes a Wi-Fi hotspot, `PiSCU-LA
 interface can be reached, at <http://10.42.0.1>. The password is `pisculan`, unless the file
 `piscu-lan-hotspot.txt` on the SD card's `bootfs` partition gives another one. It goes away when there is a network
 again. With saved Wi-Fi networks, and nobody on the hotspot, it goes away for a moment every few minutes to try them.
+
+##### Without the browser's warning, and as an app
+
+The Pi makes its certificate itself, so a browser warns about it and does not offer to install PiSCU-LAN as an app. You can leave that as it is:
+everything works. If you want it otherwise, go to **Configuration**, **Network** and, in this order:
+
+1. Choose **Make the certificate**. Nothing changes yet.
+2. Choose **Download the certificate** and install it on each computer or phone that you use. The page tells how, for Windows, Mac, iPhone, iPad and
+   Android. On Windows, compare the thumbprint that Windows shows with the one on the page.
+3. Choose **Use it from now on**. Close all windows of the browser and open `https://piscu-lan.local` (not the short name or `http://`).
+
+Chrome and Edge then offer to install the app: with the key **Install PiSCU-LAN as an app** on the same page, or in the address bar.
+
+- The certificate can only be used for this Pi: its name and the address it had. The key it was signed with is thrown away.
+- A device on which you did not install it warns once more, as it did the first time.
+- It is valid for a little over two years. Make and install a new one before that, or when the Pi gets another name.
+- Only Windows has been tried, with Chrome and Edge. Firefox has a list of certificates of its own.
+- To undo it on Windows: open **Manage user certificates**, **Trusted Root Certification Authorities**, **Certificates**, and delete
+  **PiSCU-LAN** with the name of your Pi.
 
 After a change of address this question stays in view until you answer it:
 

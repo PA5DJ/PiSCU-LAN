@@ -2319,6 +2319,7 @@ async function openPage() {
   } else if (page === "network") {
     $("network-page").append($("network-panel"));
     await showSsh();
+    showCertificate(await api("certificate"));
     await network();
   } else if (page === "bluetooth") {
     fill($("bt-form"));
@@ -2429,6 +2430,32 @@ $("ssh-switch").addEventListener("click", () => run($("ssh-switch"), async () =>
   }
   await showSsh();
 }));
+
+// The certificate to trust: made, installed on this device, and only then used.
+function showCertificate({ possible, used, new: made }) {
+  const one = made || used, day = (t) => new Date(t * 1000).toLocaleDateString(undefined, { dateStyle: "long" });
+  $("cert").hidden = !possible;
+  $("cert-state").textContent = (used ? `In use, for ${used.names.join(", ")}, until ${day(used.until)}. Make a new one before that day, or when the Pi gets another name.` : "Not in use.")
+    + (made ? " A new one is ready: install it, then use it." : "");
+  $("cert-state").className = used && used.until * 1000 < Date.now() + 60 * 864e5 ? "warning" : "";
+  $("cert-make").textContent = one ? "Make a new certificate" : "Make the certificate";
+  $("cert-file").hidden = !one;
+  $("cert-use").hidden = !made;
+  $("cert-sha1").textContent = one ? one.sha1.replaceAll(":", " ") : "";
+  $("cert-link").textContent = `https://${one ? one.names[1] : "piscu-lan.local"}`;
+}
+
+$("cert-make").onclick = () => run($("cert-make"), async () => showCertificate(await api("certificate", { do: "make" })));
+$("cert-use").onclick = () => run($("cert-use"), async () => {
+  if (!confirm("Did you install the certificate on this device? If not, the browser warns about this page again.")) return;
+  showCertificate(await api("certificate", { do: "use" }));
+});
+
+// The browser says when the page can be an app; its question may only come after a click.
+let appQuestion = null;
+addEventListener("beforeinstallprompt", (event) => { appQuestion = event; $("app-install").hidden = false; });
+addEventListener("appinstalled", () => { $("app-install").hidden = true; });
+$("app-install").onclick = () => { appQuestion.prompt(); $("app-install").hidden = true; };
 
 onSubmit($("settings").querySelector("form"), async () => {
   $("saved").textContent = "";

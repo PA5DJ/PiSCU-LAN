@@ -629,6 +629,31 @@
           off if you do not need it.</p>
         <footer><button type="button" id="ssh-switch" class="plain"></button></footer>
       </div>
+      <div class="frame wide" id="cert">
+        <h2>Without the browser's warning, and as an app</h2>
+        <p>The Pi makes its certificate itself, so browsers warn about it and do not offer to install PiSCU-LAN as an app. If you want that, make a
+          certificate here that you install once on each computer or phone. Without it, all goes on working as it does now.</p>
+        <p id="cert-state" role="status"></p>
+        <div id="cert-steps">
+          <ol>
+            <li><button type="button" id="cert-make" class="plain">Make the certificate</button></li>
+            <li><a id="cert-file" class="button plain" href="piscu-lan.crt" download>Download the certificate</a> and install it on this device:
+              <details><summary>Windows, for Edge and Chrome</summary>
+                <p>Open the file and choose <b>Install Certificate…</b>, <b>Current User</b>, <b>Place all certificates in the following store</b>,
+                  <b>Browse</b>, <b>Trusted Root Certification Authorities</b>. Windows asks whether you are sure. Compare the thumbprint (sha1) it shows:</p>
+                <p><code id="cert-sha1"></code></p></details>
+              <details><summary>Mac</summary><p>Open the file to add it to Keychain Access, open it there, and under <b>Trust</b> choose <b>Always Trust</b>.</p></details>
+              <details><summary>iPhone and iPad</summary><p>Download it with Safari. Install the profile under <b>Settings</b>, <b>General</b>, <b>VPN &amp; Device Management</b>.
+                Then switch it on under <b>General</b>, <b>About</b>, <b>Certificate Trust Settings</b>.</p></details>
+              <details><summary>Android</summary><p>In the settings of the phone, search for <b>CA certificate</b> and install the file there. Android then says that
+                the network may be monitored; that goes for any certificate that you add.</p></details></li>
+            <li><button type="button" id="cert-use" class="plain">Use it from now on</button> Then close the browser, all its windows, and open <b id="cert-link"></b>. Other
+              devices warn once more, until you install it there too.</li>
+          </ol>
+        </div>
+        <p class="hint">The certificate can only be used for this Pi, not for other websites. Only Windows has been tried yet.</p>
+        <footer><button type="button" id="app-install" hidden>Install PiSCU-LAN as an app</button></footer>
+      </div>
     </div>
   </section>
 

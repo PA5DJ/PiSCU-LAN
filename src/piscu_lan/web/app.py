@@ -207,6 +207,7 @@ class WebApp:
         self._http: asyncio.Server | None = None
         self.https: asyncio.Server | None = None
         self.fingerprint = ""  # SHA-256 of the HTTPS certificate, shown on the status page
+        self._tls: ssl.SSLContext | None = None  # of the HTTPS server; another certificate goes into it
         self.sockets: set[WebSocket] = set()
         self.rig = RigLink(lambda: self.server, lambda: self.config.radio.model)
         self.audio = AudioHub(lambda: self.server, self._may_transmit)
@@ -279,18 +280,19 @@ class WebApp:
 
     async def _start_https(self, web) -> asyncio.Server | None:
         """HTTPS on web.https_port with this Pi's certificate, made now if missing. None: HTTP only."""
-        self.fingerprint = ""
+        self.fingerprint, self._tls = "", None
         if not web.https_port:
             return None
-        paths = await asyncio.to_thread(tls.ensure_certificate, self.path.parent)
+        paths = await asyncio.to_thread(tls.choose, self.path.parent)
         if paths is None:
             return None
         try:
-            server = await serve(self.handle, web.bind, web.https_port, tls.context(*paths))
+            ctx = tls.context(*paths)
+            server = await serve(self.handle, web.bind, web.https_port, ctx)
         except (OSError, ValueError) as exc:
             log.warning("no HTTPS on port %d: %s", web.https_port, exc)
             return None
-        self.fingerprint = tls.fingerprint(paths[0])
+        self.fingerprint, self._tls = tls.fingerprint(paths[0]), ctx
         log.info("HTTPS on port %d, certificate SHA-256 %s", web.https_port, self.fingerprint)
         return server
 
@@ -1151,6 +1153,45 @@ class WebApp:
 
     # ------------------------------------------------------------------- SSH
 
+    # ----------------------------------------------- the certificate to trust
+
+    def _certificate(self) -> dict:
+        now, new = (tls.read_trusted(self.path.parent / name) for name in (tls.TRUSTED, tls.TRUSTED_NEW))
+        return {"possible": self._tls is not None, "used": now and now.about(), "new": new and new.about()}
+
+    async def get_certificate(self, request: Request) -> Response:
+        return Response.json(self._certificate())
+
+    async def set_certificate(self, request: Request) -> Response:
+        """ "make": a new one, to install first. "use": from now on HTTPS uses it."""
+        do, folder = request.json().get("do"), self.path.parent
+        if self._tls is None:
+            raise HttpError(409, "HTTPS is off")
+        try:
+            if do == "make":
+                if not clock.is_set():
+                    raise HttpError(409, "the clock of the Pi is not set yet, see Configuration, Radio and ports")
+                await asyncio.to_thread(tls.make_trusted, folder)
+            elif do == "use":
+                self._tls.load_cert_chain(folder / tls.TRUSTED_NEW)  # for the next connections
+                os.replace(folder / tls.TRUSTED_NEW, folder / tls.TRUSTED)
+                self.fingerprint = tls.fingerprint(folder / tls.TRUSTED)
+                log.warning("HTTPS uses another certificate now, SHA-256 %s", self.fingerprint)
+            else:
+                raise HttpError(400, "say what to do")
+        except FileNotFoundError:
+            raise HttpError(409, "make the certificate first") from None
+        except OSError as exc:
+            raise HttpError(500, f"this did not work: {exc}") from None
+        return Response.json(self._certificate())
+
+    async def certificate_file(self, request: Request) -> Response:
+        folder = self.path.parent
+        found = tls.read_trusted(folder / tls.TRUSTED_NEW) or tls.read_trusted(folder / tls.TRUSTED)
+        if found is None:
+            raise HttpError(404, "make the certificate first")
+        return Response(found.authority, type="application/x-x509-ca-cert", headers={"Content-Disposition": 'attachment; filename="piscu-lan.crt"'})
+
     async def get_ssh(self, request: Request) -> Response:
         return Response.json(ssh.state())
 
@@ -1290,6 +1331,9 @@ class WebApp:
         ("POST", "/api/logs"): ("read_logs", False),
         ("GET", "/api/devices"): ("devices", False),
         ("POST", "/api/find-radio"): ("find_radio", False),
+        ("GET", "/api/certificate"): ("get_certificate", False),
+        ("POST", "/api/certificate"): ("set_certificate", False),
+        ("GET", "/piscu-lan.crt"): ("certificate_file", False),
         ("GET", "/api/settings"): ("get_settings", False),
         ("POST", "/api/settings"): ("put_settings", False),
         ("GET", "/api/users"): ("users", False),
