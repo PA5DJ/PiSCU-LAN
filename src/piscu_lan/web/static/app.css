@@ -402,7 +402,17 @@ body { --on: light-dark(#96dc96, #3f8f4f); --key: light-dark(#f0f0f0, #2a3a3f); 
   nav a, nav button { min-height: 36px; padding: 6px 0; font-size: 15px; }
   header .theme { font-size: 0; gap: 0; }
   header .theme select { font-size: 13px; min-height: 30px; }
-  main:has(> #radio:not([hidden])) { padding: 8px 8px 120px; }
+  /* The PTT bar covers the lowest part of the screen: the page ends above it, and what is scrolled to stays clear of it. */
+  html:has(#radio:not([hidden])) { --ptt: calc(65px + env(safe-area-inset-bottom)); scroll-padding-bottom: calc(var(--ptt) + 8px); }
+  main:has(> #radio:not([hidden])) { padding: 8px; }
+  body:has(#radio:not([hidden])) { padding-bottom: var(--ptt); }
+  /* Full screen scrolls by itself, and has the scope as high as the bar under it says. */
+  #radio:fullscreen { display: block; padding: 8px 8px calc(var(--ptt) + 8px); scroll-padding-bottom: calc(var(--ptt) + 8px); }
+  #radio:fullscreen > .scopes, #radio:fullscreen > .scopes.dual { display: block; min-height: 0; }
+  #radio:fullscreen .scope-frame:not([hidden]) { display: block; }
+  #radio:fullscreen .spectrum { height: calc(90px * var(--scope, 1)); min-height: 0; }
+  #radio:fullscreen .waterfall { height: calc(110px * var(--scope, 1)); min-height: 0; }
+  #radio:fullscreen .scope-grip { display: grid; }
   #radio .rc-control { gap: 6px; padding: 6px; }
   #radio .rc-control .rc-key { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 4px 6px; }
   #radio .rc-control #rc-start { flex-grow: 1.7; } /* the longest labels: "Start control", "SOUND ON" */
@@ -443,8 +453,8 @@ body { --on: light-dark(#96dc96, #3f8f4f); --key: light-dark(#f0f0f0, #2a3a3f); 
     padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line);
     box-shadow: 0 -4px 14px #0003; }
   .rc-rxtx { flex: 0 0 96px; grid-template-columns: 1fr; }
-  .rc-rxtx span { display: grid; place-items: center; }
-  .rc-ptt button { flex: 1; aspect-ratio: auto; min-height: 64px; font-size: 18px; letter-spacing: .1em; }
+  .rc-rxtx span { display: grid; place-items: center; padding: 0; }
+  .rc-ptt button { flex: 1; aspect-ratio: auto; min-height: 48px; font-size: 18px; letter-spacing: .1em; }
 }
 /* Very narrow phones: the four control keys still fit on one line. */
 @media (max-width: 360px) { #radio .rc-control .rc-key { padding: 4px 2px; font-size: 12px; } }

@@ -94,9 +94,17 @@ once; a new password ends every login of that user, except in the browser that c
 
 With a cable and a router there is nothing to do: choose **Next**.
 
-### Step 5: Finish
+### Step 5: Certificate, if you want
 
-![Wizard, step 5: the values for the remote software](images/wizard-finish.png)
+![Wizard, step 5: the certificate](images/wizard-certificate.png)
+
+This takes the browser's warning away, and Chrome and Edge can then install PiSCU-LAN as an app. It takes about five minutes: follow
+[the steps with pictures for each device](CERTIFICATE.md). Or choose **Skip**: everything works without it, and you can do it later under
+**Configuration**, **Network**. On the hotspot of the Pi, do it later: the certificate is made for the address on your own network.
+
+### Step 6: Finish
+
+![Wizard, step 6: the values for the remote software](images/wizard-finish.png)
 
 If you used the SD card image, open **Update** now, as the image can be older than the newest version.
 
@@ -159,7 +167,7 @@ touch screen, swipe sideways over it to tune: in CENTER the picture goes along w
 line is where the radio is tuned, the grey band is the receive filter. **Span** and **CENTER** (CENTER, CURSOR or FIX)
 set the radio's own scope. Drag the bar under the scope for a higher or lower one; double-click it for the standard
 height. Each browser keeps its own. **⛶ Full screen** shows the panel alone on the whole screen, with the scope and waterfall
-as high as the screen allows; Esc leaves it. The iPhone has no full screen for a web page, so it has no such key.
+as high as the screen allows (on a phone: as high as you dragged it); Esc leaves it. The iPhone has no full screen for a web page, so it has no such key.
 
 **Sound.** **SOUND** plays the radio's sound in the browser, **Volume** sets how loud. **MIC** opens the microphone
 settings: which microphone, its gain and a level meter. **TEST** opens the microphone without transmitting: aim for
