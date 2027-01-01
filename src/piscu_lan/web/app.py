@@ -956,13 +956,22 @@ class WebApp:
 
     async def set_plugin(self, request: Request) -> Response:
         form = request.json()
+        if form.get("password") and self.https is not None and not request.secure:
+            raise HttpError(403, "over HTTPS only")
         try:
-            await self.plugins.change(form.get("plugin"), form.get("on"), form.get("port"))
+            await self.plugins.change(form.get("plugin"), form)
         except PluginError as exc:
             raise HttpError(400, str(exc)) from None
         except OSError as exc:
             raise HttpError(500, f"cannot save: {exc}") from None
         return await self.get_plugins(request)
+
+    async def find_plugin(self, request: Request) -> Response:
+        """The switches of a plugin's kind that are on the network."""
+        try:
+            return Response.json({"found": await self.plugins.find(request.json().get("plugin"))})
+        except PluginError as exc:
+            raise HttpError(409, str(exc)) from None
 
     async def select_antenna(self, request: Request) -> Response:
         form = request.json()
@@ -1262,6 +1271,7 @@ class WebApp:
         ("POST", "/api/users/remove"): ("remove_user", False),
         ("GET", "/api/plugins"): ("get_plugins", False),
         ("POST", "/api/plugins"): ("set_plugin", False),
+        ("POST", "/api/plugins/find"): ("find_plugin", False),
         ("POST", "/api/antenna"): ("select_antenna", False),
         ("GET", "/api/network"): ("get_network", False),
         ("GET", "/api/network/confirm"): ("network_confirm", False),

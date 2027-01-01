@@ -47,18 +47,18 @@ def with_plugins(tmp_path, test, kinds=KINDS, on_air=""):
 
 def test_on_off_and_kept_over_a_restart(tmp_path):
     async def switch_on(plugins):
-        assert plugins.state() == [] and [(p["key"], p["on"]) for p in plugins.known()] == [("simulated", False)]
-        await plugins.change("simulated", True, 2)
+        assert plugins.state() == [] and [(p["key"], p["on"]) for p in plugins.known()] == [("meister", False), ("simulated", False)]
+        await plugins.change("simulated", {"on": True, "port": 2})
         await until(lambda: plugins.state()[0]["connected"])
         assert plugins.state()[0]["port"] == 2
 
     async def still_on(plugins):
         await until(lambda: plugins.state()[0]["connected"])
-        await plugins.change("simulated", False, 2)
+        await plugins.change("simulated", {"on": False, "port": 2})
         assert plugins.state() == [] and not plugins._tasks
 
     async def still_off(plugins):
-        assert plugins.state() == [] and plugins.known()[0]["port"] == 2
+        assert plugins.state() == [] and plugins.known()[1]["port"] == 2
         await plugins.forget()
         assert not (tmp_path / "plugins.json").exists()
 
@@ -68,7 +68,7 @@ def test_on_off_and_kept_over_a_restart(tmp_path):
 
 @pytest.mark.skipif(os.name == "nt", reason="file modes")
 def test_the_settings_are_private(tmp_path):
-    with_plugins(tmp_path, lambda plugins: plugins.change("simulated", True, 1))
+    with_plugins(tmp_path, lambda plugins: plugins.change("simulated", {"on": True, "port": 1}))
     assert (tmp_path / "plugins.json").stat().st_mode & 0o777 == 0o600
 
 
@@ -87,7 +87,7 @@ def test_settings_that_cannot_be_read_are_all_off(tmp_path, text):
 def test_wrong_settings_are_refused(tmp_path, args):
     async def test(plugins):
         with pytest.raises(PluginError):
-            await plugins.change(*args)
+            await plugins.change(args[0], {"on": args[1], "port": args[2]})
         assert not (tmp_path / "plugins.json").exists()
 
     with_plugins(tmp_path, test)
@@ -97,14 +97,14 @@ def test_choosing_an_antenna(tmp_path):
     async def test(plugins):
         with pytest.raises(PluginError, match="no connection"):
             await plugins.select("simulated", 2)
-        await plugins.change("simulated", True, 1)
+        await plugins.change("simulated", {"on": True, "port": 1})
         await until(lambda: plugins.state()[0]["connected"])
         choice = asyncio.create_task(plugins.select("simulated", 2))
         await until(lambda: plugins.switching)
         with pytest.raises(PluginError, match="being switched"):
             await plugins.select("simulated", 4)
         with pytest.raises(PluginError, match="being switched"):
-            await plugins.change("simulated", False, 1)
+            await plugins.change("simulated", {"on": False, "port": 1})
         await choice
         assert plugins.state()[0]["selected"] == 2 and not plugins.switching
         for antenna, why in ((3, "in use on port B"), (9, "no such"), (0, "no such"), ("2", "choose"), (True, "choose")):
@@ -117,7 +117,7 @@ def test_choosing_an_antenna(tmp_path):
 
 def test_nothing_is_switched_when_the_radio_may_transmit(tmp_path):
     async def test(plugins):
-        await plugins.change("simulated", True, 1)
+        await plugins.change("simulated", {"on": True, "port": 1})
         await until(lambda: plugins.state()[0]["connected"])
         with pytest.raises(PluginError, match="transmitting"):
             await plugins.select("simulated", 2)
@@ -150,7 +150,7 @@ def test_a_plugin_that_fails_starts_again(tmp_path, monkeypatch):
     monkeypatch.setattr(Broken, "runs", 0)
 
     async def test(plugins):
-        await plugins.change("broken", True, 1)
+        await plugins.change("broken", {"on": True, "port": 1})
         await until(lambda: Broken.runs == 4 and plugins.state()[0]["connected"])
         with pytest.raises(PluginError, match="does not answer"):
             await plugins.select("broken", 2)
@@ -170,7 +170,7 @@ def test_the_web_interface(tmp_path, monkeypatch):
         choose = lambda n: browser("/api/antenna", {"plugin": "simulated", "antenna": n})  # noqa: E731
         assert (await browser("/api/plugins", {"plugin": "simulated", "on": True, "port": 5}))[0] == 400
         status, answer = await browser("/api/plugins", {"plugin": "simulated", "on": True, "port": 1})
-        assert status == 200 and answer["plugins"][0]["on"]
+        assert status == 200 and answer["plugins"][1]["on"]
         await until(lambda: app.plugins.state()[0]["connected"])
         status, answer = await choose(2)
         assert status == 409 and "not running" in answer["error"]

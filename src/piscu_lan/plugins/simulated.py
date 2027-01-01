@@ -19,6 +19,7 @@ class SimulatedSwitch(Plugin):
         self.antennas = {1: "Dipole 80/40", 2: "Beam 20/15/10", 3: "Vertical", 4: "Beam 6", 5: "Beverage", 6: "Dummy load"}
         # The other radio has one, so there is one that cannot be chosen.
         self.selected = {self.port: 1, 3 - self.port: 3}
+        self.note = ""
         self.connected = True
         await asyncio.Event().wait()
 

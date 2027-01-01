@@ -6,9 +6,10 @@ transmitter and read the saved logins.
 
 from .base import Plugin, PluginError
 from .manager import Plugins
+from .meister import AntennaMeister
 from .simulated import SimulatedSwitch
 
 #: The plugins there are, by the key that the settings and the page use.
-KINDS: dict[str, type[Plugin]] = {kind.key: kind for kind in (SimulatedSwitch,)}
+KINDS: dict[str, type[Plugin]] = {kind.key: kind for kind in (AntennaMeister, SimulatedSwitch)}
 
 __all__ = ["KINDS", "Plugin", "PluginError", "Plugins"]

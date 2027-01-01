@@ -293,6 +293,8 @@ body { --on: light-dark(#96dc96, #3f8f4f); --key: light-dark(#f0f0f0, #2a3a3f); 
 .rc-key.on { background: var(--on); }
 .rc-key:disabled { opacity: .45; cursor: default; }
 #rc-plugins[hidden] { display: none; }
+.plugin-found { display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px; }
+.plugin-found:empty { display: none; }
 .rc-antennas { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 .rc-antennas .rc-key { overflow: hidden; text-overflow: ellipsis; }
 .rc-antenna-state { font-size: 12px; color: var(--soft); }
