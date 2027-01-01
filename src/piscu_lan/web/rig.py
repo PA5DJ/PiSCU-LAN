@@ -59,6 +59,9 @@ class RigLink:
         self._swr = SwrWatch()
         self._swr_stop: asyncio.TimerHandle | None = None  # the countdown
         self._swr_stopped = False  # the last transmission was stopped for its SWR
+        self._tuned: dict[str, None] = {}  # the VFOs tuned since they were last read back
+        self._tuned_at = 0.0
+        self._tuned_read: asyncio.TimerHandle | None = None
 
     @property
     def model(self) -> Model:
@@ -268,6 +271,17 @@ class RigLink:
             was_free = free
             await asyncio.sleep(METER_INTERVAL)
 
+    def _read_tuned(self) -> None:
+        """Read the tuned VFOs back: every READ_BACK during the tuning, and READ_BACK after the last time."""
+        self._tuned_read = None
+        if not self.user and self.in_control:
+            self._send(list(self._tuned))
+            loop = asyncio.get_running_loop()
+            if loop.time() < self._tuned_at + READ_BACK - 0.01:
+                self._tuned_read = loop.call_at(self._tuned_at + READ_BACK, self._read_tuned)
+                return
+        self._tuned.clear()
+
     async def apply(self, request: dict, name: str = "") -> None:
         """One request from the panel. Raises control.Refused, or RuntimeError when it cannot be done now."""
         if request.get("set") == "control":
@@ -290,7 +304,13 @@ class RigLink:
         if not self._send(commands):
             raise RuntimeError("the radio was taken just now")
         log.log(logging.INFO if request.get("set") == "radio_power" else logging.DEBUG, "panel: %s", "".join(commands))
-        if again:
+        if again and request.get("set") == "freq":  # comes many times a second while tuning: the next must not wait
+            loop = asyncio.get_running_loop()
+            self._tuned |= dict.fromkeys(again)
+            self._tuned_at = loop.time()
+            if self._tuned_read is None:
+                self._tuned_read = loop.call_later(READ_BACK, self._read_tuned)
+        elif again:
             await asyncio.sleep(READ_BACK)
             if not self.user:
                 self._send(again)

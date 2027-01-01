@@ -169,7 +169,8 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
   .log-halves { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   #log-add { grid-template-columns: minmax(0, 1fr); }
   .log-side { grid-template-columns: 1fr 1fr; }
-  .log-before { min-height: 140px; }
+  .log .log-side button { min-height: 46px; }
+  .log-before { order: 1; min-height: 140px; } /* below the keys, which would be out of sight under it */
 }
 @media (max-width: 700px) {
   .log-main .log-short { flex-grow: 1; }

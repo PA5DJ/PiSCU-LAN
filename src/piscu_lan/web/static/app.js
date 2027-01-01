@@ -972,7 +972,7 @@ function rcWheelTune(event, key, from, vfo, rx) {
   const now = performance.now(), step = rcStep();
   const base = rcWheel.key === key && now - rcWheel.at < 800 ? rcWheel.hz : Math.round(from / step) * step;
   Object.assign(rcWheel, { key, hz: base + Math.sign(-event.deltaY) * step, at: now });
-  if (!rcWheel.timer) rcWheel.timer = setTimeout(() => { rcWheel.timer = 0; rcTune(rcWheel.hz, vfo, rx); }, 40);
+  if (!rcWheel.timer) rcWheel.timer = setTimeout(() => { rcWheel.timer = 0; rcTune(rcWheel.hz, vfo, rx); }, 80);
 }
 
 // One VFO: its name, its frequency (type it, or turn the wheel over it), and the S meter.
@@ -1433,8 +1433,9 @@ function rcPtt() {
   return rcEl("div", { className: "rc-ptt" }, rcEl("div", { className: "rc-rxtx" }, rx, tx), ptt);
 }
 
-const RC_TABS = { band: "Band", rx: "RX", tx: "TX", meters: "Meters" };
-const RC_TAB_FRAMES = { band: ["Band", "Mode"], rx: ["RF", "Receive", "Filter", "RIT/XIT"], tx: ["Transmit", "Duplex / Tone"], meters: ["Meters"] };
+const RC_TABS = { band: "Band", rx: "RX", tx: "TX", meters: "Meters", log: "Log" };
+const RC_TAB_FRAMES = { band: ["Band", "Mode"], rx: ["RF", "Receive", "Filter", "RIT/XIT"], tx: ["Transmit", "Duplex / Tone"], meters: ["Meters"], log: [] };
+const RC_PHONE = matchMedia("(max-width: 760px)"); // as in the CSS: here the groups are tabs, and so is the log
 let rcTabNow = "band";
 
 function rcTab(tab) {
@@ -1442,6 +1443,51 @@ function rcTab(tab) {
   $("rc").dataset.tab = tab;
   for (const b of $("rc").querySelectorAll(".rc-tabs button")) b.setAttribute("aria-selected", b.dataset.tab === tab);
 }
+
+// On a phone the log panel is open when its tab is chosen; elsewhere LOG QSO opens it.
+function rcTabPick(tab) {
+  rcTab(tab);
+  if ($("log-panel").hidden === (tab === "log")) logFold(tab === "log").catch(showError);
+  if (tab === "log") $("rc").querySelector(".rc-tabs").scrollIntoView({ block: "start" }); // the whole form in sight
+}
+function rcTabLog() {
+  if (RC_PHONE.matches && !$("log-panel").hidden) rcTab("log");
+  else rcTab(rcTabNow === "log" ? "band" : rcTabNow);
+}
+RC_PHONE.addEventListener("change", () => { if (rig?.model) rcTabLog(); });
+
+// The bar under the scope: drag it, or use the arrow keys, for a higher or lower scope; twice on it is the standard
+// height. Kept in this browser, as a part of the standard height, which differs between a phone and a computer.
+const SCOPE_LOW = 0.5, SCOPE_HIGH = 4;
+let scopeSize = 1;
+function scopeSizeSet(size, keep = true) {
+  scopeSize = Math.min(SCOPE_HIGH, Math.max(SCOPE_LOW, Number(size) || 1));
+  $("scopes").style.setProperty("--scope", scopeSize);
+  $("scope-grip").setAttribute("aria-valuenow", Math.round(scopeSize * 100));
+  if (keep) try { localStorage.setItem("rc-scope-size", scopeSize); } catch { /* not kept */ }
+}
+addEventListener("DOMContentLoaded", () => {
+  const grip = $("scope-grip");
+  let from = null; // { y, size, height }: where the drag began, and the height that goes with a size of 1
+  try { scopeSizeSet(localStorage.getItem("rc-scope-size"), false); } catch { /* no storage: the standard height */ }
+  grip.onpointerdown = (event) => {
+    if (event.button) return;
+    const shown = [...$("scopes").children].filter((frame) => !frame.hidden);
+    const rows = new Set(shown.map((frame) => frame.offsetTop)).size; // MAIN and SUB can be above each other
+    const height = [...shown[0].querySelectorAll("canvas")].reduce((sum, canvas) => sum + canvas.offsetHeight, 0);
+    from = { y: event.pageY, size: scopeSize, height: rows * height / scopeSize };
+    grip.setPointerCapture(event.pointerId);
+  };
+  grip.onpointermove = (event) => { if (from) scopeSizeSet(from.size + (event.pageY - from.y) / from.height, false); };
+  grip.onpointerup = grip.onpointercancel = () => { if (from) scopeSizeSet(scopeSize); from = null; };
+  grip.ondblclick = () => scopeSizeSet(1);
+  grip.onkeydown = (event) => {
+    const step = { ArrowDown: 0.1, ArrowUp: -0.1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    scopeSizeSet(scopeSize + step);
+  };
+});
 
 function rcBuild() {
   const m = rig.model;
@@ -1457,7 +1503,7 @@ function rcBuild() {
   const tabs = rcEl("div", { className: "rc-tabs", role: "tablist" });
   for (const [tab, label] of Object.entries(RC_TABS)) {
     const b = rcEl("button", { type: "button", role: "tab", textContent: label });
-    b.onclick = () => rcTab(tab);
+    b.onclick = () => rcTabPick(tab);
     b.dataset.tab = tab;
     tabs.append(b);
   }
@@ -1469,7 +1515,7 @@ function rcBuild() {
     const title = frame.querySelector("legend").textContent;
     frame.dataset.tab = Object.keys(RC_TABS).find((tab) => RC_TAB_FRAMES[tab].includes(title)) ?? "";
   }
-  rcTab(rcTabNow);
+  rcTabLog();
   rcScopeBar();
   const step = $("rc-step");
   if (!step.options.length) {
@@ -1533,19 +1579,65 @@ $("rc-power").onclick = () => {
   rcSend({ set: "radio_power", value: on ? 0 : 1 });
 };
 
+// The band a scope shows, as the scope packets give it; without one, in CENTER: the VFO in the middle of the span.
+function scopeRange(pane) {
+  const { low, high } = pane.range, at = pane.rx ? 1 : undefined;
+  const span = RC_SPANS[rv("span", at)], f = rcFreq(pane.rx);
+  return !high && !rv("scope_mode", at) && span && f ? [f - span / 2, f + span / 2] : [low, high];
+}
+
+// A finger that swipes sideways over the scope tunes, as far as it moves over the picture. In CENTER the picture goes
+// along with the finger; in CURSOR and FIX it stands still, and the red line goes along. Up and down scrolls the page.
+let swipe = null; // { id, x, from, scale (hz per pixel), hz, sent, timer, moved }
+let swipeLast = { rx: 0, hz: 0, at: 0 }; // the next swipe goes on from here: the radio tells its frequency a moment later
+function swipeTune(pane) {
+  if (swipe.hz !== swipe.sent) rcTune(swipe.hz, undefined, pane.rx);
+  swipe.sent = swipe.hz;
+}
+function swipeStart(event, pane) {
+  if (event.isPrimary) swipe = null;
+  if (event.pointerType === "mouse" || !event.isPrimary || !rig || rcBusy()) return;
+  const [low, high] = scopeRange(pane), last = swipeLast.rx === pane.rx && performance.now() - swipeLast.at < 800;
+  const from = last ? swipeLast.hz : rcFreq(pane.rx);
+  if (!high || !from) return;
+  const still = rv("scope_mode", pane.rx ? 1 : undefined);
+  swipe = { id: event.pointerId, x: event.clientX, from, hz: from, sent: from, timer: 0, moved: false,
+    scale: (high - low) / event.currentTarget.getBoundingClientRect().width * (still ? 1 : -1) };
+}
+function swipeMove(event, pane) {
+  if (swipe?.id !== event.pointerId) return;
+  if (!swipe.moved) {
+    if (Math.abs(event.clientX - swipe.x) < 10) return; // still a tap
+    swipe.moved = true;
+    swipe.x = event.clientX; // no jump
+  }
+  swipe.hz = Math.round((swipe.from + (event.clientX - swipe.x) * swipe.scale) / rcStep()) * rcStep();
+  const mine = swipe;
+  swipe.timer ||= setTimeout(() => { mine.timer = 0; if (swipe === mine) swipeTune(pane); }, 80);
+}
+function swipeEnd(event, pane) {
+  if (swipe?.id !== event.pointerId) return;
+  clearTimeout(swipe.timer);
+  if (swipe.moved) {
+    swipeTune(pane);
+    swipeLast = { rx: pane.rx, hz: swipe.hz, at: performance.now() };
+  }
+  swipe.id = null; // "moved" stays for the click that can follow
+}
+
 // Click the spectrum or waterfall to tune that receiver there, turn the wheel over it to step.
 for (const pane of scopePanes) for (const canvas of [pane.spectrum, pane.waterfall]) {
   canvas.addEventListener("click", (event) => {
-    if ($("radio").hidden || !rig) return;
-    // The range the scope packets give; without one, in CENTER: the VFO in the middle of the span.
-    let { low, high } = pane.range;
-    const at = pane.rx ? 1 : undefined, span = RC_SPANS[rv("span", at)], f = rcFreq(pane.rx);
-    if (!high && !rv("scope_mode", at) && span && f) [low, high] = [f - span / 2, f + span / 2];
+    if ($("radio").hidden || !rig || swipe?.moved) return;
+    const [low, high] = scopeRange(pane);
     if (!high) return;
     const box = event.currentTarget.getBoundingClientRect();
     const hz = low + (event.clientX - box.left) / box.width * (high - low);
     rcTune(Math.round(hz / rcStep()) * rcStep(), undefined, pane.rx);
   });
+  canvas.addEventListener("pointerdown", (event) => swipeStart(event, pane));
+  canvas.addEventListener("pointermove", (event) => swipeMove(event, pane));
+  for (const name of ["pointerup", "pointercancel"]) canvas.addEventListener(name, (event) => swipeEnd(event, pane));
   canvas.addEventListener("wheel", (event) => {
     if ($("radio").hidden || !rig) return;
     rcWheelTune(event, `scope${pane.rx}`, rcFreq(pane.rx), undefined, pane.rx);

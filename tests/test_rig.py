@@ -385,3 +385,27 @@ def test_what_the_ftdx10_refuses_per_mode():
     for other in (MODELS["FT-710"], MODELS["FTDX101D"]):
         assert set(other.dead("CW", False)) == {"mic", "eq", "proc", "proc_level", "amc"}
         assert other.dead("AM", False) == other.dead("FM", False) == ("proc",) and other.dead("PSK", False) == ()
+
+
+def test_tuning_does_not_wait_for_the_read_back(monkeypatch):
+    """A swipe or the wheel tunes many times a second: no queue, and the last frequency is read back afterwards."""
+    class Server:
+        user = ""
+
+    async def run():
+        link = web_rig.RigLink(lambda: server, lambda: "FTDX10")
+        sent, server = [], Server()
+        monkeypatch.setattr(web_rig, "READ_BACK", 0.1)
+        monkeypatch.setattr(web_rig.RigLink, "in_control", True)
+        monkeypatch.setattr(link, "_send", lambda commands: sent.extend(commands) or True)
+        loop = asyncio.get_running_loop()
+        begin = loop.time()
+        for i in range(10):
+            await link.apply({"set": "freq", "value": 14_000_000 + i * 1000})
+        assert loop.time() - begin < 0.1
+        assert sent == [f"FA{14_000_000 + i * 1000:09d};" for i in range(10)]
+        await asyncio.sleep(0.5)
+        assert set(sent[10:]) == {"FA;"} and len(sent) <= 12
+        assert link._tuned_read is None and not link._tuned
+
+    asyncio.run(run())

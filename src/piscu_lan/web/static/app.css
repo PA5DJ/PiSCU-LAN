@@ -221,8 +221,13 @@ code { overflow-wrap: anywhere; }
 /* ---------------------------------------------------------------- radio panel (ShackAssistant's Radio Control layout) */
 main:has(> :is(#radio, #digi):not([hidden])) { max-width: 1600px; }
 #radio .scope-frame { padding: 0; border-radius: 0; }
-#radio .spectrum { height: 140px; cursor: crosshair; }
-#radio .waterfall { height: 180px; cursor: crosshair; }
+#radio .spectrum { height: calc(140px * var(--scope, 1)); cursor: crosshair; }
+#radio .waterfall { height: calc(180px * var(--scope, 1)); cursor: crosshair; }
+#radio :is(.spectrum, .waterfall) { touch-action: pan-y pinch-zoom; } /* sideways is for tuning */
+.scope-grip { display: grid; place-items: center; height: 14px; cursor: ns-resize; touch-action: none; user-select: none; }
+.scope-grip::before { content: ""; width: 56px; height: 4px; border-radius: 2px; background: var(--keyline); }
+.scope-grip:hover::before { background: var(--ink); }
+#radio:fullscreen .scope-grip { display: none; } /* there it takes the height that is left */
 /* The passband window in the Filter frame: the audio spectrum, the filter in red, its width under it. */
 #rc-passband { margin-bottom: 6px; }
 #rc-passband canvas { height: 80px; border: 1px solid var(--keyline); }
@@ -408,21 +413,22 @@ body { --on: light-dark(#96dc96, #3f8f4f); --key: light-dark(#f0f0f0, #2a3a3f); 
   #rc-status { font-size: 13px; }
   #radio .rc-control #log-fold { flex: 0 0 auto; order: 2; margin-left: auto; }
   .rc-scopebar { gap: 4px 8px; }
-  #radio .spectrum { height: 90px; }
-  #radio .waterfall { height: 110px; }
+  #radio .spectrum { height: calc(90px * var(--scope, 1)); }
+  #radio .waterfall { height: calc(110px * var(--scope, 1)); }
+  .scope-grip { height: 26px; }
+  #radio:has(.rc-tabs) #log-fold { display: none; } /* the log is a tab */
   .rc { font-size: 14px; }
   .rc-row { display: contents; }
   .rc fieldset { order: 3; flex: none !important; }
   .rc fieldset:has(> .rc-key) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rc fieldset:has(.rc-vfo) { order: 1; }
-  .rc-tabs { order: 2; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-bottom: 2px solid var(--line); }
+  .rc-tabs { order: 2; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; border-bottom: 2px solid var(--line); }
   .rc-tabs button { min-height: 40px; padding: 6px 0; border: 0; border-radius: 0; background: none; color: var(--soft);
     font: 600 14px system-ui, sans-serif; border-bottom: 3px solid transparent; margin-bottom: -2px; }
   .rc-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--brand); }
   .rc[data-tab] fieldset:not([data-tab=""]) { display: none; }
   .rc[data-tab="band"] fieldset[data-tab="band"], .rc[data-tab="rx"] fieldset[data-tab="rx"],
   .rc[data-tab="tx"] fieldset[data-tab="tx"], .rc[data-tab="meters"] fieldset[data-tab="meters"] { display: flex; }
-  .rc[data-tab] fieldset[data-tab]:has(> .rc-key):not([data-tab=""]) { display: none; }
   .rc[data-tab="rx"] fieldset[data-tab="rx"]:has(> .rc-key), .rc[data-tab="tx"] fieldset[data-tab="tx"]:has(> .rc-key),
   .rc[data-tab="band"] fieldset[data-tab="band"]:has(> .rc-key) { display: grid; }
   .rc-key, .rc select { min-height: 40px; font-size: 14px; }

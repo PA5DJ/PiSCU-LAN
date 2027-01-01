@@ -154,9 +154,11 @@ radio on or off (off asks first).
 FT8 / FT4, Logbook, the plugins, Logs and Logbook settings keep control and the sound going. Opening another page ends them, so that
 is asked first; you can also open it in a new tab.
 
-**Scope.** Click in the spectrum or the waterfall to tune there; the mouse wheel tunes in steps of **Step**. The red
+**Scope.** Click in the spectrum or the waterfall to tune there; the mouse wheel tunes in steps of **Step**. On a
+touch screen, swipe sideways over it to tune: in CENTER the picture goes along with your finger, in CURSOR and FIX the red line. The red
 line is where the radio is tuned, the grey band is the receive filter. **Span** and **CENTER** (CENTER, CURSOR or FIX)
-set the radio's own scope. **⛶ Full screen** shows the panel alone on the whole screen, with the scope and waterfall
+set the radio's own scope. Drag the bar under the scope for a higher or lower one; double-click it for the standard
+height. Each browser keeps its own. **⛶ Full screen** shows the panel alone on the whole screen, with the scope and waterfall
 as high as the screen allows; Esc leaves it. The iPhone has no full screen for a web page, so it has no such key.
 
 **Sound.** **SOUND** plays the radio's sound in the browser, **Volume** sets how loud. **MIC** opens the microphone
@@ -212,11 +214,11 @@ one above the other. Each has its own span and mode, and a click tunes that rece
 
 The panels for the FTDX101 and FT-710 follow Yaesu's CAT manuals and have not been tried on a real radio yet.
 
-On a phone the VFO stays at the top and the other groups are tabs.
+On a phone the VFO stays at the top and the other groups are tabs: **Band**, **RX**, **TX**, **Meters** and **Log**.
 
 #### Log a QSO
 
-**LOG QSO**, at the right of **Start control**, opens a panel under the radio's controls:
+**LOG QSO**, at the right of **Start control** (on a phone: the **Log** tab), opens a panel under the radio's controls:
 
 ![The panel to log a QSO, with what was worked before](images/radio-log.png)
 
