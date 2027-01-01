@@ -20,7 +20,7 @@ import uuid
 from collections.abc import Iterator
 
 from . import services
-from .logbook import LOCATOR, Away, LogError, call_of, mode_of
+from .logbook import LOCATOR, MORE, Away, LogError, call_of, mode_of
 
 #: The form of the tables this was made for (SqliteLogStore.SchemaVersion).
 SCHEMA = "1"
@@ -35,8 +35,18 @@ COLUMNS = {
 EXTRA = {
     "SAT_NAME": "satellite", "PROP_MODE": "propagation", "FREQ_RX": "frequency_rx", "BAND_RX": "band_rx", "ARRL_SECT": "arrl_sect",
     "POTA_REF": "pota_ref", "WWFF_REF": "wwff_ref", "SOTA_REF": "sota_ref", "IOTA": "iota_ref", "MY_POTA_REF": "my_pota_ref",
-    "MY_WWFF_REF": "my_wwff_ref", "MY_SOTA_REF": "my_sota_ref", "MY_IOTA": "my_iota_ref",
-}  # fmt: skip
+    "MY_WWFF_REF": "my_wwff_ref", "MY_SOTA_REF": "my_sota_ref", "MY_IOTA": "my_iota_ref", "MY_ARRL_SECT": "my_arrl_sect",
+    "CONTEST_ID": "contest", "STX": "sent_exchange", "STX_STRING": "sent_exchange", "SRX": "received_exchange", "SRX_STRING": "received_exchange",
+    "QSL_SENT": "qsl_sent", "QSLSDATE": "qsl_sent_date", "QSL_SENT_VIA": "qsl_sent_via",
+    "QSL_RCVD": "qsl_received", "QSLRDATE": "qsl_received_date", "QSL_RCVD_VIA": "qsl_received_via",
+    "LOTW_QSL_SENT": "lotw_sent", "LOTW_QSLSDATE": "lotw_sent_date", "LOTW_QSL_RCVD": "lotw_received", "LOTW_QSLRDATE": "lotw_received_date",
+    "EQSL_QSL_SENT": "eqsl_sent", "EQSL_QSLSDATE": "eqsl_sent_date", "EQSL_QSL_RCVD": "eqsl_received", "EQSL_QSLRDATE": "eqsl_received_date",
+    "EQSL_AG": "eqsl_ag",
+} | {tag: tag for tag in MORE if tag.islower()}  # fmt: skip
+#: How ShackAssistant writes ADIF's letters; it takes the other ones as they are.
+WORDS = {"flag": {"Y": "Yes", "N": "No"}, "via": {"B": "Bureau", "D": "Direct", "E": "Electronic", "M": "Manager"}}
+LETTERS = {"flag": {"YES": "Y", "NO": "N", "REQUESTED": "R", "QUEUED": "Q", "INVALID": "I", "VERIFIED": "V"},
+           "via": {word.upper(): letter for letter, word in WORDS["via"].items()}}  # fmt: skip
 #: All that ShackAssistant has a column for, in the order of its QsoRecord; the ones in QSO_FLAGS are yes or no.
 QSO_COLUMNS = (
     "date time callsign name country band mode submode frequency sent received locator comment satellite propagation dxcc cq_zone itu_zone state "
@@ -208,9 +218,27 @@ class Connection:
 # ------------------------------------------------------------------ rows
 
 
-def to_row(fields: dict[str, str]) -> dict[str, str | None]:
+def _theirs(tag: str, text: str) -> str | int:
+    """The value of an ADIF field as it stands in their table."""
+    if tag in QSO_FLAGS:
+        return int(text == "Y")
+    if MORE.get(tag) == "date":
+        return re.sub(r"^(\d{4})(\d\d)(\d\d)$", r"\1-\2-\3", text)
+    return WORDS.get(MORE.get(tag, ""), {}).get(text.upper(), text)[:255]
+
+
+def _ours(tag: str, text: str) -> str:
+    """And back, "" for nothing."""
+    if tag in QSO_FLAGS:
+        return "Y" if text in ("1", "True") else ""
+    if MORE.get(tag) == "date":
+        return re.sub(r"^(\d{4})-(\d\d)-(\d\d)$", r"\1\2\3", text)
+    return LETTERS.get(MORE.get(tag, ""), {}).get(text.upper(), text)
+
+
+def to_row(fields: dict[str, str]) -> dict[str, str | int | None]:
     """Fields of ours, and "extra", as columns of theirs. What has no column there is left out."""
-    row: dict[str, str | None] = {}
+    row: dict[str, str | int | None] = {}
     for field, value in fields.items():
         if field == "start":
             row["date"], row["time"], row["qso_utc"] = value[:10], value[11:], value or None
@@ -218,7 +246,9 @@ def to_row(fields: dict[str, str]) -> dict[str, str | None]:
             whole, _, part = f"{int(value or 0) / 1e6:.6f}".partition(".")
             row["frequency"] = f"{whole}.{part.rstrip('0').ljust(3, '0')}" if value else ""
         elif field == "extra":
-            row |= {EXTRA[tag]: text[:255] for tag, text in json.loads(value or "{}").items() if tag in EXTRA}
+            for tag, text in json.loads(value or "{}").items():
+                if tag in EXTRA and (text or EXTRA[tag] not in row):  # an exchange is a number or a text there, one column here
+                    row[EXTRA[tag]] = _theirs(tag, text)
         elif field == "my_location" or field in FLAGS:
             row[field] = value
         elif field in COLUMNS:
@@ -237,7 +267,9 @@ def from_row(row: dict[str, object]) -> dict[str, str]:
         qso["freq"] = ""
     at = re.fullmatch(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d)(:\d\d)?", f"{text['date']} {text['time']}")
     qso["start"] = qso["end"] = f"{at[1]} {at[2]}{at[3] or ':00'}" if at else ""
-    extra = {tag: text[column] for tag, column in EXTRA.items() if text.get(column)}
+    extra = {tag: there for tag, column in EXTRA.items() if (there := _ours(tag, text.get(column, "")))}
+    for tag in ("STX", "SRX"):
+        extra.pop(f"{tag}_STRING" if extra.get(tag, "0").isdigit() else tag, None)
     return qso | {"extra": json.dumps(extra, ensure_ascii=False) if extra else ""}
 
 
@@ -281,7 +313,7 @@ class Remote:
             raise LogError(f"{self.host}: {self.name} lacks {', '.join(sorted(missing)[:3])}: open it once in the newest ShackAssistant")
         if self._db.ask("SELECT COUNT(*) FROM contest")[0][0]:
             raise LogError(f"{self.name} is a contest logbook: ShackAssistant hands out the serial numbers there, so log in it from there")
-        self._columns = ["date", "time", *COLUMNS.values(), *(c for c in EXTRA.values() if c in columns)]
+        self._columns = ["date", "time", *COLUMNS.values(), *(c for c in dict.fromkeys(EXTRA.values()) if c in columns)]
         self._writable = {*self._columns, "qso_utc", *(({"my_location"} | FLAGS) & columns)}
         station = {str(k): str(v).strip() for k, v in self._db.ask(
             "SELECT `key`, value FROM station WHERE `key` IN (%s, %s, %s, %s)", [*STATION.values()])}  # fmt: skip

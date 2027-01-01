@@ -1,6 +1,7 @@
 // The page Logbook settings: the QRZ.com login, and the database servers with logbooks, laid out as in ShackAssistant's settings.
 // Uses app.js: $, run, rcEl, showError; logbook.js: logApi, logBook, logState, logShowBooks.
 
+const SERVERS_ROWS = 5; // lines in the table at least
 let serversPicked = ""; // the key of the one in the form, "" for a new one
 
 function serversPick(key) {
@@ -16,6 +17,7 @@ function serversPick(key) {
   f.password.placeholder = s ? "saved" : "";
   $("servers-said").textContent = "";
   for (const row of $("servers-rows").children) {
+    if (!row.dataset.server) continue;
     row.classList.toggle("picked", row.dataset.server === serversPicked);
     row.setAttribute("aria-selected", row.dataset.server === serversPicked);
   }
@@ -24,7 +26,6 @@ function serversPick(key) {
 
 function serversDraw(key) {
   const list = logState.servers, used = logBook()?.server.split("/")[0]; // the one of the logbook in use
-  $("servers-table").hidden = !list.length;
   $("servers-rows").replaceChildren(...list.map((s) => {
     const row = rcEl("tr", { tabIndex: 0 }, ...[s.server === used ? "→" : "", s.name, logState.kinds[s.kind] ?? s.kind, s.host, s.port, s.user].map((textContent) => rcEl("td", { textContent })));
     if (s.server === used) row.firstChild.setAttribute("aria-label", "In use");
@@ -33,7 +34,7 @@ function serversDraw(key) {
     row.onclick = () => serversPick(s.server);
     row.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); serversPick(s.server); } };
     return row;
-  }));
+  }), ...Array.from({ length: Math.max(0, SERVERS_ROWS - list.length) }, () => rcEl("tr", {}, ...Array.from({ length: 6 }, () => rcEl("td")))));
   serversPick(list.some((s) => s.server === key) ? key : (list.find((s) => s.server === used) ?? list[0])?.server);
 }
 

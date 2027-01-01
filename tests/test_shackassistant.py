@@ -217,6 +217,50 @@ def test_change_only_what_was_changed(book, base):
     assert (row["date"], row["time"], row["qso_utc"], row["origin_seq"]) == ("2026-12-29", "10:00:00", "2026-12-29 10:00:00", 42)
 
 
+def test_the_other_fields(book, base):
+    base.shack("a" * 32, callsign="DL1ABC", qsl_sent="Yes", qsl_sent_date="2026-12-31", qsl_sent_via="Bureau", lotw_received="R", eqsl_ag="Y",
+               swl_received="1", swl_callsign="NL1", received_exchange="NH", sent_exchange="007", my_location="Shed", transmitter="FTDX10")  # fmt: skip
+    book.sync()
+    uid = book.uids("DL1ABC")[0]
+    there = {"QSL_SENT": "Y", "QSLSDATE": "2026-12-31", "QSL_SENT_VIA": "B", "LOTW_QSL_RCVD": "R", "EQSL_AG": "Y", "swl_received": "Y",
+             "swl_callsign": "NL1", "SRX": "NH", "STX": "007", "my_location": "Shed", "transmitter": "FTDX10"}  # fmt: skip
+    assert book.find("DL1ABC")["qsos"][0]["more"] == there
+    assert "NL1" not in book.export()[1] and "FTDX10" not in book.export()[1]
+    base.shack("a" * 32, callsign="DL1ABC", wwff_ref="DLFF-0001")  # not fetched yet
+    book.edit(uid, {"more": {"QSL_SENT": "N", "QSLSDATE": "", "QSL_RCVD": "Y", "QSLRDATE": "2027-01-01", "QSL_RCVD_VIA": "D", "swl_received": "", "SRX": "12"}})
+    now = {k: v for k, v in there.items() if k not in ("QSLSDATE", "swl_received")} | {
+        "QSL_SENT": "N", "QSL_RCVD": "Y", "QSLRDATE": "2027-01-01", "QSL_RCVD_VIA": "D", "SRX": "12"}  # fmt: skip
+    assert book.find("DL1ABC")["qsos"][0]["more"] == now  # at once
+    book.sync()
+    row = base.rows("uid LIKE 'aaa%'")[0]
+    assert (row["qsl_sent"], row["qsl_sent_date"] or "", row["qsl_sent_via"], row["qsl_received"], row["qsl_received_date"], row["qsl_received_via"]) == (
+        "No", "", "Bureau", "Yes", "2027-01-01", "Direct")  # fmt: skip
+    assert (str(row["swl_received"]), row["received_exchange"], row["sent_exchange"], row["wwff_ref"]) == ("0", "12", "007", "DLFF-0001")
+    assert book.find("DL1ABC")["qsos"][0]["more"] == now | {"WWFF_REF": "DLFF-0001"}
+
+
+def test_several_at_once(book, base, server):
+    server.away = True
+    book.edit(book.uids(), {"comment": "both", "more": {"CONTEST_ID": "FD"}})
+    assert [(q["comment"], q["more"]["CONTEST_ID"]) for q in book.find()["qsos"]] == [("both", "FD")] * 2
+    server.away = False
+    book.sync()
+    assert [(r["comment"], r["contest"]) for r in base.rows()] == [("both", "FD")] * 2
+    assert base.rows("uid LIKE 'aaa%'")[0]["qsl_sent"] == "Yes"
+    book.remove(book.uids())
+    book.sync()
+    assert base.rows() == [] and len(base.rows("deleted = 1")) == 2
+
+
+def test_an_older_copy_is_read_again(book, base):
+    book._run("DELETE FROM meta WHERE key = 'copied_more'")
+    book._run("UPDATE qso SET extra = ''")
+    book.close()
+    book.open()
+    book.sync()
+    assert book.find("DL1ABC")["qsos"][0]["more"] == {"QSL_SENT": "Y"}
+
+
 def test_delete(book, base):
     uid = next(q["uid"] for q in book.find("DL1ABC")["qsos"])
     base.shack("a" * 32, callsign="DL1ABC", origin_seq=7)

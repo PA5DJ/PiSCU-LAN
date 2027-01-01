@@ -23,6 +23,23 @@ main:has(> #logbook:not([hidden])) { max-width: 1500px; }
 .log-fields input, .log-fields select { width: 100%; }
 .log-fields label:has([name="comment"]) { grid-column: span 2; }
 
+/* Edit QSO and Bulk Edit: two halves with the groups of ShackAssistant. */
+dialog:is(#log-edit-qso, #log-bulk) { width: min(1320px, calc(100vw - 24px)); }
+.log-halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; align-items: start; }
+.log-halves > div { display: grid; gap: 6px; }
+.log-halves .log-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 10px; }
+.log-halves :is(label, .log-field) { font-size: 13px; font-weight: 600; }
+.log-halves .log-wide { grid-column: span 2; }
+.log .log-halves :is(input:not([type="checkbox"]), select) { width: 100%; min-height: 30px; padding: 2px 6px; font-size: 14px; }
+.log .upper { text-transform: uppercase; }
+.log-field > label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.log .log-field > label input { width: 16px; min-width: 16px; height: 16px; }
+.log-field:has(> label input:checked) > label { color: var(--good); }
+#log-chosen { margin-left: 14px; font-size: 15px; color: var(--good); }
+#log-edit, #log-delete { min-width: 128px; }
+.log-table .log-tick { width: 34px; padding: 4px 8px; }
+.log-tick input { margin: 0 auto !important; vertical-align: middle; cursor: pointer; }
+
 /* The entry panel: as low as it can be, with the names above the fields. */
 .log-fold { margin-top: 6px; }
 #log-fold::before { content: "▸ "; }
@@ -122,17 +139,13 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
 .log-sql-head span { margin-right: auto; overflow-wrap: anywhere; }
 .log-sql-part > :not(.log-sql-head) { margin: 0 8px; }
 /* The settings page Network Logbook. */
-.servers-top { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
-#servers-table { flex: 0 1 auto; min-width: 0; }
-#servers-table td { text-align: left; }
+.servers-top { display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 12px; }
+#servers-table { max-height: 320px; }
+#servers-table :is(th, td) { height: 31px; text-align: left; }
+#servers-table :is(th, td):first-child { width: 70px; text-align: center; }
 #servers-table .in-use { font-weight: 700; }
 #servers-table tr:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
-.servers-keys { display: grid; gap: 6px; min-width: 130px; }
-:is(#servers-form, #qrz-form) { max-width: 700px; }
-#servers-form { margin-top: 12px; }
-#servers > fieldset { margin-bottom: 14px; }
-#servers form .log-keys { align-items: center; }
-#servers .said { color: var(--good); font-weight: 600; }
+.servers-keys { display: grid; align-content: start; gap: 6px; }
 .log-sets { display: grid; gap: 10px; }
 .log-sets .log-line { grid-column: 1 / -1; }
 .log-secret { display: flex; gap: 6px; }
@@ -144,6 +157,7 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
 /* "Log this QSO?": in a corner, so the page stays in sight and in use. */
 #log-qso { position: fixed; z-index: 15; inset: auto 12px 12px auto; margin: 0; width: min(680px, calc(100vw - 24px)); border: 2px solid var(--good); }
 @media (max-width: 1000px) {
+  .log-halves { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   #log-add { grid-template-columns: minmax(0, 1fr); }
   .log-side { grid-template-columns: 1fr 1fr; }
   .log-before { min-height: 140px; }
@@ -151,10 +165,14 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
 @media (max-width: 700px) {
   .log-main .log-short { flex-grow: 1; }
   .log-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .log-halves .log-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .log .log-halves :is(input:not([type="checkbox"]), select) { min-height: 38px; }
+  .log .log-tick input, .log .log-field > label input { width: 20px; min-width: 20px; height: 20px; }
   .log-fields label:has(.log-secret) { grid-column: 1 / -1; }
   .log .log-check { min-height: 34px; }
   .log-tools fieldset { flex: 1 1 100%; }
-  .servers-keys { grid-template-columns: 1fr 1fr; width: 100%; }
+  .servers-top { grid-template-columns: minmax(0, 1fr); }
+  .servers-keys { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .log-sql-book { flex-wrap: wrap; }
   .log-sql-book b { flex: 1 1 100%; }
   .log-sql-book span { margin-left: 0; margin-right: auto; white-space: normal; }

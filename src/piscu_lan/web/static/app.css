@@ -173,6 +173,46 @@ code { overflow-wrap: anywhere; }
 #update-list time { color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; margin-right: 6px; }
 #update-new + button { margin-top: 20px; }
 
+/* The configuration pages: every frame is a column of its own with the keys at the bottom, and the fields fill its width. */
+.set h1 { font-size: 26px; margin-bottom: 14px; }
+.set > p { margin: 0 0 14px; }
+.set .frames { gap: 16px; }
+.set :is(.frame, .halves > div) { display: flex; flex-direction: column; gap: 12px; }
+.set .frame { padding: 0 16px 16px; }
+.set .frame > h2 { margin: 0 -16px 2px; padding: 7px 16px; font-size: 16px; }
+.set :is(.frame, .halves > div) > :not(h2) { margin-top: 0; margin-bottom: 0; }
+.set .frame > button { align-self: flex-start; }
+.set .frame h3 { font-size: 16px; }
+.set .frame footer { margin-top: auto !important; padding-top: 2px; flex-wrap: wrap; }
+.set .frame .pinout svg { max-width: 430px; }
+.set .tall { grid-row: span 2; }
+.set .frames + footer { margin: 16px 0; flex-wrap: wrap; }
+.set footer p { margin: 0; }
+.set label { margin: 0; }
+.set :is(input:not([type="checkbox"]), select) { max-width: none; min-height: 40px; }
+.set :is(button, .button) { min-height: 40px; padding: 7px 18px; }
+.set .check { min-height: 30px; }
+.set .hint { font-size: 14px; line-height: 1.45; }
+.set .fields, .set .ip fieldset:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; align-items: start; }
+.set .fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.set .fields.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.set .ip { display: grid; gap: 12px; }
+.set .fields .ip:has(fieldset:not([hidden])) { grid-column: 1 / -1; }
+.set .ip fieldset { padding: 0; border: 0; }
+.set .beside { display: flex; align-items: flex-end; gap: 8px; }
+.set .beside label { flex: 1; }
+.set .halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; }
+.set :is(#wifi-list, #user-list, #bt-list) { max-width: none; }
+.set .said { color: var(--good); font-weight: 600; }
+.set #on-hotspot, .set #joining, .set .ssh, .set #bt-ready, .set form + .frames { margin-top: 0; margin-bottom: 16px; }
+.set .ssh, .set #bt-ready { margin-top: 16px; }
+@media (max-width: 760px) {
+  .set .halves { grid-template-columns: minmax(0, 1fr); }
+  .set .fields:is(.three, .four) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .set :is(input:not([type="checkbox"]), select, button, .button) { min-height: 44px; }
+}
+@media (max-width: 480px) { .set .fields:not(.four) { grid-template-columns: minmax(0, 1fr); } }
+
 /* The hotspot messages stand above the other frames. */
 #on-hotspot, #joining { margin-bottom: 1.25rem; }
 

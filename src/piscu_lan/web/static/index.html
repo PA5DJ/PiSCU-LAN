@@ -200,28 +200,28 @@
     </div>
   </section>
 
-  <section id="servers" class="log" hidden>
-    <h2>Logbook settings</h2>
-    <fieldset><legend>QRZ.com login</legend>
-      <form id="qrz-form">
-        <div class="log-fields">
+  <section id="servers" class="set" hidden>
+    <h1>Logbook settings</h1>
+    <div class="frames">
+      <form id="qrz-form" class="frame wide">
+        <h2>QRZ.com login</h2>
+        <div class="fields">
           <label>Username <input name="username" maxlength="200" autocomplete="off" spellcheck="false" required></label>
           <label>Password <input name="password" type="password" maxlength="200" autocomplete="new-password"></label>
         </div>
-        <div class="log-keys"><button class="log-go">Save</button><button type="button" class="log-del" id="qrz-remove">Remove</button><span id="qrz-said" class="said" role="status"></span></div>
-      </form>
-      <p class="hint">For looking stations up. Without a QRZ XML subscription QRZ only gives the name and part of the address. The Pi keeps the login and never
+        <p class="hint">For looking stations up. Without a QRZ XML subscription QRZ only gives the name and part of the address. The Pi keeps the login and never
         shows the password again; whoever has the SD card can read it, so use a password you do not use anywhere else. The API key for uploading is in the
         Station Setup of the logbook.</p>
-    </fieldset>
-    <fieldset><legend>Network Logbook: MySQL / MariaDB server</legend>
-      <div class="servers-top">
+        <footer><button>Save</button><button type="button" class="plain" id="qrz-remove">Remove</button><span id="qrz-said" class="said" role="status"></span></footer>
+      </form>
+      <form id="servers-form" class="frame wide">
+        <h2>Network Logbook: MySQL / MariaDB server</h2>
+      <div class="servers-top log">
         <div class="log-table" id="servers-table"><table><thead><tr><th>In use</th><th>Name</th><th>Type</th><th>Host</th><th>Port</th><th>Username</th></tr></thead><tbody id="servers-rows"></tbody></table></div>
         <div class="servers-keys"><button type="button" id="servers-new">New</button><button type="button" id="servers-rename">Rename</button><button type="button" id="servers-delete">Delete</button></div>
       </div>
-      <form id="servers-form">
         <h3 id="servers-form-title"></h3>
-        <div class="log-fields">
+        <div class="fields three">
           <label>Name <input name="name" maxlength="40" placeholder="what you call it" autocomplete="off" required></label>
           <label>Type <select name="kind"></select></label>
           <label>Host <input name="host" maxlength="253" placeholder="nas.local or 192.168.1.20" autocomplete="off" spellcheck="false" required></label>
@@ -229,12 +229,12 @@
           <label>Username <input name="user" maxlength="200" autocomplete="off" spellcheck="false" required></label>
           <label>Password <input name="password" type="password" maxlength="200" autocomplete="new-password"></label>
         </div>
-        <div class="log-keys"><button class="log-go" id="servers-save">Save</button><button type="button" id="servers-test">Test connection</button><span id="servers-said" class="said" role="status"></span></div>
+        <p class="hint">Fill in the same as in ShackAssistant. The Pi keeps the password and never shows it again; whoever has the SD card can read it. The connection
+        itself is not encrypted: use it on your own network or through a VPN only. The logbooks on these servers are on the page <a href="#logbook">Logbook</a>,
+        under File, Network Logbook.</p>
+        <footer><button id="servers-save">Save</button><button type="button" class="plain" id="servers-test">Test connection</button><span id="servers-said" class="said" role="status"></span></footer>
       </form>
-      <p class="hint">Fill in the same as in ShackAssistant. The Pi keeps the password and never shows it again; whoever has the SD card can read it. The connection
-        itself is not encrypted: use it on your own network or through a VPN only.</p>
-    </fieldset>
-    <p>The logbooks on these servers are on the page <a href="#logbook">Logbook</a>, under File, Network Logbook.</p>
+    </div>
   </section>
   <section id="logs" class="log" hidden>
     <h2>Logs</h2>
@@ -470,7 +470,7 @@
       <div class="log-keys"><button class="log-go">Save</button><button type="button" id="log-cancel">Cancel</button></div>
     </form>
     <div id="log-all" hidden>
-      <h2 class="log-total" id="log-total"></h2>
+      <h2 class="log-total"><span id="log-total"></span><span id="log-chosen" role="status"></span></h2>
       <p id="log-link" class="log-link" role="status" hidden></p>
       <div id="log-ups" role="status"></div>
       <p id="log-done" role="status"></p>
@@ -493,30 +493,32 @@
     </div>
   </section>
 
-  <section id="settings" hidden>
+  <section id="settings" class="set" hidden>
     <h1>Settings</h1>
     <form>
       <div class="frames">
         <div class="frame">
           <h2>Radio</h2>
+          <div class="fields">
           <label>Radio <select id="s-model" name="model" data-models></select></label>
           <label>CAT-1 rate <select id="s-baud" name="baudrate" data-type="int" data-bauds></select></label>
+          </div>
           <label>Serial port for CAT <input id="s-port" name="port" required><small><code>auto</code> finds it. Never enter the radio's "Standard" port: opening it can key the transmitter.</small></label>
         </div>
-        <div class="frame">
-          <h2>Transmitting</h2>
-          <label class="check"><input type="checkbox" id="s-transmit" name="transmit"> Allow transmit audio</label>
-          <label>Longest transmission, seconds <input id="s-max" name="max_tx_seconds" data-type="int" type="number" min="0" max="3600" required><small>0 = no limit.</small></label>
-        </div>
-        <div class="frame">
+        <div class="frame tall">
           <h2>Scope</h2>
           <label class="check"><input type="checkbox" id="s-scope" name="scope"> Use the spectrum scope</label>
           <figure class="pinout" id="s-pinout" hidden><div id="s-header"></div></figure>
           <p class="hint">The FTDX10 and FTDX101 send it over the ACC cable, the FT-710 over USB.</p>
         </div>
         <div class="frame">
+          <h2>Transmitting</h2>
+          <label class="check"><input type="checkbox" id="s-transmit" name="transmit"> Allow transmit audio</label>
+          <label>Longest transmission, seconds <input id="s-max" name="max_tx_seconds" data-type="int" type="number" min="0" max="3600" required><small>0 = no limit.</small></label>
+        </div>
+        <div class="frame wide">
           <h2>UDP ports</h2>
-          <div class="ports">
+          <div class="fields four">
             <label>Control <input name="base_port" data-type="int" type="number" min="1024" max="65535" required></label>
             <label>CAT <input name="cat_port" data-type="int" type="number" min="1024" max="65535" required></label>
             <label>Audio <input name="audio_port" data-type="int" type="number" min="1024" max="65535" required></label>
@@ -525,18 +527,21 @@
           <p class="hint">Enter the same ports in the remote software. Standard: 50000 to 50003. Yaesu's software accepts 49990 to 50009.</p>
         </div>
       </div>
-      <footer><button>Save</button><p id="saved" role="status"></p></footer>
-      <p class="hint">Saving ends a running connection and starts again with the new settings.</p>
+      <footer><button>Save</button><p id="saved" role="status"></p><p class="hint">Saving ends a running connection and starts again with the new settings.</p></footer>
     </form>
     <div class="frames">
       <form id="time" class="frame wide">
         <h2>Time</h2>
-        <dl id="time-facts"></dl>
+        <div class="halves">
+        <div><dl id="time-facts"></dl></div>
+        <div>
         <p id="time-state" role="status"></p>
         <label>Time server of your own <input id="time-server" maxlength="253" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="none"></label>
         <p class="hint">Not needed with internet. Without it, for example your router. The standard servers on the internet are used when it does not answer.</p>
-        <footer><button>Save</button><button type="button" id="time-device" class="plain">Use the time of this device</button></footer>
         <p id="time-hint" class="hint"></p>
+        <footer><button>Save</button><button type="button" id="time-device" class="plain">Use the time of this device</button></footer>
+        </div>
+        </div>
       </form>
       <div class="frame wide">
         <h2>Start over</h2>
@@ -547,7 +552,7 @@
     </div>
   </section>
 
-  <section id="network" hidden>
+  <section id="network" class="set" hidden>
     <h1>Network</h1>
     <div id="network-page">
       <div id="network-panel">
@@ -589,13 +594,14 @@
           </div>
           <form id="wifi-add" class="frame wide">
             <h2>Wi-Fi: add a network</h2>
-            <label>Network <select id="ssid-list"></select></label>
-            <button type="button" id="scan" class="plain">Search for networks</button>
+            <div class="fields">
+            <div class="beside"><label>Network <select id="ssid-list"></select></label><button type="button" id="scan" class="plain">Search</button></div>
             <label id="ssid-other">Name (SSID) <input id="ssid" maxlength="32" autocomplete="off"></label>
-            <label id="ssid-hidden" class="check"><input type="checkbox" name="hidden"> This network hides its name</label>
             <label>Password <input name="password" type="password" maxlength="64" autocomplete="off"><small>Leave empty for an open network.</small></label>
             <div class="ip"></div>
-            <label class="check"><input type="checkbox" id="wifi-connect" name="connect"> Connect now</label>
+            </div>
+            <div class="row"><label id="ssid-hidden" class="check"><input type="checkbox" name="hidden"> This network hides its name</label>
+              <label class="check"><input type="checkbox" id="wifi-connect" name="connect"> Connect now</label></div>
             <p id="connect-hint" class="hint">The Pi is on Wi-Fi now. Connecting to another network can make this page unreachable.</p>
             <footer><button>Add the network</button><p id="wifi-done" role="status"></p></footer>
           </form>
@@ -603,13 +609,13 @@
       </div>
     </div>
     <div class="frames ssh">
-      <div class="frame wide">
+      <div class="frame">
         <h2>Wi-Fi hotspot</h2>
         <label class="check"><input type="checkbox" id="hotspot-on"> Make a Wi-Fi hotspot when the Pi has no network</label>
         <p class="hint">Join <b id="hotspot-name"></b> then, and open <b id="hotspot-url"></b>. The password is <b>pisculan</b>, unless the
           file piscu-lan-hotspot.txt on the SD card gives another one. Only this web interface can be reached through it.</p>
       </div>
-      <div class="frame wide">
+      <div class="frame">
         <h2>Log in with SSH</h2>
         <p id="ssh-state" role="status"></p>
         <p id="ssh-first" class="hint" hidden>User <b>pi</b>, first password <b>pisculan</b>: at the first login you
@@ -621,15 +627,14 @@
     </div>
   </section>
 
-  <section id="bluetooth" hidden>
+  <section id="bluetooth" class="set" hidden>
     <h1>Bluetooth</h1>
     <p>Gives a program on a computer or Android device the radio's CAT port as a serial port. For sound and the scope, use the network. One can be connected at a time: the network or Bluetooth.</p>
     <form id="bt-form" class="frame">
       <h2>CAT over Bluetooth</h2>
       <label class="check"><input type="checkbox" id="bt-on" name="bluetooth"> Allow CAT over Bluetooth</label>
       <p class="warning">If the Bluetooth link drops while transmitting, it can take about 20 seconds before the Pi notices and stops the transmission. Use the network if that is too long.</p>
-      <footer><button>Save</button></footer>
-      <p class="hint">Saving ends a running connection.</p>
+      <footer><button>Save</button><p class="hint">Saving ends a running connection.</p></footer>
     </form>
     <div id="bt-ready" hidden>
       <p id="bt-problem" class="warning"></p>
@@ -661,7 +666,7 @@
     </div>
   </section>
 
-  <section id="users" hidden>
+  <section id="users" class="set" hidden>
     <h1>Users</h1>
     <p>Each user can connect with the remote software and open this page. One can be connected at a time.</p>
     <div class="frames">
@@ -688,7 +693,7 @@
     </fieldset>
   </template>
 
-  <section id="update" hidden>
+  <section id="update" class="set" hidden>
     <h1>Update</h1>
     <div class="frame">
       <h2>Version</h2>
@@ -764,11 +769,18 @@
 <dialog id="log-edit-qso" class="log" aria-labelledby="log-edit-title">
   <form>
     <h2 id="log-edit-title">Edit QSO</h2>
-    <h3>QSO</h3><div class="log-fields"></div>
-    <h3>Worked station</h3><div class="log-fields"></div>
-    <h3>My station</h3><div class="log-fields"></div>
+    <div class="log-halves"></div>
     <p class="log-problem" role="alert"></p>
     <div class="log-keys"><button class="log-go">Save</button><button type="button" class="log-look">Look up on QRZ</button><button type="button" class="log-del" id="log-edit-delete">Delete</button><button type="button" id="log-edit-cancel">Cancel</button></div>
+  </form>
+</dialog>
+<dialog id="log-bulk" class="log" aria-labelledby="log-bulk-title">
+  <form>
+    <h2 id="log-bulk-title">Bulk Edit</h2>
+    <p class="hint">Only what has a tick is changed, in all the chosen QSOs. A tick with an empty field empties it. Another band takes away a frequency that is not in it.</p>
+    <div class="log-halves"></div>
+    <p class="log-problem" role="alert"></p>
+    <div class="log-keys"><button class="log-go">Apply</button><button type="button" id="log-bulk-cancel">Cancel</button></div>
   </form>
 </dialog>
 <dialog id="log-setup" class="log" aria-labelledby="log-setup-title">

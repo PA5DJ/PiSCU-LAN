@@ -59,6 +59,46 @@ def test_edit_and_remove(book):
             change()
 
 
+def test_the_other_fields(book):
+    uid = book.add(QSO)
+    book.edit(uid, {"more": {"QSL_SENT": "y", "QSLSDATE": "2026-12-31", "POTA_REF": "nl-0001; nl-0002", "STX": "007", "SRX": "nh", "swl_callsign": "NL1"}})
+    assert book.find()["qsos"][0]["more"] == {"QSL_SENT": "Y", "QSLSDATE": "2026-12-31", "POTA_REF": "NL-0001,NL-0002", "STX": "007", "SRX": "NH"}
+    extra = json.loads(book._run("SELECT extra FROM qso").fetchone()[0])
+    assert (extra["QSLSDATE"], extra["STX"], extra["SRX_STRING"]) == ("20261231", "007", "NH") and "swl_callsign" not in extra
+    assert "<QSLSDATE:8>20261231" in book.export()[1]
+    book.edit(uid, {"more": {"SRX": "12", "POTA_REF": "", "QSL_SENT": "N"}})
+    more = book.find()["qsos"][0]["more"]
+    assert more["SRX"] == "12" and more["QSL_SENT"] == "N" and "POTA_REF" not in more
+    for wrong in ({"QSL_SENT": "X"}, {"QSLSDATE": "2026-02-30"}, {"FREQ_RX": "abc"}, {"BAND_RX": "20"}, {"APP_X": "1"}, {"SAT_NAME": "x" * 201}):
+        with pytest.raises(LogError):
+            book.edit(uid, {"more": wrong})
+    for wrong in ({"cqz": "41"}, {"ituz": "x"}, {"dxcc": "1000"}):
+        with pytest.raises(LogError):
+            book.edit(uid, wrong)
+    assert book.find()["qsos"][0]["more"] == more
+
+
+def test_several_at_once(book):
+    uids = [book.add(QSO | {"callsign": call}) for call in ("K1ABC", "K2ABC", "K3ABC")]
+    assert set(book.uids()) == set(uids) and book.uids("k2") == [uids[1]]
+    book.edit(uids[:2], {"callsign": "X1X", "start": "2020-01-01 00:00:00", "comment": "Field day", "band": "40m", "more": {"CONTEST_ID": "FD"}})
+    found = {q["uid"]: q for q in book.find()["qsos"]}
+    for uid, call in zip(uids[:2], ("K1ABC", "K2ABC"), strict=True):
+        qso = found[uid]
+        assert (qso["callsign"], qso["start"], qso["comment"], qso["band"], qso["freq"]) == (call, QSO["start"], "Field day", "40m", "")
+        assert qso["more"] == {"CONTEST_ID": "FD"}
+    assert (found[uids[2]]["comment"], found[uids[2]]["band"]) == ("", "20m")
+    with pytest.raises(LogError):  # all or none
+        book.edit([uids[2], "gone"], {"comment": "no"})
+    with pytest.raises(LogError):
+        book.remove([uids[2], "gone"])
+    with pytest.raises(LogError):
+        book.remove([])
+    assert book.find()["count"] == 3 and not book.find("no")["count"]
+    book.remove(uids[:2])
+    assert book.uids() == [uids[2]] and book.worked == {("K3ABC", "20m")}
+
+
 def test_several_logbooks(book, tmp_path):
     book.add(QSO)
     book.create({"name": "Portable", "station": "PA5DJ/P", "locator": "JO33", "operator": "PA5DJ"})

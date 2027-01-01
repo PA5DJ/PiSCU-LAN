@@ -782,8 +782,8 @@ class WebApp:
             "choose": lambda: book.choose(data.get("book")),
             "remove-book": lambda: self._remove_book(data.get("book"), data.get("name")),
             "add": lambda: book.add(fields),
-            "edit": lambda: book.edit(data.get("uid"), fields),
-            "remove": lambda: book.remove(data.get("uid")),
+            "edit": lambda: book.edit(data.get("uids"), fields),
+            "remove": lambda: book.remove(data.get("uids")),
             "sql-save": lambda: self._save_server(data),
             "sql-open": lambda: book.connect(str(data.get("server")), str(data.get("database"))),
             "sql-forget": lambda: self._forget_server(str(data.get("server"))),
@@ -796,6 +796,8 @@ class WebApp:
             if data.get("do") == "find":
                 return Response.json(await asyncio.to_thread(
                     book.find, data.get("text"), data.get("offset"), data.get("sort"), data.get("down", True)))  # fmt: skip
+            if data.get("do") == "uids":
+                return Response.json({"uids": await asyncio.to_thread(book.uids, data.get("text"))})
             if data.get("do") == "before":
                 return Response.json({"qsos": await asyncio.to_thread(book.before, data.get("callsign"))})
             if data.get("do") == "qrz":

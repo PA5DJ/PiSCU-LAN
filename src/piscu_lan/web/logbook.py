@@ -71,6 +71,20 @@ ALIASES = {"CWR": "CW", "CW-R": "CW", "CW-U": "CW", "CW-L": "CW", "CWU": "CW", "
            "RTTY-L": "RTTY", "D-STAR": "DSTAR", "FUSION": "C4FM", "YSF": "C4FM", "THROB": "THRB", "PHONE": "SSB", "FMN": "FM", "FM-N": "FM", "AM-N": "AM"}  # fmt: skip
 #: Fields that say the same as ours, or that belong to one program's own file.
 NOT_KEPT = {"QSO_DATE", "TIME_ON", "QSO_DATE_OFF", "TIME_OFF", "NAME_INTL", "QTH_INTL", "COMMENT_INTL", "COUNTRY_INTL"}
+#: The fields in ``extra`` that can be edited, by ADIF's name, and what they are. Those in small letters are ShackAssistant's
+#: alone: they have no name in ADIF, so they are never exported. STX and SRX stand for STX_STRING and SRX_STRING too.
+MORE = {
+    "PROP_MODE": "upper", "SAT_NAME": "text", "FREQ_RX": "mhz", "BAND_RX": "band", "CONTEST_ID": "text", "STX": "exchange", "SRX": "exchange",
+    "ARRL_SECT": "upper", "MY_ARRL_SECT": "upper", "my_location": "text",
+    "POTA_REF": "refs", "WWFF_REF": "refs", "SOTA_REF": "refs", "IOTA": "refs",
+    "MY_POTA_REF": "refs", "MY_WWFF_REF": "refs", "MY_SOTA_REF": "refs", "MY_IOTA": "refs",
+    "QSL_SENT": "flag", "QSLSDATE": "date", "QSL_SENT_VIA": "via", "QSL_RCVD": "flag", "QSLRDATE": "date", "QSL_RCVD_VIA": "via",
+    "LOTW_QSL_SENT": "flag", "LOTW_QSLSDATE": "date", "LOTW_QSL_RCVD": "flag", "LOTW_QSLRDATE": "date",
+    "EQSL_QSL_SENT": "flag", "EQSL_QSLSDATE": "date", "EQSL_QSL_RCVD": "flag", "EQSL_QSLRDATE": "date", "EQSL_AG": "ag",
+    "swl_received": "flag", "swl_received_date": "date", "swl_callsign": "upper", "transmitter": "text", "station_name": "text", "radio_nr": "text",
+}  # fmt: skip
+#: What the fields that are a letter can be.
+LETTERS = {"flag": "YNRQIV", "via": "BDEM", "ag": "YNU"}
 #: The most that is kept of them for one QSO (characters).
 EXTRA = 6000
 #: Rows per page of the list at most.
@@ -189,6 +203,61 @@ def check(fields: dict) -> dict[str, str]:
     return qso
 
 
+def more_of(extra: str) -> dict[str, str]:
+    """What there is of MORE in the ``extra`` of a QSO, dates with dashes."""
+    kept, found = json.loads(extra or "{}"), {}
+    for tag, kind in MORE.items():
+        text = kept.get(f"{tag}_STRING") or kept.get(tag) if kind == "exchange" else kept.get(tag)
+        if kind == "date" and text and re.fullmatch(r"\d{8}", text):
+            text = f"{text[:4]}-{text[4:6]}-{text[6:]}"
+        if text:
+            found[tag] = text
+    return found
+
+
+def _checked_more(fields: dict) -> dict[str, str]:
+    """Fields of MORE as they were typed, as they go in ``extra``; "" takes one away."""
+    out = {}
+    for tag, value in fields.items():
+        kind = MORE.get(tag)
+        if kind is None:
+            raise LogError(f"unknown field {str(tag)[:40]}")
+        text = " ".join(str(value if value is not None else "").split())
+        if len(text) > 200:
+            raise LogError(f"{tag} is too long")
+        wrong = LogError(f"{tag}: {text[:60]} is not right")
+        if kind != "text":
+            text = text.upper()
+        if kind in LETTERS and text and (len(text) != 1 or text not in LETTERS[kind]):
+            raise wrong
+        if kind == "date" and text:
+            try:
+                text = datetime.strptime(text, "%Y-%m-%d").strftime("%Y%m%d")
+            except ValueError:
+                raise wrong from None
+        elif kind == "mhz" and text:
+            text = text.replace(",", ".")
+            if not re.fullmatch(r"\d{1,6}(\.\d{1,6})?", text) or not float(text):
+                raise wrong
+        elif kind == "band":
+            text = text.lower()
+            if text and not re.fullmatch(r"[0-9.]{1,5}(m|cm|mm)|submm", text):
+                raise wrong
+        elif kind == "refs":
+            text = ",".join(dict.fromkeys(re.split(r"[,; ]+", text.strip(",; "))))
+        if kind == "exchange":
+            out[tag], out[f"{tag}_STRING"] = (text, "") if text.isdigit() else ("", text)
+        else:
+            out[tag] = text
+    return out
+
+
+def _with(extra: str, tags: dict[str, str]) -> str:
+    """``extra`` with these fields changed; an empty one goes."""
+    kept = {tag: text for tag, text in (json.loads(extra or "{}") | tags).items() if text}
+    return json.dumps(kept, ensure_ascii=False) if kept else ""
+
+
 # ------------------------------------------------------------------- ADIF
 
 
@@ -219,7 +288,8 @@ def to_adif(qso: dict, end: bool = True) -> str:
             value = f"{int(value) / 1e6:.6f}"
         out[tag] = value
     for tag, value in json.loads(qso.get("extra") or "{}").items():
-        out.setdefault(tag, _ascii(value))
+        if tag.isupper():
+            out.setdefault(tag, _ascii(value))
     return " ".join(f"<{tag}:{len(value)}>{value}" for tag, value in out.items() if value) + " <EOR>\n"
 
 
@@ -358,6 +428,9 @@ class Logbook:
                 for row in db.execute("SELECT * FROM upload WHERE service = 'eqsl' AND state IN ('done', 'duplicate')").fetchall():
                     self._flag(row["uid"], row["service"], row["next_try"])
                 self._run("INSERT INTO meta VALUES ('eqsl_flagged', '1')")
+            if not self._meta("copied_more"):  # the copies were made without MORE: read them again
+                self._run("UPDATE logbook SET seq = 0 WHERE server <> ''")
+                self._run("INSERT INTO meta VALUES ('copied_more', '1')")
             self._only_waiting()
             self._use(self._meta("current"))
 
@@ -766,7 +839,7 @@ class Logbook:
                         self._run("DELETE FROM upload WHERE uid = ?", (uid,))
                         continue
                     for _, fields in mine:
-                        qso |= {k: v for k, v in fields.items() if k in qso}
+                        qso |= {k: v if k != "extra" else _with(qso["extra"], json.loads(v or "{}")) for k, v in fields.items() if k in qso}
                     names = ", ".join(f'"{f}"' for f in qso)
                     self._run(f"INSERT OR REPLACE INTO qso (uid, logbook, changed, {names}) VALUES (?, ?, ?{', ?' * len(qso)})",
                               (uid, book, now(), *qso.values()))  # fmt: skip
@@ -811,36 +884,94 @@ class Logbook:
         self.changed("add", uid)
         return uid
 
-    def edit(self, uid: object, fields: dict) -> None:
-        with self._lock:
-            row = self._run("SELECT * FROM qso WHERE uid = ?", (uid,)).fetchone()
-            if row is None:
-                raise LogError("that QSO is not in the logbook")
-            qso = check({f: row[f] for f in FIELDS} | {f: v for f, v in fields.items() if f in FIELDS})
-            if self._on_server(row["logbook"]):
-                qso = {f: v for f, v in qso.items() if f not in LACKS} | {"end": qso["start"]}
-                if other := {f: v for f, v in qso.items() if v != row[f]}:
-                    self._wait(row["logbook"], row["uid"], "change", other)
-            names = ", ".join(f'"{f}" = ?' for f in qso)
-            self._run(f"UPDATE qso SET changed = ?, {names} WHERE uid = ?", (now(), *qso.values(), uid))
-            self._run("UPDATE upload SET state = 'waiting', tries = 0, made = ?, next_try = ? WHERE uid = ? AND state = 'refused'",
-                      (int(time.time()), int(time.time()), uid))  # fmt: skip
-            self._read_worked()
-        log.info("changed: %s", _said(qso))
-        self.changed("change", str(uid))
+    def _change(self, row: sqlite3.Row, fields: dict, more: dict[str, str]) -> dict[str, str]:
+        """Changes one QSO, here and if need be on its server; ``more`` from _checked_more."""
+        wanted = {f: v for f, v in fields.items() if f in FIELDS}
+        if "band" in wanted and "freq" not in wanted and row["freq"] and band_of(int(row["freq"])) != str(wanted["band"]).lower():
+            wanted["freq"] = ""  # the frequency is not in that band
+        qso = check({f: row[f] for f in FIELDS} | wanted)
+        for f in ("station", "operator"):
+            if qso[f] != row[f] and (qso[f] or f == "station"):
+                call_of(qso[f])
+        for f, top in (("cqz", 40), ("ituz", 90), ("dxcc", 999)):
+            if qso[f] and qso[f] != row[f] and not (qso[f].isdigit() and int(qso[f]) <= top):
+                raise LogError(f"{f} is a number up to {top}")
+        server = self._on_server(row["logbook"])
+        kept = json.loads(row["extra"] or "{}")
+        tags = {tag: text for tag, text in more.items() if text != kept.get(tag, "") and (server or tag.isupper())}
+        if server:
+            qso = {f: v for f, v in qso.items() if f not in LACKS} | {"end": qso["start"]}
+            other = {f: v for f, v in qso.items() if v != row[f]} | ({"extra": json.dumps(tags, ensure_ascii=False)} if tags else {})
+            if other:
+                self._wait(row["logbook"], row["uid"], "change", other)
+        new = qso | {"extra": _with(row["extra"], tags)}
+        names = ", ".join(f'"{f}" = ?' for f in new)
+        self._run(f"UPDATE qso SET changed = ?, {names} WHERE uid = ?", (now(), *new.values(), row["uid"]))
+        self._run("UPDATE upload SET state = 'waiting', tries = 0, made = ?, next_try = ? WHERE uid = ? AND state = 'refused'",
+                  (int(time.time()), int(time.time()), row["uid"]))  # fmt: skip
+        return qso
 
-    def remove(self, uid: object) -> None:
+    def _take_out(self, row: sqlite3.Row) -> None:
+        if self._on_server(row["logbook"]):
+            self._wait(row["logbook"], row["uid"], "remove", {})
+        self._run("DELETE FROM qso WHERE uid = ?", (row["uid"],))
+        self._run("DELETE FROM upload WHERE uid = ?", (row["uid"],))
+
+    def _each(self, uids: object, do: Callable[[sqlite3.Row], object]) -> list[sqlite3.Row]:
+        """Does something with these QSOs of the logbook in use, with all of them or with none."""
+        if not isinstance(uids, list) or not uids:
+            raise LogError("choose the QSOs first")
         with self._lock:
-            row = self._run("SELECT * FROM qso WHERE uid = ?", (uid,)).fetchone()
-            if row is None:
-                raise LogError("that QSO is not in the logbook")
-            if self._on_server(row["logbook"]):
-                self._wait(row["logbook"], str(uid), "remove", {})
-            self._run("DELETE FROM qso WHERE uid = ?", (uid,))
-            self._run("DELETE FROM upload WHERE uid = ?", (uid,))
+            book = self._need()["id"]
+            self._run("BEGIN")
+            try:
+                found = []
+                for uid in dict.fromkeys(str(u) for u in uids):
+                    row = self._run("SELECT * FROM qso WHERE uid = ? AND logbook = ?", (uid, book)).fetchone()
+                    if row is None:
+                        raise LogError("one of the QSOs is not in the logbook any more: choose them again")
+                    try:
+                        do(row)
+                    except LogError as exc:
+                        raise LogError(f"{_said(row)}: {exc}" if len(uids) > 1 else str(exc)) from None
+                    found.append(row)
+                self._run("COMMIT")
+            except BaseException:
+                self._run("ROLLBACK")
+                raise
             self._read_worked()
-        log.info("removed: %s", _said(row))
-        self.changed("remove", str(uid))
+        return found
+
+    def edit(self, uids: object, fields: dict) -> None:
+        """Changes one QSO or several; ``fields`` has only what has to change, "more" in it the fields of MORE."""
+        more = _checked_more(fields["more"] if isinstance(fields.get("more"), dict) else {})
+        if several := isinstance(uids, list) and len(uids) > 1:
+            fields = {f: v for f, v in fields.items() if f not in ("callsign", "start", "end")}
+        for row in (rows := self._each(uids if isinstance(uids, list) else [uids], lambda row: self._change(row, fields, more))):
+            self.changed("change", row["uid"])
+        what = f"{len(rows)} QSOs, {', '.join([f for f in fields if f != 'more'] + [*more])}" if several else _said(rows[0])
+        log.info("changed: %s", what)
+
+    def remove(self, uids: object) -> None:
+        for row in self._each(uids if isinstance(uids, list) else [uids], self._take_out):
+            log.info("removed: %s", _said(row))
+            self.changed("remove", row["uid"])
+
+    def _looked(self, text: object) -> tuple[str, list]:
+        """What the search leaves of the logbook in use, as an SQL condition."""
+        where, values, text = "logbook = ?", [self._need()["id"]], str(text or "").strip()
+        if text:
+            like = "%" + re.sub(r"([\\%_])", r"\\\1", text) + "%"
+            looked = ("callsign", "name", "country", "locator", "comment")
+            where += " AND (" + " OR ".join(f"{f} LIKE ? ESCAPE '\\'" for f in looked) + ")"
+            values += [like] * len(looked)
+        return where, values
+
+    def uids(self, text: object = "") -> list[str]:
+        """All QSOs that find would give."""
+        with self._lock:
+            where, values = self._looked(text)
+            return [r[0] for r in self._run(f"SELECT uid FROM qso WHERE {where}", values)]
 
     def find(self, text: object = "", offset: object = 0, sort: object = "start", down: object = True) -> dict:
         """QSOs of the logbook in use, newest first or by a field; ``text`` is a part of the callsign, name,
@@ -848,18 +979,12 @@ class Logbook:
         by = f'"{sort}"' if sort in FIELDS else "start"
         by = f"CAST({by} AS INTEGER)" if sort in ("freq", "dxcc", "cqz", "ituz") else by
         with self._lock:
-            book, text = self._need()["id"], str(text or "").strip()
-            where, values = "logbook = ?", [book]
-            if text:
-                like = "%" + re.sub(r"([\\%_])", r"\\\1", text) + "%"
-                looked = ("callsign", "name", "country", "locator", "comment")
-                where += " AND (" + " OR ".join(f"{f} LIKE ? ESCAPE '\\'" for f in looked) + ")"
-                values += [like] * len(looked)
+            where, values = self._looked(text)
             count = self._run(f"SELECT COUNT(*) FROM qso WHERE {where}", values).fetchone()[0]
             offset = offset if isinstance(offset, int) and offset > 0 else 0
             rows = self._run(f"SELECT * FROM qso WHERE {where} ORDER BY {by} {'DESC' if down else 'ASC'}, start DESC, uid LIMIT ? OFFSET ?",
                              [*values, PAGE, offset])  # fmt: skip
-            return {"count": count, "qsos": [{k: r[k] for k in ("uid", *FIELDS)} for r in rows]}
+            return {"count": count, "qsos": [{k: r[k] for k in ("uid", *FIELDS)} | {"more": more_of(r["extra"])} for r in rows]}
 
     def stations(self) -> list[tuple[str, str, str, str]]:
         """(callsign, band, locator, DXCC number) of every QSO in the logbook in use."""

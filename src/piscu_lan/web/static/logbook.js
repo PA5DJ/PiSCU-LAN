@@ -26,6 +26,43 @@ const LOG_FIELDS = { // name: [label, properties of the input]
   operator: ["Operator callsign", { maxLength: 20 }],
   my_locator: ["Station locator", { maxLength: 8 }],
 };
+// More of a QSO, by ADIF's name; those in small letters only ShackAssistant's logbooks have. [label, kind, longest text]
+const LOG_MORE = {
+  FREQ_RX: ["Freq RX (MHz)", "mhz", 15], BAND_RX: ["Band RX", "band"],
+  ARRL_SECT: ["ARRL Sect", "upper", 20], PROP_MODE: ["Propagation", "prop"], SAT_NAME: ["Satellite", "text", 40],
+  CONTEST_ID: ["Contest", "text", 60], STX: ["Sent exchange", "text", 40], SRX: ["Rcvd exchange", "text", 40],
+  my_location: ["Station location", "text", 80], MY_ARRL_SECT: ["My ARRL Sect", "upper", 20],
+  POTA_REF: ["POTA", "upper", 200], WWFF_REF: ["WWFF", "upper", 200], SOTA_REF: ["SOTA", "upper", 200], IOTA: ["IOTA", "upper", 200],
+  MY_POTA_REF: ["My POTA", "upper", 200], MY_WWFF_REF: ["My WWFF", "upper", 200], MY_SOTA_REF: ["My SOTA", "upper", 200], MY_IOTA: ["My IOTA", "upper", 200],
+  QSL_SENT: ["QSL Sent", "flag"], QSLSDATE: ["Sent Date", "date"], QSL_SENT_VIA: ["Sent Via", "via"],
+  QSL_RCVD: ["QSL Received", "flag"], QSLRDATE: ["Received Date", "date"], QSL_RCVD_VIA: ["Received Via", "via"],
+  swl_received: ["SWL Received", "flag"], swl_received_date: ["Received Date", "date"], swl_callsign: ["SWL Callsign", "upper", 20],
+  LOTW_QSL_SENT: ["LoTW Sent", "flag"], LOTW_QSLSDATE: ["Sent Date", "date"], LOTW_QSL_RCVD: ["LoTW Received", "flag"], LOTW_QSLRDATE: ["Received Date", "date"],
+  EQSL_QSL_SENT: ["eQSL Sent", "flag"], EQSL_QSLSDATE: ["Sent Date", "date"], EQSL_QSL_RCVD: ["eQSL Received", "flag"], EQSL_QSLRDATE: ["Received Date", "date"],
+  EQSL_AG: ["eQSL AG", "ag"], transmitter: ["Transmitter", "text", 40], station_name: ["Station", "text", 40], radio_nr: ["Radio", "text", 10],
+};
+const LOG_LISTS = {
+  flag: { Y: "Yes", N: "No", R: "Requested", Q: "Queued", I: "Invalid", V: "Verified" }, ag: { Y: "Yes", N: "No", U: "Unknown" },
+  via: { B: "Bureau", D: "Direct", E: "Electronic", M: "Manager" },
+  prop: Object.fromEntries("AS AUE AUR BS ECH EME ES FAI F2 GWAVE INTERNET ION IRL LOS MS RPT RS SAT TEP TR".split(" ").map((p) => [p, p])),
+};
+// The date that goes with what was sent or received.
+const LOG_DATES = { QSL_SENT: "QSLSDATE", QSL_RCVD: "QSLRDATE", swl_received: "swl_received_date", LOTW_QSL_SENT: "LOTW_QSLSDATE", LOTW_QSL_RCVD: "LOTW_QSLRDATE",
+  EQSL_QSL_SENT: "EQSL_QSLSDATE", EQSL_QSL_RCVD: "EQSL_QSLRDATE" };
+// The groups of Edit QSO and Bulk Edit, left and right, as in ShackAssistant. What follows ">" is in Bulk Edit only, what follows "<" in Edit QSO only.
+const LOG_GROUPS = [[
+  ["QSO", "<callsign <start <end mhz band mode sent received power FREQ_RX BAND_RX comment"],
+  ["Worked station", "name qth locator country dxcc cqz ituz state ARRL_SECT"],
+  ["Propagation and contest", "PROP_MODE SAT_NAME CONTEST_ID STX SRX >transmitter >station_name >radio_nr"],
+  ["My station", "station operator my_locator my_location MY_ARRL_SECT"],
+], [
+  ["Parks and islands", "POTA_REF WWFF_REF SOTA_REF IOTA MY_POTA_REF MY_WWFF_REF MY_SOTA_REF MY_IOTA"],
+  ["QSL card", "QSL_SENT QSLSDATE QSL_SENT_VIA qsl_via QSL_RCVD QSLRDATE QSL_RCVD_VIA"],
+  ["SWL", "swl_received swl_received_date swl_callsign"],
+  ["LoTW", "LOTW_QSL_SENT LOTW_QSLSDATE LOTW_QSL_RCVD LOTW_QSLRDATE"],
+  ["eQSL", "EQSL_QSL_SENT EQSL_QSLSDATE EQSL_QSL_RCVD EQSL_QSLRDATE EQSL_AG"],
+]];
+const LOG_BROAD = ["callsign", "start", "end", "comment", "name", "qth"];
 const LOG_COLUMNS = [ // heading, field to sort by, text
   ["Date", "start", (q) => q.start.slice(0, 10)], ["Time", "start", (q) => q.start.slice(11)], ["Callsign", "callsign"], ["Name", "name"],
   ["Country", "country"], ["CQZ", "cqz"], ["ITUZ", "ituz"], ["Mode", "mode", (q) => logMode(q.mode, q.submode)], ["Band", "band"],
@@ -45,7 +82,8 @@ let logState = { books: [], current: null, qrz: "", servers: [], formats: [], li
 const LOG_LACKS = ["end", "qth", "power"]; // no place for these in ShackAssistant's logbooks
 let logChangingBook = false; // the logbook form changes one, instead of making one
 let logMakeAt = null; // the server to make it on, null for here
-let logQsos = [], logPicked = null, logSort = "start", logDown = true;
+let logQsos = [], logChosen = new Set(), logFrom = null; // the uids that are chosen, and where a row of them begins
+let logSort = "start", logDown = true;
 
 const logApi = (body) => api("logbook", body);
 const logBook = () => logState.books.find((b) => b.id === logState.current);
@@ -59,6 +97,63 @@ function logForm(place, names) {
     const [label, props] = LOG_FIELDS[name];
     const input = name === "mode" || name === "band" ? rcEl("select", { name }) : rcEl("input", { name, autocomplete: "off", spellcheck: false, ...props });
     place.append(rcEl("label", {}, `${label} `, input));
+  }
+}
+function logMoreInput(name) {
+  const [, kind, maxLength] = LOG_MORE[name];
+  if (kind === "date") return rcEl("input", { name, type: "date" });
+  if (kind in LOG_LISTS || kind === "band") {
+    const list = LOG_LISTS[kind] ?? Object.fromEntries(LOG_BANDS.map(([band]) => [band, band]));
+    return rcEl("select", { name }, new Option("", ""), ...Object.entries(list).map(([value, text]) => new Option(text, value)));
+  }
+  return rcEl("input", { name, autocomplete: "off", spellcheck: false, maxLength, className: kind === "upper" ? "upper" : "", inputMode: kind === "mhz" ? "decimal" : "text" });
+}
+
+// Draws the groups in Edit QSO, or in Bulk Edit with a tick at every field.
+function logGroups(form, bulk) {
+  form.querySelector(".log-halves").append(...LOG_GROUPS.map((half) => rcEl("div", {}, ...half.map(([title, names]) => {
+    const fields = rcEl("div", { className: "log-fields" });
+    for (const word of names.split(" ")) {
+      const name = word.replace(/[<>]/, "");
+      if (word.startsWith(bulk ? "<" : ">")) continue;
+      const [label, props] = LOG_FIELDS[name] ?? LOG_MORE[name];
+      const input = name in LOG_MORE ? logMoreInput(name) : rcEl(["mode", "band"].includes(name) ? "select" : "input", { name, ...(["mode", "band"].includes(name) ? {} : { autocomplete: "off", spellcheck: false, ...props }) });
+      input.classList.toggle("upper", input.classList.contains("upper") || name === "qsl_via");
+      let field;
+      if (bulk) {
+        const tick = rcEl("input", { type: "checkbox" });
+        tick.dataset.field = name;
+        input.setAttribute("aria-label", label);
+        input.addEventListener("input", () => { tick.checked = true; });
+        field = rcEl("div", {}, rcEl("label", {}, tick, label), input);
+      } else field = rcEl("label", {}, label, input);
+      field.classList.add("log-field");
+      field.classList.toggle("log-wide", LOG_BROAD.includes(name) && !(bulk && name !== "comment"));
+      field.dataset.field = name;
+      fields.append(field);
+    }
+    return rcEl("fieldset", {}, rcEl("legend", { textContent: title }), fields);
+  }))));
+  for (const [name, date] of Object.entries(LOG_DATES)) {
+    form.elements[name].addEventListener("change", () => {
+      const field = form.elements[date], value = form.elements[name].value, was = field.value;
+      if (value === "Y") field.value ||= new Date().toISOString().slice(0, 10);
+      else if (value !== "V") field.value = "";
+      if (bulk && (value === "Y" || value === "N" || field.value !== was)) field.dispatchEvent(new Event("input"));
+    });
+  }
+}
+// Only what this kind of logbook has.
+function logFits(form) {
+  const server = Boolean(logBook()?.server);
+  for (const group of form.querySelectorAll(".log-halves fieldset")) {
+    let some = false;
+    for (const field of group.querySelectorAll(".log-field")) {
+      const name = field.dataset.field;
+      field.hidden = server ? LOG_LACKS.includes(name) : name in LOG_MORE && name === name.toLowerCase();
+      some ||= !field.hidden;
+    }
+    group.hidden = !some;
   }
 }
 function logChoices(form) {
@@ -256,7 +351,8 @@ function logShowBooks(state) {
   $("log-station").textContent = book?.station ?? "";
   $("log-operator").textContent = book ? book.operator || book.station : "";
   $("log-locator").textContent = book?.locator || "–";
-  for (const form of [$("log-add"), $("log-qso").querySelector("form"), $("log-edit-qso").querySelector("form")]) {
+  for (const box of ["log-edit-qso", "log-bulk"]) logFits($(box).querySelector("form"));
+  for (const form of [$("log-add"), $("log-qso").querySelector("form")]) {
     for (const name of LOG_LACKS) if (form.elements[name]) form.elements[name].closest("label").hidden = Boolean(book?.server);
   }
   logShowLink();
@@ -332,6 +428,7 @@ const logInside = (box, action) => async (event) => {
 
 // Another logbook comes into use, by a request that answers with the new state.
 async function logSwitch(body) {
+  logChosen.clear();
   logShowBooks(await logApi(body));
   $("log-book").hidden = Boolean(logBook());
   logWipe();
@@ -486,7 +583,10 @@ function logBookForm(change, server = null) {
 }
 
 function logHeads() {
-  $("log-heads").replaceChildren(...LOG_COLUMNS.map(([title, field]) => {
+  const all = rcEl("input", { type: "checkbox", title: "Choose all" });
+  all.setAttribute("aria-label", "Choose all QSOs");
+  all.onclick = () => { if (all.checked) logChooseAll().catch(showError); else logChoose([]); };
+  $("log-heads").replaceChildren(rcEl("th", { className: "log-tick" }, all), ...LOG_COLUMNS.map(([title, field]) => {
     const on = field === logSort && title !== "Time", key = rcEl("button", { type: "button", textContent: title + (on ? (logDown ? " ▼" : " ▲") : "") });
     key.onclick = () => {
       logDown = field === logSort ? !logDown : field === "start";
@@ -499,10 +599,47 @@ function logHeads() {
   }));
 }
 
-function logChoose(qso) {
-  logPicked = qso;
-  [...$("log-rows").children].forEach((row, i) => { row.classList.toggle("picked", logQsos[i] === qso); row.setAttribute("aria-selected", logQsos[i] === qso); });
-  for (const id of ["log-edit", "log-delete", "log-page"]) $(id).disabled = !qso;
+// Chooses these QSOs, and no others.
+function logChoose(uids) {
+  logChosen = new Set(uids);
+  logDrawChosen();
+}
+function logDrawChosen() {
+  const n = logChosen.size, all = $("log-heads").querySelector("input");
+  [...$("log-rows").children].forEach((row, i) => {
+    const on = logChosen.has(logQsos[i].uid);
+    row.classList.toggle("picked", on);
+    row.setAttribute("aria-selected", on);
+    row.firstChild.firstChild.checked = on;
+  });
+  if (all) {
+    all.checked = n > 0 && logQsos.every((q) => logChosen.has(q.uid));
+    all.indeterminate = n > 0 && !all.checked;
+  }
+  $("log-chosen").textContent = n > 1 ? `${n} chosen` : "";
+  $("log-edit").textContent = n > 1 ? `Bulk Edit (${n})` : "Edit QSO";
+  $("log-delete").textContent = n > 1 ? `Delete ${n} QSOs` : "Delete QSO";
+  for (const id of ["log-edit", "log-delete"]) $(id).disabled = !n;
+  $("log-page").disabled = !logOne();
+}
+// The one that is chosen, if it is one.
+const logOne = () => (logChosen.size === 1 ? logQsos.find((q) => logChosen.has(q.uid)) ?? null : null);
+// All that the search leaves, also what is not in the page yet.
+async function logChooseAll() {
+  logChoose((await logApi({ do: "uids", text: $("log-search").value })).uids);
+}
+// As in Windows: Ctrl for one more or less, Shift for all from the one before.
+function logClick(event, qso) {
+  const uid = qso.uid, tick = event.target.closest(".log-tick"), from = logQsos.findIndex((q) => q.uid === logFrom), to = logQsos.indexOf(qso);
+  if (event.shiftKey && from >= 0) {
+    const row = logQsos.slice(Math.min(from, to), Math.max(from, to) + 1).map((q) => q.uid);
+    logChoose(event.ctrlKey || event.metaKey || tick ? [...logChosen, ...row] : row);
+    return;
+  }
+  logFrom = uid;
+  if (!tick && !event.ctrlKey && !event.metaKey) return logChoose([uid]);
+  if (!logChosen.delete(uid)) logChosen.add(uid);
+  logDrawChosen();
 }
 
 async function logFind(more = false) {
@@ -514,12 +651,15 @@ async function logFind(more = false) {
   $("log-more").hidden = logQsos.length >= found.count;
   logHeads();
   $("log-rows").replaceChildren(...logQsos.map((q) => {
-    const row = rcEl("tr", {}, ...LOG_COLUMNS.map(([, field, text_]) => rcEl("td", { textContent: text_ ? text_(q) : q[field] })));
-    row.onclick = () => logChoose(q);
-    row.ondblclick = () => logEdit(q);
+    const tick = rcEl("input", { type: "checkbox" });
+    tick.setAttribute("aria-label", `${q.callsign}, ${q.start}`);
+    const row = rcEl("tr", {}, rcEl("td", { className: "log-tick" }, tick), ...LOG_COLUMNS.map(([, field, text_]) => rcEl("td", { textContent: text_ ? text_(q) : q[field] })));
+    row.onmousedown = (event) => { if (event.shiftKey) event.preventDefault(); }; // no text gets selected
+    row.onclick = (event) => logClick(event, q);
+    row.ondblclick = (event) => { if (!event.target.closest(".log-tick") && !event.ctrlKey && !event.shiftKey) logEdit(q); };
     return row;
   }));
-  logChoose(logQsos.find((q) => q.uid === logPicked?.uid) ?? null);
+  logDrawChosen();
 }
 
 async function logAfter(state, text) {
@@ -534,17 +674,68 @@ function logEdit(qso) {
   form.qso = qso;
   logForget(form);
   logPut(form, qso);
+  for (const name of Object.keys(LOG_MORE)) {
+    const input = form.elements[name], value = qso.more[name] ?? "";
+    if (input?.tagName === "SELECT") logPick(input, value); // also a value that is not in the list
+    else if (input) input.value = value;
+  }
+  form.was = logMoreNow(form);
   box.querySelector(".log-problem").textContent = "";
   box.showModal();
+  box.scrollTop = 0;
+}
+const logMoreNow = (form) => Object.fromEntries(Object.keys(LOG_MORE).filter((name) => form.elements[name]).map((name) => [name, form.elements[name].value.trim()]));
+
+// Asks the Pi to do something with many QSOs, in pieces of what it takes in one request.
+async function logMany(uids, body) {
+  let state;
+  for (let i = 0; i < uids.length; i += 1000) {
+    try { state = await logApi({ ...body, uids: uids.slice(i, i + 1000) }); } catch (error) {
+      throw i ? new Error(`The first ${i} are done, the others not: ${error.message}`) : error;
+    }
+  }
+  return state;
 }
 
-async function logDelete(qso, key) {
-  if (!confirm(`Delete the QSO with ${qso.callsign} of ${qso.start} UTC?`)) return;
+async function logDelete(uids, key) {
+  const one = uids.length === 1 && logQsos.find((q) => q.uid === uids[0]);
+  if (!confirm(one ? `Delete the QSO with ${one.callsign} of ${one.start} UTC?` : `Delete ${uids.length} QSOs? This cannot be undone.`)) return;
   await run(key, async () => {
-    const state = await logApi({ do: "remove", uid: qso.uid });
+    const state = await logMany(uids, { do: "remove" });
     if ($("log-edit-qso").open) $("log-edit-qso").close();
-    await logAfter(state, `Deleted: ${qso.callsign}.`);
+    logChosen.clear();
+    await logAfter(state, `Deleted: ${one ? one.callsign : `${uids.length} QSOs`}.`);
   });
+}
+
+function logBulk() {
+  const box = $("log-bulk"), form = box.querySelector("form");
+  form.reset();
+  form.uids = [...logChosen];
+  $("log-bulk-title").textContent = `Bulk Edit: ${form.uids.length} QSOs`;
+  box.querySelector(".log-problem").textContent = "";
+  box.showModal();
+  box.scrollTop = 0;
+}
+
+// What has a tick in Bulk Edit: the fields, and their names as the operator sees them.
+function logBulkTake(form) {
+  const fields = { more: {} }, labels = [];
+  for (const tick of form.querySelectorAll("[type=checkbox]:checked")) {
+    const name = tick.dataset.field, text = form.elements[name].value.trim();
+    if (tick.closest("[hidden]")) continue;
+    labels.push(tick.closest("fieldset").querySelector("legend").textContent === "QSL card" ? `QSL ${tick.parentNode.textContent.replace(/^QSL /, "")}` : tick.parentNode.textContent);
+    if (name in LOG_MORE) fields.more[name] = text;
+    else if (name === "mode") {
+      if (!text) throw new Error("Choose a mode.");
+      [fields.mode, fields.submode] = LOG_MODES[text];
+    } else if (name === "mhz") {
+      if (text && !(logMhz(text) > 0)) throw new Error("The frequency is in MHz, for example 14.250.");
+      fields.freq = text ? String(Math.round(logMhz(text) * 1e6)) : "";
+    } else fields[name] = text;
+  }
+  if (!labels.length) throw new Error("Nothing is ticked yet.");
+  return [fields, labels];
 }
 
 // The FT8 page tells of a QSO that was logged; also when it did so by itself.
@@ -598,11 +789,12 @@ async function logImport(file) {
 addEventListener("DOMContentLoaded", () => {
   const form = $("log-add"), f = form.elements, ask = $("log-qso").querySelector("form"), edit = $("log-edit-qso").querySelector("form");
   logForm(ask.querySelector(".log-fields"), ["callsign", "start", "end", "mhz", "mode", "sent", "received", "locator", "name", "qth", "power", "comment"]);
-  const [qsoFields, theirs, mine] = edit.querySelectorAll(".log-fields");
-  logForm(qsoFields, ["callsign", "start", "end", "mhz", "band", "mode", "sent", "received", "power", "comment"]);
-  logForm(theirs, ["name", "qth", "locator", "country", "dxcc", "cqz", "ituz", "state", "qsl_via"]);
-  logForm(mine, ["station", "operator", "my_locator"]);
+  const bulkBox = $("log-bulk"), bulk = bulkBox.querySelector("form");
+  logGroups(edit, false);
+  logGroups(bulk, true);
   for (const one of [form, ask, edit]) logChoices(one);
+  bulk.elements.mode.append(...["", ...Object.keys(LOG_MODES)].map((m) => new Option(m)));
+  bulk.elements.band.append(...["", ...LOG_BANDS.map(([name]) => name)].map((b) => new Option(b)));
 
   $("log-fold").onclick = () => run($("log-fold"), async () => {
     const open = $("log-panel").hidden;
@@ -664,23 +856,38 @@ addEventListener("DOMContentLoaded", () => {
     });
   };
   let searching = 0;
-  $("log-search").oninput = () => { clearTimeout(searching); searching = setTimeout(() => logFind().catch(showError), 250); };
-  $("log-reset").onclick = () => { $("log-search").value = ""; logSort = "start"; logDown = true; logFind().catch(showError); };
+  $("log-search").oninput = () => { logChoose([]); clearTimeout(searching); searching = setTimeout(() => logFind().catch(showError), 250); };
+  $("log-reset").onclick = () => { logChoose([]); $("log-search").value = ""; logSort = "start"; logDown = true; logFind().catch(showError); };
   $("log-more").onclick = () => run($("log-more"), () => logFind(true));
-  $("log-edit").onclick = () => logEdit(logPicked);
-  $("log-delete").onclick = () => logDelete(logPicked, $("log-delete"));
-  $("log-page").onclick = () => open(`https://www.qrz.com/db/${encodeURIComponent(logPicked.callsign)}`, "_blank", "noopener");
+  $("log-edit").onclick = () => { if (logOne()) logEdit(logOne()); else logBulk(); };
+  $("log-delete").onclick = () => logDelete([...logChosen], $("log-delete")).then(logDrawChosen);
+  $("log-rows").closest(".log-table").onkeydown = (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "a") return;
+    event.preventDefault();
+    logChooseAll().catch(showError);
+  };
+  $("log-page").onclick = () => open(`https://www.qrz.com/db/${encodeURIComponent(logOne().callsign)}`, "_blank", "noopener");
 
   const editBox = $("log-edit-qso");
   edit.onsubmit = logInside(editBox, async () => {
-    const qso = logTake(edit, edit.qso), state = await logApi({ do: "edit", uid: edit.qso.uid, fields: qso });
+    const { uid, more: _, ...qso } = logTake(edit, edit.qso);
+    const more = Object.fromEntries(Object.entries(logMoreNow(edit)).filter(([name, text]) => text !== edit.was[name]));
+    const state = await logApi({ do: "edit", uids: [uid], fields: { ...qso, more } });
     editBox.close();
     await logAfter(state, `Changed: ${qso.callsign.toUpperCase()}.`);
   });
   edit.querySelector(".log-look").onclick = logInside(editBox, async () => {
     await logLookUp(edit, true);
   });
-  $("log-edit-delete").onclick = () => logDelete(edit.qso, $("log-edit-delete"));
+  $("log-edit-delete").onclick = () => logDelete([edit.qso.uid], $("log-edit-delete"));
+  bulk.onsubmit = logInside(bulkBox, async () => {
+    const [fields, labels] = logBulkTake(bulk), n = bulk.uids.length;
+    if (!confirm(`Change ${labels.join(", ")} in ${n} QSOs? This cannot be undone.`)) return;
+    const state = await logMany(bulk.uids, { do: "edit", fields });
+    bulkBox.close();
+    await logAfter(state, `Changed: ${n} QSOs.`);
+  });
+  $("log-bulk-cancel").onclick = () => bulkBox.close();
   $("log-edit-cancel").onclick = () => editBox.close();
   // The menu File: closes with a choice, a click elsewhere and Escape.
   const file = (open) => {
