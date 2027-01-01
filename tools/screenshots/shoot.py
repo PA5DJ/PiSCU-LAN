@@ -10,6 +10,7 @@ Needs Playwright (pip install playwright) and Microsoft Edge or Chrome. From the
     python tools/screenshots/shoot.py --only rig      # only the pictures of rig control
     python tools/screenshots/shoot.py --only log      # only those of FT8, the logbook and the logs
     python tools/screenshots/shoot.py --only plugins
+    python tools/screenshots/shoot.py --only certificate   # those of Windows in CERTIFICATE.md were made by hand
 """
 
 import argparse
@@ -46,8 +47,8 @@ def wait_for_server(server: subprocess.Popen) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--browser", default="msedge", help="msedge or chrome")
-    ap.add_argument("--only", choices=["pages", "rig", "log", "plugins"],
-                    help="only the pictures of the wizard and the pages, of rig control, of FT8 and the logbook, or of the plugins")
+    ap.add_argument("--only", choices=["pages", "rig", "log", "plugins", "certificate"],
+                    help="only the pictures of the wizard and the pages, of rig control, of FT8 and the logbook, of the plugins, or of the certificate")
     args = ap.parse_args()
     if args.only in (None, "pages"):
         run(args.browser, shoot_all)
@@ -58,6 +59,8 @@ def main() -> None:
         run(args.browser, shoot_log, "FTDX10")
     if args.only in (None, "plugins"):
         run(args.browser, shoot_plugins, "FTDX10", "plugins")
+    if args.only in (None, "certificate"):
+        run(args.browser, shoot_certificate, "FTDX10")
 
 
 def run(channel: str, shoot, *how: str) -> None:
@@ -70,7 +73,7 @@ def run(channel: str, shoot, *how: str) -> None:
                     channel=channel,
                     args=[f"--host-resolver-rules=MAP {HOSTNAME}.local 127.0.0.1"],
                 )
-                page = browser.new_page(viewport={"width": 1080, "height": 600}, color_scheme="light")
+                page = browser.new_page(viewport={"width": 1080, "height": 600}, color_scheme="light", locale="en-GB")
                 shoot(page)
                 browser.close()
         finally:
@@ -102,6 +105,53 @@ def start_control(page, width: int, height: int, wait: int = 22000) -> None:
     page.get_by_role("button", name="Stop control").wait_for()
     page.locator("#rc-passband canvas").wait_for()
     page.wait_for_timeout(wait)  # the waterfall fills to the bottom
+
+
+def shoot_certificate(page) -> None:
+    """The steps of docs/CERTIFICATE.md. The example server has no HTTPS, so the answers about the certificate are made here."""
+    one = {"names": [HOSTNAME, f"{HOSTNAME}.local", "192.168.1.50"], "made": 1798817626, "until": 1869665626,
+           "sha1": "24:7C:BC:57:5D:17:5E:E0:45:A9:9B:A3:39:61:14:76:5E:87:32:80"}  # as in the pictures of Windows
+    state = {"possible": True, "used": None, "new": None}
+
+    def answer(route):
+        do = (route.request.post_data_json or {}).get("do")
+        if do:
+            state.update({"new": one} if do == "make" else {"used": one, "new": None})
+        route.fulfill(json=state)
+
+    def picture(name, *marks):
+        page.evaluate("""(marks) => { for (const e of document.querySelectorAll("button, a, summary"))
+            e.style.boxShadow = marks.some((m) => e.matches(m)) ? "0 0 0 1px #fff, 0 0 0 4px #d02020" : ""; }""", marks)
+        page.mouse.move(0, 0)
+        page.wait_for_timeout(300)
+        page.locator("#cert").screenshot(path=OUT / name)
+        print("made", name)
+
+    page.route("**/api/certificate", answer)
+    page.route("**/piscu-lan.crt", lambda route: route.fulfill(body=b"example", content_type="application/x-x509-ca-cert"))
+    page.on("dialog", lambda dialog: dialog.accept())
+    page.goto(URL)
+    login = {"username": ACCOUNT[0], "password": ACCOUNT[1]}
+    assert page.evaluate("""async (login) => (await fetch("/api/login", {method: "POST",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify(login)})).ok""", login)
+    page.goto(URL + "#network")
+    page.reload()
+    page.get_by_text("Start with step 1").wait_for()
+    picture("certificate-make.png", "#cert-make")
+    page.locator("#cert-make").click()
+    page.get_by_text("go on with step 2").wait_for()
+    picture("certificate-download.png", "#cert-file")
+    page.locator("#cert-file").click()
+    page.get_by_text("Downloaded: piscu-lan.crt").wait_for()
+    page.locator("#cert-steps summary").first.click()
+    picture("certificate-use.png", "#cert-use")
+    page.locator("#cert-use").click()
+    page.get_by_text("The Pi uses it now").wait_for()
+    page.locator("#cert-steps summary").first.click()
+    picture("certificate-used.png")
+    # As after opening it again, when the browser offers the app.
+    page.evaluate("""showCertificate(certNow); certGot = ""; showCertificate(certNow); document.getElementById("app-install").hidden = false""")
+    picture("certificate-app.png", "#app-install")
 
 
 def shoot_rig(page) -> None:

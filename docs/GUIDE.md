@@ -400,7 +400,8 @@ again. With saved Wi-Fi networks, and nobody on the hotspot, it goes away for a 
 ##### Without the browser's warning, and as an app
 
 The Pi makes its certificate itself, so a browser warns about it and does not offer to install PiSCU-LAN as an app. You can leave that as it is:
-everything works. If you want it otherwise, go to **Configuration**, **Network** and, in this order:
+everything works. If you want it otherwise, follow **[the steps with pictures for Windows](CERTIFICATE.md)**. In short, go to **Configuration**,
+**Network** and, in this order:
 
 1. Choose **Make the certificate**. The page shows when it was made. Nothing else changes yet.
 2. Choose **Download the certificate** and install it on each computer or phone that you use. The page tells how, for Windows, Mac, iPhone, iPad and

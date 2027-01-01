@@ -14,6 +14,8 @@ Antenna Meister can follow the radio.
 
 **[Guide with pictures](docs/GUIDE.md):** wiring, installation, the wizard and every page.
 
+**[No browser warning, and PiSCU-LAN as an app](docs/CERTIFICATE.md):** the steps with pictures.
+
 ![Rig control in the web interface: scope, waterfall and the radio's controls](docs/images/radio.png)
 
 ## Status
