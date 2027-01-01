@@ -2,7 +2,7 @@
 
 Lines of text over TCP: "C<seq>|<command>" is answered with one or more "R<seq>|<code>|<text>", and a change
 of a port comes by itself as "S0|port <n> key=value ...". Every second a switch tells on UDP where it is.
-What differs per switch is in a class of its own (meister.py).
+What differs per switch is in a class of its own (genius.py, meister.py).
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import logging
 import re
 import socket
 
-from .base import Plugin, PluginError, Settings
+from .base import Band, Plugin, PluginError, Settings
 
 log = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ CONNECT_TIMEOUT = 5.0
 ANSWER_TIMEOUT = 3.0
 #: A ping this often; the Meister drops who is silent for 30 s (s).
 PING = 5.0
-#: The antennas again this often: a new name is not told (s).
+#: The bands and antennas again this often: a change is not always told (s).
 READ_AGAIN = 60.0
 
 
@@ -58,7 +58,6 @@ class _Listen(asyncio.DatagramProtocol):
 
 
 class AgSwitch(Plugin):
-    network = True
     #: How its text on UDP begins, and its greeting on TCP ends.
     mark = ""
 
@@ -69,6 +68,7 @@ class AgSwitch(Plugin):
         self._one = asyncio.Lock()  # one command at a time: during a list the Meister drops others
         self._waiting: tuple[str, bool, list[str], asyncio.Future] | None = None
         self._told = asyncio.Event()  # a port status came in
+        self._manual: dict[int, bool] = {}  # the port does what we say
 
     @classmethod
     async def find(cls) -> list[dict]:
@@ -102,7 +102,7 @@ class AgSwitch(Plugin):
         receiving = keeping = None
         try:
             await self._greeting(reader)
-            self.selected, self.antennas = {}, {}
+            self.selected = {}
             receiving = asyncio.create_task(self._receive(reader), name=f"plugin-{self.key}-receive")
             keeping = asyncio.create_task(self._work(), name=f"plugin-{self.key}-work")
             done, _ = await asyncio.wait((receiving, keeping), return_when=asyncio.FIRST_COMPLETED)
@@ -138,8 +138,9 @@ class AgSwitch(Plugin):
             code, _ = await self._command(f"auth code={self.settings.password}")
             if not is_zero(code):
                 raise PluginError("it refuses the password")
-        await self._read_antennas()
+        await self._read_lists()
         await self._ask("sub port all")
+        await self._read_ports()
         try:
             async with asyncio.timeout(ANSWER_TIMEOUT):
                 while len(self.selected) < 2:
@@ -153,21 +154,38 @@ class AgSwitch(Plugin):
         while True:
             await asyncio.sleep(PING)
             if loop.time() - read >= READ_AGAIN:
-                await self._read_antennas()
+                await self._read_lists()
                 read = loop.time()
             else:
                 await self._ask("ping")
 
-    async def _read_antennas(self) -> None:
-        antennas = {}
+    async def _read_ports(self) -> None:
+        """For a switch that only tells of changes."""
+
+    async def _read_lists(self) -> None:
+        bands: dict[int, Band] = {}
+        for text in await self._ask("band list", many=True):
+            words, said = text.split(), fields(text)
+            if len(words) < 2 or words[0] != "band" or not words[1].isdecimal():
+                continue
+            try:  # MHz
+                start, stop = (round(float(said[k]) * 1e6) for k in ("freq_start", "freq_stop"))
+            except (KeyError, OverflowError, ValueError):
+                continue
+            if 0 < start <= stop:  # without a range it is not in use
+                number = int(words[1])
+                bands[number] = Band(said.get("name", "").replace("_", " ").strip()[:40] or f"band {number}", start, stop)
+        antennas, receives = {}, {}
         for text in await self._ask("antenna list", many=True):
             words = text.split()
             if len(words) > 1 and words[0] == "antenna" and words[1].isdecimal():
                 number = int(words[1])
                 antennas[number] = fields(text).get("name", "").replace("_", " ").strip()[:40] or f"Antenna {number}"
-        if not antennas:
-            raise PluginError("it gives no antennas")
-        self.antennas = dict(sorted(antennas.items()))
+                with contextlib.suppress(ValueError):
+                    receives[number] = int(fields(text).get("rx", "0"), 16)
+        if not antennas or not bands:
+            raise PluginError("it gives no " + ("bands" if antennas else "antennas"))
+        self.bands, self.antennas, self.receives = dict(sorted(bands.items())), dict(sorted(antennas.items())), receives
 
     async def _receive(self, reader: asyncio.StreamReader) -> None:
         while line := await reader.readline():
@@ -186,11 +204,29 @@ class AgSwitch(Plugin):
         if not said.get("rxant", "").isdecimal():
             return
         self.selected[int(words[1])] = int(said["rxant"])
-        self._port(int(words[1]), said)
+        self._manual[int(words[1])] = said.get("source") == "MANUAL"
+        if int(words[1]) == self.port:
+            self.note = self._says(said)
         self._told.set()
 
-    def _port(self, port: int, said: dict[str, str]) -> None:
-        """More of a port's status, per kind of switch."""
+    def _says(self, said: dict[str, str]) -> str:
+        """What the operator must know of this radio's port, per kind of switch."""
+        return ""
+
+    async def _manual_first(self) -> None:
+        """PiSCU-LAN chooses, not the switch. Only when needed: the switch keeps it in its memory."""
+        if not self._manual.get(self.port):
+            await self._ask(f"port set {self.port} source=MANUAL")
+
+    async def _taken(self, antenna: int) -> None:
+        """Waits until the switch says that the port has the antenna."""
+        try:
+            async with asyncio.timeout(ANSWER_TIMEOUT):
+                while self.selected.get(self.port) != antenna:
+                    self._told.clear()
+                    await self._told.wait()
+        except TimeoutError:
+            raise PluginError("the antenna switch did not take the antenna") from None
 
     # -------------------------------------------------------------- commands
 

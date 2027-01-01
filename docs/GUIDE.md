@@ -401,25 +401,29 @@ new device** and compare the codes.
 
 #### Plugins
 
-Extras that come with PiSCU-LAN, off until you switch them on. Plugins of others cannot be loaded. There are two:
+Extras that come with PiSCU-LAN, off until you switch them on. Plugins of others cannot be loaded. There are two, for an antenna switch:
 
-- **Antenna Meister**: the antenna switch of PA5DJ. Choose **Search** and then the one it found, or type its address. Fill in the password if your
-  Meister has one.
-- **Simulated antenna switch**: shows how the Antenna panel works and switches nothing.
+- **Antenna Genius**, of 4O3A.
+- **Antenna Meister**, of PA5DJ.
 
-Choose **Use this plugin** and the port of the switch that this radio is on, then **Save**. **Rig control** now has a panel **Antenna**, on a phone
-under **Band**. An antenna that the other port uses cannot be chosen. You do not need **Start control** for it.
+Choose **Use this plugin** and **Search**, and then the switch it found; or type its address. Fill in the password if the switch has one, and the port that this radio
+is on. Choose **Save**. From then on the switch follows the radio, also without a web page open:
 
-PiSCU-LAN asks the radio whether it transmits before it switches, and leaves the antenna as it is when the radio transmits or gives no answer. While
-another program has the radio, that depends on what this program asks the radio. It cannot prevent that someone keys the radio at the same moment, with a
-microphone or a key: for that, the PTT line has to go through the antenna switch.
+- On another band the port gets the first antenna that is ticked for receiving on that band in the switch itself, as Station Manager does.
+- On a frequency that is in no band of the switch, or without an antenna for the band, the antenna stays as it is.
+- An antenna that the other port uses is not taken. PiSCU-LAN waits until it is free.
+- In split, the frequency that you transmit on counts.
+- The port goes to MANUAL in the switch, because PiSCU-LAN chooses now.
 
-With the Antenna Meister:
+The page says which antenna the port has and why, and what is wrong if there is no connection.
 
-- The panel gives the names that you set in the Meister itself, and says why there is no connection if there is none.
-- Choosing an antenna puts that port in MANUAL, and it stays there. For following the band, put it back in AUTO with the Meister's own program.
-- It takes four programs at the same time; PiSCU-LAN is one of them.
-- The password goes over your network unencrypted, because the Meister knows nothing else. Do not use one that you use elsewhere.
+PiSCU-LAN asks the radio whether it transmits before it switches, and leaves the antenna as it is when the radio transmits or gives no answer. While another program
+has the radio (the Yaesu software, or one on Bluetooth) PiSCU-LAN only hears what this program asks the radio. If it does not ask for the frequency, or whether the
+radio transmits, the antenna does not follow; the page says so. PiSCU-LAN cannot prevent that someone keys the radio at the same moment, with a microphone or a
+key: for that, the PTT line has to go through the antenna switch.
+
+Do not let Station Manager switch the same port automatically at the same time. The password goes over your network unencrypted, because the switches know
+nothing else: do not use one that you use elsewhere. An Antenna Meister takes four programs at the same time; PiSCU-LAN is one of them.
 
 #### Users
 

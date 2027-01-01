@@ -1,4 +1,4 @@
-"""The plugins: switched on in the web interface, kept running, and no antenna switched while transmitting."""
+"""The plugins: switched on in the web interface, kept running, and what they know of the radio."""
 
 import asyncio
 import json
@@ -8,132 +8,53 @@ from dataclasses import replace
 import pytest
 
 from piscu_lan.config import parse
-from piscu_lan.plugins import KINDS, Plugin, PluginError, Plugins, manager, simulated
+from piscu_lan.plugins import KINDS, PluginError, Plugins, manager
+from piscu_lan.plugins.base import Band, Plugin
 from piscu_lan.web import rig as web_rig
 
+from fake_switch import FakeMeister
 from test_web import ACCOUNT, build, free_udp_base, with_app
 from test_websocket import Client
 
 
 @pytest.fixture(autouse=True)
 def quick(monkeypatch):
-    monkeypatch.setattr(simulated, "SWITCH_TIME", 0.05)
     monkeypatch.setattr(manager, "RETRY", 0.01)
+    monkeypatch.setattr(manager, "FOLLOW", 0.02)
+    monkeypatch.setattr(manager, "FOLLOW_AGAIN", 0.05)
 
 
 async def until(test):
-    for _ in range(200):
+    for _ in range(300):
         if test():
             return
         await asyncio.sleep(0.01)
     raise AssertionError("not seen")
 
 
-def with_plugins(tmp_path, test, kinds=KINDS, on_air=""):
-    async def answer():
+class Radio:
+    """What the plugins know of the radio."""
+
+    def __init__(self):
+        self.hz, self.why, self.sweep = None, "", []
+
+    def frequency(self):
+        return self.sweep.pop() if self.sweep else self.hz
+
+    async def on_air(self):
         await asyncio.sleep(0)
-        return on_air
-
-    async def main():
-        plugins = Plugins(tmp_path / "plugins.json", kinds, answer)
-        plugins.start()
-        try:
-            await test(plugins)
-        finally:
-            await plugins.stop()
-
-    asyncio.run(main())
-
-
-def test_on_off_and_kept_over_a_restart(tmp_path):
-    async def switch_on(plugins):
-        assert plugins.state() == [] and [(p["key"], p["on"]) for p in plugins.known()] == [("meister", False), ("simulated", False)]
-        await plugins.change("simulated", {"on": True, "port": 2})
-        await until(lambda: plugins.state()[0]["connected"])
-        assert plugins.state()[0]["port"] == 2
-
-    async def still_on(plugins):
-        await until(lambda: plugins.state()[0]["connected"])
-        await plugins.change("simulated", {"on": False, "port": 2})
-        assert plugins.state() == [] and not plugins._tasks
-
-    async def still_off(plugins):
-        assert plugins.state() == [] and plugins.known()[1]["port"] == 2
-        await plugins.forget()
-        assert not (tmp_path / "plugins.json").exists()
-
-    for test in (switch_on, still_on, still_off):
-        with_plugins(tmp_path, test)
-
-
-@pytest.mark.skipif(os.name == "nt", reason="file modes")
-def test_the_settings_are_private(tmp_path):
-    with_plugins(tmp_path, lambda plugins: plugins.change("simulated", {"on": True, "port": 1}))
-    assert (tmp_path / "plugins.json").stat().st_mode & 0o777 == 0o600
-
-
-@pytest.mark.parametrize("text", ["", "[]", '{"simulated": 1}', '{"simulated": {"on": true}}', '{"other": {"on": true, "port": 1}}'])
-def test_settings_that_cannot_be_read_are_all_off(tmp_path, text):
-    (tmp_path / "plugins.json").write_text(text)
-
-    async def test(plugins):
-        assert plugins.state() == []
-
-    with_plugins(tmp_path, test)
-
-
-@pytest.mark.parametrize("args", [("nothing", True, 1), (None, True, 1), (["simulated"], True, 1), ("simulated", 1, 1),
-                                  ("simulated", True, 3), ("simulated", True, True), ("simulated", True, "1"), ("simulated", True, [1])])
-def test_wrong_settings_are_refused(tmp_path, args):
-    async def test(plugins):
-        with pytest.raises(PluginError):
-            await plugins.change(args[0], {"on": args[1], "port": args[2]})
-        assert not (tmp_path / "plugins.json").exists()
-
-    with_plugins(tmp_path, test)
-
-
-def test_choosing_an_antenna(tmp_path):
-    async def test(plugins):
-        with pytest.raises(PluginError, match="no connection"):
-            await plugins.select("simulated", 2)
-        await plugins.change("simulated", {"on": True, "port": 1})
-        await until(lambda: plugins.state()[0]["connected"])
-        choice = asyncio.create_task(plugins.select("simulated", 2))
-        await until(lambda: plugins.switching)
-        with pytest.raises(PluginError, match="being switched"):
-            await plugins.select("simulated", 4)
-        with pytest.raises(PluginError, match="being switched"):
-            await plugins.change("simulated", {"on": False, "port": 1})
-        await choice
-        assert plugins.state()[0]["selected"] == 2 and not plugins.switching
-        for antenna, why in ((3, "in use on port B"), (9, "no such"), (0, "no such"), ("2", "choose"), (True, "choose")):
-            with pytest.raises(PluginError, match=why):
-                await plugins.select("simulated", antenna)
-        assert plugins.state()[0]["selected"] == 2
-
-    with_plugins(tmp_path, test)
-
-
-def test_nothing_is_switched_when_the_radio_may_transmit(tmp_path):
-    async def test(plugins):
-        await plugins.change("simulated", {"on": True, "port": 1})
-        await until(lambda: plugins.state()[0]["connected"])
-        with pytest.raises(PluginError, match="transmitting"):
-            await plugins.select("simulated", 2)
-        assert plugins.state()[0]["selected"] == 1 and not plugins.switching
-
-    with_plugins(tmp_path, test, on_air="the radio is transmitting")
+        return self.why
 
 
 class Broken(Plugin):
-    """Loses its connection each time, or has a mistake in it, and does not answer a choice."""
+    """Loses its connection each time, or has a mistake in it; and then does not answer."""
 
     key, title, runs = "broken", "Broken", 0
 
     async def run(self):
         Broken.runs += 1
-        self.antennas, self.connected = {1: "One", 2: "Two"}, True
+        self.antennas, self.receives, self.bands = {1: "One", 2: "Two"}, {2: 2}, {1: Band("20m", 14_000_000, 14_350_000)}
+        self.selected, self.connected = {1: 1, 2: 0}, True
         if Broken.runs == 1:
             raise ValueError("a mistake")
         if Broken.runs == 2:
@@ -145,65 +66,157 @@ class Broken(Plugin):
         await asyncio.Event().wait()
 
 
+OFF = {"on": False, "port": 2, "host": "", "tcp": 9007}
+
+
+def with_plugins(tmp_path, test, kinds=KINDS):
+    async def main():
+        radio = Radio()
+        plugins = Plugins(tmp_path / "plugins.json", kinds, radio.on_air, radio.frequency)
+        plugins.radio = radio
+        plugins.start()
+        try:
+            await test(plugins)
+        finally:
+            await plugins.stop()
+        assert plugins._following is None and not plugins._tasks
+
+    asyncio.run(main())
+
+
+def test_on_off_and_kept_over_a_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr(Broken, "runs", 9)
+    on = OFF | {"on": True, "host": "10.0.0.8"}
+
+    async def switch_on(plugins):
+        assert plugins.running == {} and plugins.known()[0]["status"] is None and plugins._following is None
+        await plugins.change("broken", on)
+        await until(lambda: plugins.running["broken"].connected)
+
+    async def still_on(plugins):
+        await until(lambda: plugins.running["broken"].connected)
+        assert plugins.running["broken"].port == 2
+        await plugins.change("broken", on | {"on": False})
+        assert plugins.running == {} and plugins._following is None
+
+    async def still_off(plugins):
+        assert plugins.running == {} and plugins.known()[0]["host"] == "10.0.0.8"
+        await plugins.forget()
+        assert not (tmp_path / "plugins.json").exists()
+
+    for test in (switch_on, still_on, still_off):
+        with_plugins(tmp_path, test, {"broken": Broken})
+
+
+@pytest.mark.skipif(os.name == "nt", reason="file modes")
+def test_the_settings_are_private(tmp_path):
+    with_plugins(tmp_path, lambda plugins: plugins.change("meister", OFF))
+    assert (tmp_path / "plugins.json").stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("text", ["", "[]", '{"meister": 1}', '{"meister": {"on": true}}', '{"other": {"on": true, "port": 1}}'])
+def test_settings_that_cannot_be_read_are_all_off(tmp_path, text):
+    (tmp_path / "plugins.json").write_text(text)
+
+    async def test(plugins):
+        assert plugins.running == {}
+
+    with_plugins(tmp_path, test)
+
+
+@pytest.mark.parametrize("key, wrong", [("nothing", {}), (None, {}), (["meister"], {}), ("meister", {"on": 1}), ("meister", {"port": 3}),
+                                        ("meister", {"port": True}), ("meister", {"port": "1"}), ("meister", {"port": [1]})])
+def test_wrong_settings_are_refused(tmp_path, key, wrong):
+    async def test(plugins):
+        with pytest.raises(PluginError):
+            await plugins.change(key, OFF | wrong)
+        assert not (tmp_path / "plugins.json").exists()
+
+    with_plugins(tmp_path, test)
+
+
 def test_a_plugin_that_fails_starts_again(tmp_path, monkeypatch):
     monkeypatch.setattr(manager, "SELECT_TIMEOUT", 0.05)
     monkeypatch.setattr(Broken, "runs", 0)
 
     async def test(plugins):
-        await plugins.change("broken", {"on": True, "port": 1})
-        await until(lambda: Broken.runs == 4 and plugins.state()[0]["connected"])
-        with pytest.raises(PluginError, match="does not answer"):
-            await plugins.select("broken", 2)
-        assert not plugins.switching
+        plugins.radio.hz = 14_074_000
+        await plugins.change("broken", OFF | {"on": True, "port": 1, "host": "x"})
+        await until(lambda: Broken.runs == 4 and "does not answer" in plugins.running["broken"].status)
+        await until(lambda: not plugins.switching)
 
     with_plugins(tmp_path, test, {"broken": Broken})
 
 
-def test_the_web_interface(tmp_path, monkeypatch):
+def test_following_goes_on_after_a_mistake(tmp_path, monkeypatch):
+    monkeypatch.setattr(Broken, "runs", 9)
+
+    async def test(plugins):
+        plugins._frequency = lambda: 1 / 0
+        await plugins.change("broken", OFF | {"on": True, "host": "x"})
+        await asyncio.sleep(0.1)
+        plugins._frequency = lambda: 14_074_000
+        await until(lambda: "14.074" in plugins.running["broken"].status)
+
+    with_plugins(tmp_path, test, {"broken": Broken})
+
+
+def test_from_the_radio_to_the_switch(tmp_path, monkeypatch):
+    """With a simulated radio, and no page open on Rig control."""
     monkeypatch.setattr(web_rig, "ON_AIR_WAIT", 0.2)
-    heard = []
 
     async def test(app, browser, path):
-        for request in (("/api/plugins",), ("/api/plugins", {}), ("/api/antenna", {})):
+        am = await FakeMeister().start()
+        form = {"plugin": "meister", "on": True, "port": 1, "host": "127.0.0.1", "tcp": am.port, "password": ""}
+        for request in (("/api/plugins",), ("/api/plugins", form)):
             assert (await browser(*request))[0] == 401
         await browser("/api/login", {"code": app.code})
-        choose = lambda n: browser("/api/antenna", {"plugin": "simulated", "antenna": n})  # noqa: E731
-        assert (await browser("/api/plugins", {"plugin": "simulated", "on": True, "port": 5}))[0] == 400
-        status, answer = await browser("/api/plugins", {"plugin": "simulated", "on": True, "port": 1})
-        assert status == 200 and answer["plugins"][1]["on"]
-        await until(lambda: app.plugins.state()[0]["connected"])
-        status, answer = await choose(2)
-        assert status == 409 and "not running" in answer["error"]
+        assert (await browser("/api/plugins", form | {"port": 5}))[0] == 400
+        status, answer = await browser("/api/plugins", form)
+        assert status == 200 and answer["plugins"][1]["on"] and "password" not in answer["plugins"][1]
+        plugin = app.plugins.running["meister"]
+        await until(lambda: "Waiting for the frequency" in plugin.status)  # PiSCU-LAN itself does not run yet
 
         config = parse(ACCOUNT | {"radio": {"port": "simulate", "model": "FTDX10"}, "network": {"base_port": free_udp_base()}})
         app.server = server = build(config)
+        radio = server.radio
         await server.start()
         try:
-            c, _ = await Client.open(app.port, "/api/ws/rig", browser.cookie)
-            hello = json.loads((await c.receive())[1])
-            assert hello["plugins"][0]["selected"] == 1 and hello["plugins"][0]["other"] == 3
-            assert (await choose(2))[0] == 200  # nobody has the radio: it is asked
-            while (message := json.loads((await c.receive())[1]))["plugins"][0]["selected"] != 2:
-                pass
-            assert message["type"] == "state"
-            # Keyed at the radio itself, or through CAT: no.
-            server.radio.tx = True
-            status, answer = await choose(1)
-            assert status == 409 and "transmitting" in answer["error"]
-            server.radio.tx = False
-            # Another client has the radio: only its own questions tell.
+            await until(lambda: am.selected[1] == 2)  # 14.074
+            radio.vfo = 1  # B, on 7.074
+            await until(lambda: am.selected[1] == 1)
+            radio.registers["ST;"] = "ST1;"  # split: transmits on A
+            await until(lambda: am.selected[1] == 2)
+            radio.registers["ST;"] = "ST0;"
+            await until(lambda: am.selected[1] == 1)
+            # Keyed at the radio itself: wait for the end of it.
+            await until(lambda: server.sessions.ptt._confirm_at is None)  # the stop at the start, until the radio answers
+            radio.tx, radio.vfo = 2, 0
+            await until(lambda: "the radio is transmitting" in plugin.status)
+            assert am.selected[1] == 1
+            radio.tx = False
+            await until(lambda: am.selected[1] == 2)
+
+            # Another client has the radio: only its own questions tell, and it gets no answers that it did not ask for.
             assert server.sessions.serial_open("WSJT-X")
-            status, answer = await choose(1)
-            assert status == 409 and "does not say" in answer["error"]
-            asking = asyncio.create_task(choose(1))
-            while not asking.done():
+            await asyncio.sleep(0.1)
+            radio.received.clear()
+            server._on_radio_data(b"FA007074000;VS0;")
+            await until(lambda: "does not say" in plugin.status)
+            assert am.selected[1] == 2 and radio.received == []
+            for _ in range(100):
                 server._on_radio_data(b"TX0;")
                 await asyncio.sleep(0.02)
-            assert (await asking)[0] == 200
+                if am.selected[1] == 1:
+                    break
+            assert am.selected[1] == 1
             # It keys through PiSCU-LAN: known at once.
             server._execute(server.sessions.serial_data(b"TX1;", server.clock()))
             assert server.sessions.ptt.keyed and await app.rig.on_air() == "the radio is transmitting"
-            heard.append(len(server.cat_listeners))
+
+            # Rig control shows nothing of it.
+            c, _ = await Client.open(app.port, "/api/ws/rig", browser.cookie)
+            assert "plugins" not in json.loads((await c.receive())[1])
             c.close()
         finally:
             await server.stop()
@@ -213,17 +226,17 @@ def test_the_web_interface(tmp_path, monkeypatch):
         monkeypatch.setattr(type(app.rig), "in_control", True)
         app.config = replace(app.config, audio=replace(app.config.audio, tx="alsa"))
         assert app._may_transmit() == ""
-        app.plugins.switching.add("simulated")
+        app.plugins.switching.add("meister")
         assert app._may_transmit() == "the antenna is being switched"
         app.plugins.switching.clear()
         await browser("/api/reset", {"confirm": True})
-        assert app.plugins.state() == [] and not (tmp_path / "plugins.json").exists()
+        assert app.plugins.running == {} and not (tmp_path / "plugins.json").exists()
+        await am.stop()
 
     with_app(tmp_path, test, "")
-    assert heard == [2]  # only those of the panel are left
 
 
-def test_a_radio_that_tunes(monkeypatch):
+def test_a_radio_that_tunes():
     class Server:
         cat_listeners: list = []
 

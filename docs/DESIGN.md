@@ -454,15 +454,19 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
 transmitter and read the saved logins. `manager.py` keeps one task per plugin that is on, starts it again after a failure, and is the only way to
 a plugin. Settings are in `plugins.json` in the state folder, so an update keeps them and a change does not restart the radio server.
 
-- A plugin gets its own settings and no access to the radio. It gives data; the page draws the panel (`static/plugins.js`).
+- A plugin gets its own settings and no access to the radio. It tells what the switch knows and puts a port on an antenna; the manager decides which and when.
+- The manager looks at `RigLink.frequency()` twice a second. That asks `FA; FB; VS; ST;` while the radio is free, without an open page, and else hears the answers to
+  the other client. The same antenna must come out twice, so turning the dial over a few bands does not make the relays clatter.
+- The choice is that of Station Manager: the first antenna with the band in `rx`, sent with the port in MANUAL. An antenna of the other port is not asked for: the
+  Meister then blocks PTT. When another program changes the antenna, it stays until the frequency changes.
 - Before a switch the manager waits for `RigLink.on_air()`: the radio's own answer to `TX;` and `AC;`, at most 1 s old. No answer means no
   switching. With another client in control PiSCU-LAN asks nothing and only hears the answers to that client, so it may have to refuse.
 - While a switch is busy, PTT from the web and FT8 are refused. This does not cover the network client, Bluetooth or keying at the radio.
-- `ag.py` is the protocol of the 4O3A Antenna Genius, which the PA5DJ Antenna Meister (`meister.py`) speaks too: one connection, one command at a time, a
+- `ag.py` is the protocol of the Antenna Genius, which the Antenna Meister speaks too: one connection, one command at a time, a
   ping every 5 s. Searching only listens on UDP 9007, and takes the address that a message came from, not the one in it.
 - A switch's password is never in an answer to the browser or in the log, and is dropped when the address changes.
-- Tested against a fake Meister made after firmware 2.4 (`tests/fake_meister.py`), not yet against a real one.
-- Still to come: the 4O3A Antenna Genius, and following the band.
+- Tested against fake switches (`tests/fake_switch.py`): the Meister after its firmware 2.4, the Genius after the documentation and Station Manager.
+  Neither was tested with a real one yet.
 
 ### Not built
 

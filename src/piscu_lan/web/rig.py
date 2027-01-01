@@ -207,6 +207,18 @@ class RigLink:
         server = self._server()
         return bool(commands) and server is not None and server.cat_from_web("".join(commands))
 
+    def frequency(self) -> int | None:
+        """What the radio transmits on (Hz), None when it did not say yet, and asks it again for the next time.
+        While another client has the radio this hears the answers to its questions. Needs no open panel."""
+        self.attach()
+        if self._attached is None:
+            return None
+        self._send(["FA;", "FB;", "VS;", "ST;"])
+        v = self.state.values
+        if "vfo" not in v:
+            return None
+        return v.get("freq_b" if (v["vfo"] == 1) != bool(v.get("split")) else "freq_a")
+
     async def on_air(self) -> str:
         """"" when the radio says now that it does not transmit, also not keyed at the radio itself; else why an
         antenna cannot be switched. While another client has the radio this can only listen to the answers to its

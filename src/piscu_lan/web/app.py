@@ -219,7 +219,7 @@ class WebApp:
         self._syncing: asyncio.Task | None = None
         self.digi = Digi(lambda: self.server, hub=self.audio, rig=self._dial, log_=self.logbook, kept=folder / "digi.json", look_up=self.qrz.look_up)
         self.rig.on_yield = self.digi.give_way
-        self.plugins = Plugins(folder / "plugins.json", PLUGINS, self.rig.on_air)
+        self.plugins = Plugins(folder / "plugins.json", PLUGINS, self.rig.on_air, self.rig.frequency)
 
     @property
     def new(self) -> bool:
@@ -628,8 +628,7 @@ class WebApp:
         """The radio panel. Sends {"type": "hello", "model": ..., "values": ..., "user": ...,
         "control": ..., "swr": ..., "digi": whether this Pi can do FT8 and FT4} once, then {"type": "state", "values": what changed, "user": who else has the radio,
         "control": the web user who
-        started control, "" when the panel only shows, "swr": the SWR warning (RigLink.swr) or null,
-        "plugins": the antenna switches (Plugins.state)} when something changed.
+        started control, "" when the panel only shows, "swr": the SWR warning (RigLink.swr) or null} when something changed.
         "asking": who wants to connect while the panel has the radio (RigLink.asking) or null, answered with
         {"set": "connection", "who": ..., "value": 1/0}.
         Takes {"set": "control", "value": 1/0} to start and stop control.
@@ -660,10 +659,9 @@ class WebApp:
             try:
                 sent = dict(self.rig.state.values)
                 user, control, swr, asking = self.rig.user, self.rig.controller, self.rig.swr, self.rig.asking
-                plugins = self.plugins.state()
                 await ws.send(json.dumps({"type": "hello", "model": self.rig.model.info(), "values": sent,
                                           "user": user, "control": control, "swr": swr, "asking": asking,
-                                          "plugins": plugins, "digi": self.digi.supported}))
+                                          "digi": self.digi.supported}))
                 while self._logged_in(request) and not listening.done():
                     try:
                         await asyncio.wait_for(ws.closed.wait(), RIG_PUSH)
@@ -672,12 +670,12 @@ class WebApp:
                         pass
                     now = self.rig.state.values
                     changed = {k: v for k, v in now.items() if sent.get(k) != v}
-                    who = (self.rig.user, self.rig.controller, self.rig.swr, self.rig.asking, self.plugins.state())
-                    if changed or who != (user, control, swr, asking, plugins):
+                    who = (self.rig.user, self.rig.controller, self.rig.swr, self.rig.asking)
+                    if changed or who != (user, control, swr, asking):
                         sent |= changed
-                        user, control, swr, asking, plugins = who
+                        user, control, swr, asking = who
                         await ws.send(json.dumps({"type": "state", "values": changed, "user": user,
-                                                  "control": control, "swr": swr, "asking": asking, "plugins": plugins}))
+                                                  "control": control, "swr": swr, "asking": asking}))
                 if not ws.closed.is_set():
                     await ws.close(4001, "log in first")
             finally:
@@ -973,14 +971,6 @@ class WebApp:
         except PluginError as exc:
             raise HttpError(409, str(exc)) from None
 
-    async def select_antenna(self, request: Request) -> Response:
-        form = request.json()
-        try:
-            await self.plugins.select(form.get("plugin"), form.get("antenna"))
-        except PluginError as exc:
-            raise HttpError(409, str(exc)) from None
-        return Response.json({})
-
     # --------------------------------------------------------------- network
 
     async def _net(self, do: Callable, *args: object) -> object:
@@ -1272,7 +1262,6 @@ class WebApp:
         ("GET", "/api/plugins"): ("get_plugins", False),
         ("POST", "/api/plugins"): ("set_plugin", False),
         ("POST", "/api/plugins/find"): ("find_plugin", False),
-        ("POST", "/api/antenna"): ("select_antenna", False),
         ("GET", "/api/network"): ("get_network", False),
         ("GET", "/api/network/confirm"): ("network_confirm", False),
         ("POST", "/api/network/keep"): ("network_keep", False),

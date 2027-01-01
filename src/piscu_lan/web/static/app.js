@@ -816,8 +816,7 @@ function rigConnect() {
   ws.onmessage = (event) => {
     const m = JSON.parse(event.data);
     if (m.type === "hello") {
-      rig = { model: m.model, values: m.values, user: m.user, control: m.control, swr: m.swr, asking: m.asking, plugins: m.plugins };
-      pluginsDrawn = "";
+      rig = { model: m.model, values: m.values, user: m.user, control: m.control, swr: m.swr, asking: m.asking };
       rcBuild();
     } else if (m.type === "state" && rig) {
       Object.assign(rig.values, m.values);
@@ -825,7 +824,6 @@ function rigConnect() {
       rig.control = m.control;
       rig.swr = m.swr;
       rig.asking = m.asking;
-      rig.plugins = m.plugins;
     } else if (m.type === "error") {
       showError(new Error(m.text));
       clearTimeout(rcErrorTimer);
@@ -1460,7 +1458,6 @@ function rcBuild() {
   $("rc").replaceChildren(
     tabs,
     rcEl("div", { className: "rc-row" }, band, modes, rcVfos(), meters),
-    rcEl("div", { className: "rc-row", id: "rc-plugins", hidden: true }),
     rcEl("div", { className: "rc-row" }, rcRf(), rcReceive(), rcTransmit(), rcFilter(), rcClarifier(), rcTone(), rcPtt()));
   for (const frame of $("rc").querySelectorAll("fieldset")) {
     const title = frame.querySelector("legend").textContent;
@@ -1497,7 +1494,6 @@ function rcShow() {
   if (rig.user && sound) soundStop();
   rcAsk();
   for (const view of rigViews) view();
-  pluginsDraw();
   rcSwrShow();
   digiRig();
   logRig();
