@@ -636,8 +636,9 @@
         <p id="cert-state" role="status"></p>
         <div id="cert-steps">
           <ol>
-            <li><button type="button" id="cert-make" class="plain">Make the certificate</button></li>
-            <li><a id="cert-file" class="button plain" href="piscu-lan.crt" download>Download the certificate</a> and install it on this device:
+            <li><button type="button" id="cert-make">Make the certificate</button> <span id="cert-made" class="done" role="status"></span></li>
+            <li id="cert-get"><a id="cert-file" class="button plain" href="piscu-lan.crt" download>Download the certificate</a> <span id="cert-got" class="done" role="status"></span>
+              <p>Then install it on this device:</p>
               <details><summary>Windows, for Edge and Chrome</summary>
                 <p>Open the file and choose <b>Install Certificate…</b>, <b>Current User</b>, <b>Place all certificates in the following store</b>,
                   <b>Browse</b>, <b>Trusted Root Certification Authorities</b>. Windows asks whether you are sure. Compare the thumbprint (sha1) it shows:</p>
@@ -647,7 +648,7 @@
                 Then switch it on under <b>General</b>, <b>About</b>, <b>Certificate Trust Settings</b>.</p></details>
               <details><summary>Android</summary><p>In the settings of the phone, search for <b>CA certificate</b> and install the file there. Android then says that
                 the network may be monitored; that goes for any certificate that you add.</p></details></li>
-            <li><button type="button" id="cert-use" class="plain">Use it from now on</button> Then close the browser, all its windows, and open <b id="cert-link"></b>. Other
+            <li id="cert-go"><button type="button" id="cert-use" class="plain">Use it from now on</button> Only after you installed it. Then close the browser, all its windows, and open <b id="cert-link"></b>. Other
               devices warn once more, until you install it there too.</li>
           </ol>
         </div>

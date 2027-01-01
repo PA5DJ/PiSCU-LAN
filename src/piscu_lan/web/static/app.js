@@ -2431,21 +2431,37 @@ $("ssh-switch").addEventListener("click", () => run($("ssh-switch"), async () =>
   await showSsh();
 }));
 
-// The certificate to trust: made, installed on this device, and only then used.
-function showCertificate({ possible, used, new: made }) {
-  const one = made || used, day = (t) => new Date(t * 1000).toLocaleDateString(undefined, { dateStyle: "long" });
+// The certificate to trust: made, installed on this device, and only then used. The key of the next step is the filled one.
+let certNow = {}, certGot = ""; // the sha1 of the one that was downloaded from this page
+function showCertificate(state) {
+  certNow = state;
+  const { possible, used, new: made } = state, one = made || used, got = Boolean(one) && certGot === one.sha1;
+  const day = (t) => new Date(t * 1000).toLocaleDateString(undefined, { dateStyle: "long" });
   $("cert").hidden = !possible;
-  $("cert-state").textContent = (used ? `In use, for ${used.names.join(", ")}, until ${day(used.until)}. Make a new one before that day, or when the Pi gets another name.` : "Not in use.")
-    + (made ? " A new one is ready: install it, then use it." : "");
+  $("cert-state").textContent = (used ? `✓ In use, for ${used.names.join(", ")}, until ${day(used.until)}. Make a new one before that day, or when the Pi gets another name.` : "Not in use yet.")
+    + (!made ? (used ? "" : " Start with step 1.") : got ? " Install the file that you downloaded, then go on with step 3." : " The new certificate is ready: go on with step 2.");
   $("cert-state").className = used && used.until * 1000 < Date.now() + 60 * 864e5 ? "warning" : "";
   $("cert-make").textContent = one ? "Make a new certificate" : "Make the certificate";
-  $("cert-file").hidden = !one;
-  $("cert-use").hidden = !made;
+  $("cert-made").textContent = one ? `✓ Made on ${new Date(one.made * 1000).toLocaleString()}` : "";
+  $("cert-got").textContent = got ? "✓ Downloaded: piscu-lan.crt" : "";
+  $("cert-get").hidden = !one;
+  $("cert-go").hidden = !made;
+  $("cert-make").classList.toggle("plain", Boolean(one));
+  $("cert-file").classList.toggle("plain", !made || got);
+  $("cert-use").classList.toggle("plain", !got);
   $("cert-sha1").textContent = one ? one.sha1.replaceAll(":", " ") : "";
   $("cert-link").textContent = `https://${one ? one.names[1] : "piscu-lan.local"}`;
 }
 
-$("cert-make").onclick = () => run($("cert-make"), async () => showCertificate(await api("certificate", { do: "make" })));
+$("cert-make").onclick = () => run($("cert-make"), async () => {
+  if ((certNow.new || certNow.used) && !confirm("There is a certificate already. A new one must be downloaded and installed again on every device. Make a new one?")) return;
+  $("cert-made").textContent = "Making it…";
+  try {
+    certNow = await api("certificate", { do: "make" });
+  } finally {
+    showCertificate(certNow);
+  }
+});
 // The page fetches the file itself: Chrome's own downloads refuse the Pi's certificate, also after the operator accepted it.
 // Safari gets the plain link: an iPhone only offers to install the certificate when it comes from there.
 $("cert-file").onclick = (event) => {
@@ -2457,11 +2473,14 @@ $("cert-file").onclick = (event) => {
     const url = URL.createObjectURL(new Blob([await response.arrayBuffer()], { type: "application/x-x509-ca-cert" }));
     rcEl("a", { href: url, download: "piscu-lan.crt" }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
+    certGot = (certNow.new || certNow.used).sha1;
+    showCertificate(certNow);
   });
 };
 $("cert-use").onclick = () => run($("cert-use"), async () => {
   if (!confirm("Did you install the certificate on this device? If not, the browser warns about this page again.")) return;
   showCertificate(await api("certificate", { do: "use" }));
+  $("cert-state").textContent = `✓ The Pi uses it now. Close the browser, all its windows, and open ${$("cert-link").textContent}.`;
 });
 
 // The browser says when the page can be an app; its question may only come after a click.

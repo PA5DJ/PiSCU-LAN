@@ -101,7 +101,7 @@ class Trusted:
 
     def about(self) -> dict:
         prints = {name: ":".join(f"{b:02X}" for b in hashlib.new(name, self.authority).digest()) for name in ("sha1", "sha256")}
-        return {"names": self.names, "until": self.until} | prints
+        return {"names": self.names, "made": self.until - TRUSTED_DAYS * 86400, "until": self.until} | prints
 
 
 def read_trusted(path: Path) -> Trusted | None:

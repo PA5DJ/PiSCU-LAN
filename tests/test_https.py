@@ -7,6 +7,7 @@ import shutil
 import socket
 import ssl
 import subprocess
+import time
 
 import pytest
 
@@ -203,6 +204,7 @@ def test_making_installing_and_using_it(tmp_path, named, monkeypatch):
             set_clock[0] = True
             state = json.loads((await app.set_certificate(ask("make"))).body)
             assert state["used"] is None and state["new"]["names"][1] == "piscu-lan.local"
+            assert abs(state["new"]["made"] - time.time()) < 60
             assert await seen() == ordinary  # not before the user says so
             file = await app.certificate_file(Request("GET", "/piscu-lan.crt", {}))
             assert file.body == tls.read_trusted(tmp_path / tls.TRUSTED_NEW).authority and b"PRIVATE" not in file.body
