@@ -35,6 +35,10 @@ def write_private(path: Path, data: object) -> None:
     os.replace(temporary, path)
 
 
+class NotThere(QrzError):
+    """QRZ answers, but does not know this callsign."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None  # the login goes to QRZ and nowhere else
@@ -122,7 +126,7 @@ class Qrz:
         """What QRZ knows: name, qth, country, locator, dxcc, cqz, ituz, state, qsl_via. Raises QrzError."""
         home = home_call(call.strip().upper())
         if not re.fullmatch(r"[A-Z0-9]{3,12}", home):
-            raise QrzError("fill in a callsign first")
+            raise NotThere("fill in a callsign first")
         with self._lock:
             if not self.username:
                 raise QrzError("fill in your QRZ login first, under QRZ login")
@@ -147,7 +151,9 @@ class Qrz:
         d, session = answer.get("Callsign", {}), answer.get("Session", {})
         if not d.get("call"):
             why = session.get("Error", "")
-            raise QrzError(f"{home} is not on QRZ" if "not found" in why.lower() else f"QRZ: {why[:200] or 'no answer'}")
+            if "not found" in why.lower():
+                raise NotThere(f"{home} is not on QRZ")
+            raise QrzError(f"QRZ: {why[:200] or 'no answer'}")
         found = {
             "name": " ".join(f"{d.get('fname', '')} {d.get('name', '')}".split()),
             "qth": d.get("addr2", ""), "country": d.get("land") or d.get("country", ""), "locator": d.get("grid", "").upper(),

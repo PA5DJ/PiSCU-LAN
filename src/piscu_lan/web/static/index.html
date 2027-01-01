@@ -774,6 +774,19 @@
     <div class="log-keys"><button class="log-go">Save</button><button type="button" class="log-look">Look up on QRZ</button><button type="button" class="log-del" id="log-edit-delete">Delete</button><button type="button" id="log-edit-cancel">Cancel</button></div>
   </form>
 </dialog>
+<div id="log-context" class="log log-popup" role="menu" aria-label="QSO" hidden></div>
+<div id="log-context-more" class="log log-popup" role="menu" hidden></div>
+<dialog id="log-swl" class="log" aria-labelledby="log-swl-title">
+  <form>
+    <h2 id="log-swl-title">SWL Card Received</h2>
+    <div class="log-fields">
+      <label>SWL Callsign <input name="swl_callsign" class="upper" maxlength="20" autocomplete="off" spellcheck="false" required></label>
+      <label>Received Date <input name="swl_received_date" type="date" required></label>
+    </div>
+    <p class="log-problem" role="alert"></p>
+    <div class="log-keys"><button class="log-go">Save</button><button type="button" id="log-swl-cancel">Cancel</button></div>
+  </form>
+</dialog>
 <dialog id="log-bulk" class="log" aria-labelledby="log-bulk-title">
   <form>
     <h2 id="log-bulk-title">Bulk Edit</h2>

@@ -708,14 +708,169 @@ async function logDelete(uids, key) {
   });
 }
 
+const logCount = (n) => (n === 1 ? "1 QSO" : `${n} QSOs`);
+
+// ------------------------------------------------------- the right mouse button
+let logFilling = false; // QRZ is being asked for a row of QSOs
+
 function logBulk() {
   const box = $("log-bulk"), form = box.querySelector("form");
   form.reset();
   form.uids = [...logChosen];
-  $("log-bulk-title").textContent = `Bulk Edit: ${form.uids.length} QSOs`;
+  $("log-bulk-title").textContent = `Bulk Edit: ${logCount(form.uids.length)}`;
   box.querySelector(".log-problem").textContent = "";
   box.showModal();
   box.scrollTop = 0;
+}
+
+// A card came or went: as "Quick Confirm" in ShackAssistant. Without ``via`` it is taken back.
+async function logConfirm(way, via) {
+  const uids = [...logChosen], [flag, date, by] = way === "Sent" ? ["QSL_SENT", "QSLSDATE", "QSL_SENT_VIA"] : ["QSL_RCVD", "QSLRDATE", "QSL_RCVD_VIA"];
+  if (uids.length > 10 && !confirm(`${via ? `Mark ${logCount(uids.length)} as QSL ${way}, ${LOG_LISTS.via[via]}` : `Clear QSL ${way} of ${logCount(uids.length)}`}? This cannot be undone.`)) return;
+  const more = { [flag]: via ? "Y" : "N", [date]: via ? logNow().slice(0, 10) : "", [by]: via };
+  await logAfter(await logMany(uids, { do: "edit", fields: { more } }), `QSL ${way} ${via ? `via ${LOG_LISTS.via[via]}` : "cleared"}: ${logCount(uids.length)}.`);
+}
+
+// Fills in what is known of the callsigns: "dxcc" from the Pi's own list, "name" and "station" from QRZ, a few at a time.
+async function logFill(what, label) {
+  const uids = [...logChosen], piece = what === "dxcc" ? 1000 : 5;
+  if (uids.length > 10 && !confirm(`${label} of ${logCount(uids.length)}? This writes over what is there.`)) return;
+  let filled = 0, i = 0;
+  const stop = rcEl("button", { type: "button", textContent: "Stop", onclick: () => { logFilling = false; } });
+  logFilling = true;
+  try {
+    for (; i < uids.length && logFilling; i += piece) {
+      if (uids.length > piece) $("log-done").replaceChildren(`${label}: ${i} of ${uids.length}`, stop);
+      filled += (await logApi({ do: "fill", what, uids: uids.slice(i, i + piece) })).filled;
+    }
+  } finally {
+    logFilling = false;
+    const done = Math.min(i, uids.length);
+    await logAfter(await logApi({ do: "books" }), `${label}: ${filled} of ${done} updated.${done < uids.length ? ` Stopped, ${uids.length - done} not done.` : ""}`);
+  }
+}
+
+async function logUpload(service, name) {
+  const uids = [...logChosen];
+  if (!confirm(`Send ${logCount(uids.length)} to ${name}?${uids.length > 12 ? ` They go one by one, in about ${Math.ceil(uids.length / 12)} minutes.` : ""}`)) return;
+  await logAfter(await logMany(uids, { do: "upload", service }), `On the way to ${name}: ${logCount(uids.length)}.`);
+}
+
+function logSwl() {
+  const box = $("log-swl"), form = box.querySelector("form");
+  form.reset();
+  form.uids = [...logChosen];
+  form.elements.swl_received_date.value = logNow().slice(0, 10);
+  box.querySelector(".log-problem").textContent = "";
+  box.showModal();
+}
+
+// The menu as in ShackAssistant, with what the Pi can do: a heading, null for a line, or [text, action, off]; a list of these as the action is a menu of its own.
+function logContextItems() {
+  const one = logOne(), confirmed = (way) => [...Object.entries(LOG_LISTS.via).map(([via, text]) => [text, () => logConfirm(way, via)]), null, ["Clear", () => logConfirm(way, "")]];
+  const ups = logState.uploads.filter((u) => u.on);
+  const fill = (what, label) => [label, () => logFill(what, label), logFilling];
+  return [
+    ["Open QRZ Page", () => $("log-page").click(), !one],
+    "QSO Confirmation", ["Quick Confirm Received", confirmed("Received")], ["Quick Confirm Sent", confirmed("Sent")],
+    ...(logBook()?.server ? [["SWL Card Received…", logSwl]] : []),
+    "Update QSO info", fill("dxcc", "Update DXCC Information"),
+    ...(logState.qrz ? [fill("name", "Update Name with QRZ Lookup"), fill("station", "Update Station with QRZ Lookup")] : []),
+    ...(ups.length ? ["Upload QSO(s)", ...ups.map((u) => [`Upload to ${u.name}`, () => logUpload(u.service, u.name)])] : []),
+    "QSO(s) Handling", ["Edit QSO", () => logEdit(one), !one], ["Bulk Edit", logBulk], ["Export to ADIF…", () => logExportOpen([...logChosen])], null,
+    [logChosen.size > 1 ? `Delete ${logChosen.size} QSOs` : "Delete QSO", () => $("log-delete").click()],
+  ];
+}
+function logContextShut() {
+  $("log-context").hidden = $("log-context-more").hidden = true;
+}
+// Puts a menu on the screen, at a point or else on its other side.
+function logContextPut(menu, x, y, left = x) {
+  menu.hidden = false;
+  menu.scrollTop = 0;
+  const { width, height } = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(4, x + width > innerWidth - 4 ? left - width : x)}px`;
+  menu.style.top = `${Math.max(4, Math.min(y, innerHeight - height - 4))}px`;
+}
+function logContextFill(menu, items) {
+  menu.replaceChildren(...items.map((item) => {
+    if (!item) return rcEl("hr");
+    if (typeof item === "string") return rcEl("h3", { textContent: item });
+    const [text, action, off] = item, button = rcEl("button", { type: "button", textContent: text, disabled: Boolean(off) }), more = $("log-context-more");
+    button.setAttribute("role", "menuitem");
+    const open = () => {
+      const at = button.getBoundingClientRect();
+      logContextFill(more, action);
+      button.setAttribute("aria-expanded", "true");
+      logContextPut(more, at.right - 2, at.top, at.left + 2);
+    };
+    if (Array.isArray(action)) {
+      button.setAttribute("aria-haspopup", "menu");
+      button.onclick = (event) => { open(); if (!event.detail) more.querySelector("button").focus(); };
+    } else button.onclick = () => { logContextShut(); showError(null); Promise.resolve(action()).catch(showError); };
+    if (menu !== more) button.onpointerenter = (event) => {
+      if (event.pointerType !== "mouse") return;
+      for (const other of menu.querySelectorAll("[aria-expanded]")) other.removeAttribute("aria-expanded");
+      more.hidden = true;
+      if (Array.isArray(action)) open();
+    };
+    return button;
+  }));
+}
+function logContextStart() {
+  const menu = $("log-context"), more = $("log-context-more"), table = $("log-rows").closest(".log-table");
+  table.oncontextmenu = (event) => {
+    const row = event.target.closest("#log-rows tr"), keyboard = !row && event.target === table;
+    if (!row && !(keyboard && logChosen.size)) return;
+    event.preventDefault();
+    if (row) {
+      const { uid } = logQsos[[...$("log-rows").children].indexOf(row)];
+      if (!logChosen.has(uid)) { logFrom = uid; logChoose([uid]); }
+    }
+    logContextShut();
+    logContextFill(menu, logContextItems());
+    const at = table.getBoundingClientRect();
+    logContextPut(menu, keyboard ? at.left + 40 : event.clientX, keyboard ? at.top + 40 : event.clientY);
+    menu.querySelector("button:enabled").focus({ preventScroll: true });
+  };
+  for (const box of [menu, more]) {
+    box.oncontextmenu = (event) => event.preventDefault();
+    box.onkeydown = (event) => {
+      const keys = [...box.querySelectorAll("button:enabled")], at = keys.indexOf(document.activeElement);
+      const back = box === more && (event.key === "ArrowLeft" || event.key === "Escape");
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") keys[(at + (event.key === "ArrowDown" ? 1 : -1) + keys.length) % keys.length].focus();
+      else if (event.key === "ArrowRight" && keys[at]?.hasAttribute("aria-haspopup")) keys[at].click();
+      else if (back) { more.hidden = true; menu.querySelector("[aria-expanded]")?.focus(); menu.querySelector("[aria-expanded]")?.removeAttribute("aria-expanded"); }
+      else if (event.key === "Escape") { logContextShut(); table.focus({ preventScroll: true }); }
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+  }
+  // Not with "scroll": the page also moves by itself, when a line above the list comes or goes.
+  for (const what of ["pointerdown", "wheel", "touchmove"]) addEventListener(what, (event) => { if (!event.target.closest(".log-popup")) logContextShut(); }, { passive: true });
+  for (const what of ["resize", "blur", "hashchange"]) addEventListener(what, logContextShut);
+}
+
+// The export of the whole logbook, or of the QSOs with these uids.
+function logExportOpen(uids = null) {
+  const box = $("log-export-dialog"), form = box.querySelector("form"), book = logBook(), was = form.elements.format?.value;
+  form.uids = uids;
+  $("log-export-what").textContent = book ? `${book.name}: ${logCount(uids ? uids.length : book.qsos)}` : "";
+  $("log-export-formats").replaceChildren(...logState.formats.map((one, i) => rcEl("label", {},
+    rcEl("input", { type: "radio", name: "format", value: one.format, checked: was ? one.format === was : !i }), one.title, rcEl("small", { textContent: one.about }))));
+  box.querySelector(".log-problem").textContent = "";
+  box.showModal();
+}
+async function logExportFile(format, uids) {
+  if (!uids) return logApi({ do: "export", format });
+  let whole;
+  for (let i = 0; i < uids.length; i += 1000) {
+    const part = await logApi({ do: "export", format, uids: uids.slice(i, i + 1000) });
+    if (whole) whole.text += part.text.slice(part.text.indexOf("<EOH>\n") + 6);
+    else whole = part;
+  }
+  return whole;
 }
 
 // What has a tick in Bulk Edit: the fields, and their names as the operator sees them.
@@ -882,11 +1037,20 @@ addEventListener("DOMContentLoaded", () => {
   $("log-edit-delete").onclick = () => logDelete([edit.qso.uid], $("log-edit-delete"));
   bulk.onsubmit = logInside(bulkBox, async () => {
     const [fields, labels] = logBulkTake(bulk), n = bulk.uids.length;
-    if (!confirm(`Change ${labels.join(", ")} in ${n} QSOs? This cannot be undone.`)) return;
+    if (!confirm(`Change ${labels.join(", ")} in ${logCount(n)}? This cannot be undone.`)) return;
     const state = await logMany(bulk.uids, { do: "edit", fields });
     bulkBox.close();
-    await logAfter(state, `Changed: ${n} QSOs.`);
+    await logAfter(state, `Changed: ${logCount(n)}.`);
   });
+  const swlBox = $("log-swl"), swl = swlBox.querySelector("form");
+  swl.onsubmit = logInside(swlBox, async () => {
+    const more = { swl_received: "Y", swl_callsign: swl.elements.swl_callsign.value.trim(), swl_received_date: swl.elements.swl_received_date.value };
+    const state = await logMany(swl.uids, { do: "edit", fields: { more } });
+    swlBox.close();
+    await logAfter(state, `SWL card of ${more.swl_callsign.toUpperCase()}: ${logCount(swl.uids.length)}.`);
+  });
+  $("log-swl-cancel").onclick = () => swlBox.close();
+  logContextStart();
   $("log-bulk-cancel").onclick = () => bulkBox.close();
   $("log-edit-cancel").onclick = () => editBox.close();
   // The menu File: closes with a choice, a click elsewhere and Escape.
@@ -934,18 +1098,11 @@ addEventListener("DOMContentLoaded", () => {
   $("log-sql-cancel").onclick = () => sqlBox.close();
 
   const exportBox = $("log-export-dialog"), exportForm = exportBox.querySelector("form");
-  $("log-export").onclick = () => {
-    const book = logBook(), was = exportForm.elements.format?.value;
-    $("log-export-what").textContent = book ? `${book.name}: ${book.qsos} ${book.qsos === 1 ? "QSO" : "QSOs"}` : "";
-    $("log-export-formats").replaceChildren(...logState.formats.map((one, i) => rcEl("label", {},
-      rcEl("input", { type: "radio", name: "format", value: one.format, checked: was ? one.format === was : !i }), one.title, rcEl("small", { textContent: one.about }))));
-    exportBox.querySelector(".log-problem").textContent = "";
-    exportBox.showModal();
-  };
+  $("log-export").onclick = () => logExportOpen();
   $("log-export-cancel").onclick = () => exportBox.close();
   // The page makes the file itself: Chrome's own downloads refuse the Pi's certificate, also after the operator accepted it.
   exportForm.onsubmit = logInside(exportBox, async () => {
-    const { file, text } = await logApi({ do: "export", format: exportForm.elements.format.value });
+    const { file, text } = await logExportFile(exportForm.elements.format.value, exportForm.uids);
     const url = URL.createObjectURL(new Blob([text], { type: "application/octet-stream" }));
     rcEl("a", { href: url, download: file }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);

@@ -252,8 +252,17 @@ def test_several_at_once(book, base, server):
     assert base.rows() == [] and len(base.rows("deleted = 1")) == 2
 
 
+def test_reports_of_listeners_are_not_uploaded(book, base):
+    base.shack("c" * 32, callsign="NL123", swl="1")
+    base.db.execute("INSERT INTO station VALUES ('QRZUpload', 'True')")
+    base.db.execute("UPDATE meta SET value = 'b' WHERE key = 'head_rev'")
+    book.sync()
+    book.upload(book.uids(), "qrz")
+    assert book.upload_counts(book.current["id"]) == {("qrz", "waiting"): 2}
+
+
 def test_an_older_copy_is_read_again(book, base):
-    book._run("DELETE FROM meta WHERE key = 'copied_more'")
+    book._run("DELETE FROM meta WHERE key = 'copied_swl'")
     book._run("UPDATE qso SET extra = ''")
     book.close()
     book.open()

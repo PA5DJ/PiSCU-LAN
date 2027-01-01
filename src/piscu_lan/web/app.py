@@ -45,7 +45,7 @@ from .audio import Refused as PttRefused
 from .digi import Digi
 from .logbook import FORMATS, Logbook, LogError
 from .logs import LogFiles
-from .qrz import Qrz, QrzError
+from .qrz import NotThere, Qrz, QrzError
 from .servers import KINDS, Servers
 from .shackassistant import SECRETS
 from .upload import SECRETS as UPLOAD_SECRETS
@@ -738,6 +738,19 @@ class WebApp:
 
         return Upgrade(run)
 
+    def _fill(self, uids: object, what: object) -> int:
+        """Updates QSOs of the logbook from their callsign: "dxcc", or from QRZ the "name" or the "station"."""
+        if what == "dxcc":
+            return self.logbook.fill(uids, self._about)
+        wanted = {"name": ("name",), "station": ("name", "qth", "country", "locator", "dxcc")}.get(str(what))
+        if wanted is None:
+            raise LogError("unknown request")
+        found = {}
+        for call in self.logbook.calls(uids):  # before the logbook is held: this waits for the internet
+            with contextlib.suppress(NotThere):
+                found[call] = {k: v for k, v in self.qrz.look_up(call).items() if k in wanted}
+        return self.logbook.fill(uids, lambda call: found.get(call, {}))
+
     def _about(self, call: str) -> dict[str, str]:
         if self._countries is None:
             self._countries = dxcc.load(digi.FOLDER / "cty.dat") or dxcc.Countries("")
@@ -789,6 +802,7 @@ class WebApp:
             "sql-forget": lambda: self._forget_server(str(data.get("server"))),
             "setup": lambda: self.uploads.save(data.get("book"), fields),
             "upload-again": lambda: self.uploads.again(data.get("service")),
+            "upload": lambda: self.uploads.send(data.get("service"), data.get("uids")),
             "upload-skip": lambda: self.uploads.skip(data.get("service")),
             "qrz-login": lambda: self.qrz.set_login(data.get("username"), data.get("password")),
         }
@@ -807,8 +821,10 @@ class WebApp:
             if data.get("do") == "station-setup":
                 return Response.json(await asyncio.to_thread(self.uploads.setup, data.get("book")))
             if data.get("do") == "export":
-                file, text = await asyncio.to_thread(book.export, data.get("format"))
+                file, text = await asyncio.to_thread(book.export, data.get("format"), data.get("uids"))
                 return Response.json({"file": file, "text": text})
+            if data.get("do") == "fill":
+                return Response.json({"filled": await asyncio.to_thread(self._fill, data.get("uids"), data.get("what"))})
             if data.get("do") == "import":
                 return Response.json(await asyncio.to_thread(book.load, str(data.get("text", ""))))
             if data.get("do") not in jobs and data.get("do") != "sql-test":

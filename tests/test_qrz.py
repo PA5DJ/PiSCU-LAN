@@ -92,6 +92,20 @@ def test_over_the_web(tmp_path, caplog):
         status, state = await browser("/api/logbook", {"do": "qrz-login", "username": "pa5dj", "password": "right"})
         assert status == 200 and state["qrz"] == "pa5dj" and "right" not in str(state)
         assert (await browser("/api/logbook", {"do": "qrz", "callsign": "K1ABC"}))[1]["qth"] == "Boston"
+        # QSOs of the logbook, updated from their callsign
+        await browser("/api/logbook", {"do": "create", "fields": {"name": "Home", "station": "PA5DJ", "locator": "JO22TC"}})
+        for call in ("K1ABC", "K9NOT"):  # the second one is not on QRZ
+            await browser("/api/logbook", {"do": "add", "fields": {"callsign": call, "start": "2026-12-30 18:45:00", "band": "20m", "mode": "CW", "name": "X"}})
+        uids = (await browser("/api/logbook", {"do": "uids"}))[1]["uids"]
+        for what, name, qth in (("name", "Al Müller", ""), ("station", "Al Müller", "Boston")):
+            assert await browser("/api/logbook", {"do": "fill", "what": what, "uids": uids}) == (200, {"filled": 1})
+            found = {q["callsign"]: q for q in (await browser("/api/logbook", {"do": "find"}))[1]["qsos"]}
+            assert (found["K1ABC"]["name"], found["K1ABC"]["qth"], found["K9NOT"]["name"]) == (name, qth, "X")
+        assert (await browser("/api/logbook", {"do": "fill", "what": "dxcc", "uids": uids}))[0] == 200
+        app.qrz._known.clear()
+        app.qrz._fetch.down = True
+        for wrong in ({"what": "name", "uids": uids}, {"what": "all", "uids": uids}, {"what": "name", "uids": []}):
+            assert (await browser("/api/logbook", {"do": "fill"} | wrong))[0] == 400
 
     with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n')
     assert "wrong-secret" not in caplog.text

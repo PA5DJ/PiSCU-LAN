@@ -271,6 +271,12 @@ class Uploads:
         self._book.upload_again(book, service)
         self.wake()
 
+    def send(self, service: object, uids: object) -> None:
+        """Sends these QSOs of the logbook in use, whatever happened to them before."""
+        self._known(service)
+        self._book.upload(uids, str(service))
+        self.wake()
+
     def skip(self, service: object) -> None:
         """Does not send what waits or was refused in the logbook in use."""
         self._book.upload_skip(self._known(service), service)

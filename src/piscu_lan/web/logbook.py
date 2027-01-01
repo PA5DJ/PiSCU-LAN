@@ -17,6 +17,7 @@ The methods wait for the SD card: call them through asyncio.to_thread.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
@@ -428,9 +429,9 @@ class Logbook:
                 for row in db.execute("SELECT * FROM upload WHERE service = 'eqsl' AND state IN ('done', 'duplicate')").fetchall():
                     self._flag(row["uid"], row["service"], row["next_try"])
                 self._run("INSERT INTO meta VALUES ('eqsl_flagged', '1')")
-            if not self._meta("copied_more"):  # the copies were made without MORE: read them again
+            if not self._meta("copied_swl"):  # the copies were made without MORE, or without what is an SWL report: read them again
                 self._run("UPDATE logbook SET seq = 0 WHERE server <> ''")
-                self._run("INSERT INTO meta VALUES ('copied_more', '1')")
+                self._run("INSERT INTO meta VALUES ('copied_swl', '1')")
             self._only_waiting()
             self._use(self._meta("current"))
 
@@ -957,6 +958,39 @@ class Logbook:
             log.info("removed: %s", _said(row))
             self.changed("remove", row["uid"])
 
+    def fill(self, uids: object, find: Callable[[str], dict[str, str]]) -> int:
+        """Writes what ``find`` tells about the callsign over what these QSOs have; of how many it told something."""
+        filled = []
+
+        def one(row: sqlite3.Row) -> None:
+            if found := {f: v for f, v in find(row["callsign"]).items() if v and f in FIELDS}:
+                with contextlib.suppress(LogError):  # another program's QSO that is not right, or an answer that is not
+                    self._change(row, found, {})
+                    filled.append(row["uid"])
+
+        self._each(uids, one)
+        for uid in filled:
+            self.changed("change", uid)
+        log.info("filled in: %d QSOs", len(filled))
+        return len(filled)
+
+    def calls(self, uids: object) -> list[str]:
+        """The callsigns of these QSOs, each once."""
+        return list(dict.fromkeys(row["callsign"] for row in self._each(uids, lambda row: None)))
+
+    def upload(self, uids: object, service: str) -> None:
+        """Puts QSOs in the queue of a service, also when they went there before. Reports of listeners are not QSOs."""
+        at = int(time.time())
+
+        def one(row: sqlite3.Row) -> None:
+            if service not in self._need()["uploads"].split():
+                raise LogError("this logbook does not upload there: switch it on in the Station Setup")
+            if "swl" not in json.loads(row["extra"] or "{}"):
+                self._run("INSERT OR REPLACE INTO upload (uid, service, logbook, made, next_try) VALUES (?, ?, ?, ?, ?)",
+                          (row["uid"], service, row["logbook"], at, at))  # fmt: skip
+
+        self._each(uids, one)
+
     def _looked(self, text: object) -> tuple[str, list]:
         """What the search leaves of the logbook in use, as an SQL condition."""
         where, values, text = "logbook = ?", [self._need()["id"]], str(text or "").strip()
@@ -1007,13 +1041,17 @@ class Logbook:
                  if r["callsign"].startswith(call) or _base(r["callsign"]).startswith(call) or _base(r["callsign"]) == base]  # fmt: skip
         return sorted(found, key=lambda q: not q["same"])[:50]
 
-    def export(self, format_: object = "adif") -> tuple[str, str]:
-        """The logbook as a file: its name and its text."""
+    def export(self, format_: object = "adif", uids: list | None = None) -> tuple[str, str]:
+        """The logbook, or these QSOs of it, as a file: its name and its text."""
         if not isinstance(format_, str) or format_ not in FORMATS:
             raise LogError("unknown format")
+        some = [] if uids is None else self._each(uids, lambda row: None)
         with self._lock:
             book = self._need()
-            rows = self._run("SELECT * FROM qso WHERE logbook = ? AND start <> '' ORDER BY start, uid", (book["id"],)).fetchall()
+            if uids is None:
+                rows = self._run("SELECT * FROM qso WHERE logbook = ? AND start <> '' ORDER BY start, uid", (book["id"],)).fetchall()
+            else:
+                rows = sorted((row for row in some if row["start"]), key=lambda row: (row["start"], row["uid"]))
         head = {"ADIF_VER": "3.1.4", "CREATED_TIMESTAMP": datetime.now(timezone.utc).strftime("%Y%m%d %H%M%S"),
                 "PROGRAMID": "PiSCU-LAN", "PROGRAMVERSION": __version__}  # fmt: skip
         lines = [f"PiSCU-LAN logbook {_ascii(book['name']).replace('<', '(')}", *(f"<{t}:{len(v)}>{v}" for t, v in head.items()), "<EOH>\n"]

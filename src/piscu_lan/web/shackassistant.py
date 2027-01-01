@@ -42,7 +42,7 @@ EXTRA = {
     "LOTW_QSL_SENT": "lotw_sent", "LOTW_QSLSDATE": "lotw_sent_date", "LOTW_QSL_RCVD": "lotw_received", "LOTW_QSLRDATE": "lotw_received_date",
     "EQSL_QSL_SENT": "eqsl_sent", "EQSL_QSLSDATE": "eqsl_sent_date", "EQSL_QSL_RCVD": "eqsl_received", "EQSL_QSLRDATE": "eqsl_received_date",
     "EQSL_AG": "eqsl_ag",
-} | {tag: tag for tag in MORE if tag.islower()}  # fmt: skip
+} | {tag: tag for tag in MORE if tag.islower()} | {"swl": "swl"}  # fmt: skip
 #: How ShackAssistant writes ADIF's letters; it takes the other ones as they are.
 WORDS = {"flag": {"Y": "Yes", "N": "No"}, "via": {"B": "Bureau", "D": "Direct", "E": "Electronic", "M": "Manager"}}
 LETTERS = {"flag": {"YES": "Y", "NO": "N", "REQUESTED": "R", "QUEUED": "Q", "INVALID": "I", "VERIFIED": "V"},

@@ -128,10 +128,19 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
 .log-formats small { grid-column: 2; margin: 0; font-weight: 400; }
 .log-menu { position: relative; }
 #log-file-menu { position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; min-width: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 6px 20px #0006; }
-#log-file-menu h3 { margin: 0; padding: 4px 12px; font-size: 13px; background: var(--title); }
-#log-file-menu :is(button, a) { display: flex; justify-content: flex-start; align-items: center; box-sizing: border-box; width: 100%; min-height: 38px; padding: 4px 22px; font: 600 14px inherit;
+:is(#log-file-menu, .log-popup) h3 { margin: 0; padding: 4px 12px; font-size: 13px; background: var(--title); }
+:is(#log-file-menu, .log-popup) :is(button, a) { display: flex; justify-content: flex-start; align-items: center; box-sizing: border-box; width: 100%; min-height: 38px; padding: 4px 22px; font: 600 14px inherit;
   font-family: inherit; color: var(--ink); background: none; border: 0; border-radius: 0; text-decoration: none; }
-#log-file-menu :is(button, a):is(:hover, :focus-visible):not(:disabled) { background: var(--title); }
+:is(#log-file-menu, .log-popup) :is(button, a):is(:hover, :focus-visible):not(:disabled) { background: var(--title); }
+/* The right mouse button on a QSO. */
+.log-popup { position: fixed; z-index: 30; box-sizing: border-box; min-width: 200px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 6px 20px #0006; }
+.log-popup hr { margin: 3px 0; border: 0; border-top: 1px solid var(--line); }
+:is(#log-context, #log-context-more) button { min-height: 27px; padding: 2px 22px; white-space: nowrap; }
+:is(#log-context, #log-context-more) button[aria-haspopup] { justify-content: space-between; gap: 20px; padding-right: 10px; }
+:is(#log-context, #log-context-more) button[aria-haspopup]::after { content: "▸" / ""; }
+:is(#log-context, #log-context-more) button[aria-expanded="true"] { background: var(--title); }
+@media (pointer: coarse) { :is(#log-context, #log-context-more) button { min-height: 40px; } }
+#log-done button { min-height: 28px; margin-left: 10px; padding: 2px 10px; }
 #log-name { padding: 0 6px; overflow-wrap: anywhere; }
 .log-sql-part { display: grid; gap: 6px; margin: 0 0 12px; }
 .log-sql-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 8px; background: var(--title); border-radius: 4px; }

@@ -105,6 +105,20 @@ def test_from_the_logbook_to_all_four(ups, home, out, clock):
     assert marks(home, "K3ABC") == {} and go(ups) == [False] * 4  # not a second time
 
 
+def test_send_some_by_hand(ups, home, out, clock):
+    uids = [home.add(QSO | {"callsign": call}) for call in ("K1ABC", "K2ABC", "K3ABC")]
+    with pytest.raises(LogError, match="switch it on"):
+        ups.send("qrz", uids)
+    ups.save(1, ALL_ON)
+    ups.send("qrz", uids[:2])
+    assert marks(home) == marks(home, "K2ABC") == {"qrz": "waiting"} and marks(home, "K3ABC") == {}
+    home._run("UPDATE upload SET state = 'refused', tries = 4")
+    ups.send("qrz", uids[:2])  # again
+    assert marks(home) == {"qrz": "waiting"} and go(ups, "qrz", "qrz", "qrz") == [True, True, False] and out.names() == ["qrz", "qrz"]
+    with pytest.raises(LogError):
+        ups.send("nobody", uids)
+
+
 def test_an_import_stays_here(ups, home, out, clock):
     home.add(QSO)
     text = home.export()[1]

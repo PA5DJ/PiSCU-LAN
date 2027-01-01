@@ -99,6 +99,22 @@ def test_several_at_once(book):
     assert book.uids() == [uids[2]] and book.worked == {("K3ABC", "20m")}
 
 
+def test_what_the_callsigns_tell(book):
+    uids = [book.add(QSO | {"callsign": call}) for call in ("K1ABC", "K2ABC", "K3ABC")]
+    about = {"K1ABC": {"country": "United States", "cqz": "5", "name": ""}, "K3ABC": {"country": "Nowhere", "cqz": "99"}}
+    assert book.fill(uids, lambda call: about.get(call, {})) == 1  # of K2ABC nothing is known, and there is no zone 99
+    found = {q["callsign"]: (q["country"], q["cqz"], q["name"]) for q in book.find()["qsos"]}
+    assert found == {"K1ABC": ("United States", "5", "Zoë"), "K2ABC": ("", "", "Zoë"), "K3ABC": ("", "", "Zoë")}
+    assert book.calls([*uids, book.add(QSO)]) == ["K1ABC", "K2ABC", "K3ABC"]
+
+
+def test_some_of_it_as_a_file(book):
+    uids = [book.add(QSO | {"callsign": call, "start": start}) for call, start in (("K1ABC", "2026-12-30 18:45:00"), ("K2ABC", "2026-12-30 12:00:00"), ("K3ABC", "2026-12-30 13:00:00"))]
+    assert [q["CALL"] for q in from_adif(book.export("adif", uids[:2])[1])] == ["K2ABC", "K1ABC"]
+    with pytest.raises(LogError):
+        book.export("adif", [])
+
+
 def test_several_logbooks(book, tmp_path):
     book.add(QSO)
     book.create({"name": "Portable", "station": "PA5DJ/P", "locator": "JO33", "operator": "PA5DJ"})
