@@ -30,6 +30,14 @@ from .ptt import PttConfig, PttGuard
 
 log = logging.getLogger(__name__)
 
+#: Seconds the web panel has to answer somebody who wants to connect. No answer is a yes: that one logged in with
+#: the right password, and there is nobody at the page.
+ASK_TIME = 30.0
+#: A program that was declined and keeps trying asks nothing new until it was quiet this long (s).
+DECLINED_QUIET = 15.0
+#: A login is still worth an answer for this long (s); after that the program gave up and has to try again.
+LOGIN_WAITS = 5.0
+
 #: Largest file a client may upload, in bytes.
 MAX_UPLOAD = 16384
 
@@ -161,6 +169,16 @@ class SessionConfig:
     ptt: PttConfig = PttConfig()
 
 
+@dataclass
+class Request:
+    """A client that wants the radio while the web panel has it."""
+
+    who: str
+    since: float
+    seen: float  # its last login
+    login: tuple[Address, Packet] | None = None  # to answer after a "yes"; None on the serial link
+
+
 class SessionManager:
     """One client at a time, like the real unit. A new login replaces the old.
 
@@ -168,8 +186,8 @@ class SessionManager:
     only. Then the network has to wait, and the other way around.
 
     Or the radio panel of the web interface, after "Start control": it ends the
-    network session or serial link that has the radio, and while it has the
-    radio, network logins and serial links are refused.
+    network session or serial link that has the radio. Who wants to connect
+    after that is a ``request``, for the panel to accept or decline.
     """
 
     def __init__(self, config: SessionConfig, first_session_id: int | None = None) -> None:
@@ -181,8 +199,8 @@ class SessionManager:
         self.serial = ""  # name of the client on the serial link
         self.web = ""  # who has the radio through the web panel
         self.web_seen = 0.0  # the web panel's last sign of life, for the PTT guard
-        #: The last client turned away because the radio was in use: (who, monotonic time).
-        self.refused: tuple[str, float] | None = None
+        self.request: Request | None = None  # who wants the radio while the web panel has it
+        self._declined: dict[str, float] = {}  # who was declined, and when that one last tried
         self._auth_blocked_until: dict[str, float] = {}
         self.ptt = PttGuard(config.ptt)
 
@@ -243,7 +261,10 @@ class SessionManager:
         was_keyed = self.ptt.keyed
         seen = s.last_seen if s is not None else self.web_seen if self.web else None
         text = self.ptt.tick(now, seen)
-        return self._cat_actions(text, was_keyed)
+        actions = self._cat_actions(text, was_keyed)
+        if self.request is not None and now - self.request.since >= ASK_TIME:
+            actions += self.answer(True, now)  # nobody at the page
+        return actions
 
     def cat_from_radio(self, text: str) -> list[Action]:
         """Forward one CAT frame from the radio to the client, if any."""
@@ -286,7 +307,7 @@ class SessionManager:
 
     def web_take(self, name: str, now: float) -> list[Action]:
         """The web panel takes the radio: the network session ends, the serial link is let go (the
-        server closes it). Until web_release, other clients are refused."""
+        server closes it). Until web_release, other clients have to ask."""
         actions: list[Action] = []
         if self.session is not None:
             log.warning("the web panel takes the radio from %s", self.session.username)
@@ -294,6 +315,8 @@ class SessionManager:
         if self.serial:
             log.warning("the web panel takes the radio from %s on Bluetooth", self.serial)
             actions += self.serial_close(now)
+        self.request = None
+        self._declined.clear()
         self.web = name or "web"  # never empty: empty means free
         self.web_seen = now
         self.ptt.new_session()
@@ -319,14 +342,46 @@ class SessionManager:
         return self._cat_actions(self.ptt.release(reason, now), was_keyed)
 
     def web_release(self, now: float = 0.0) -> list[Action]:
-        """The web panel lets go of the radio: a transmission of its own stops."""
+        """The web panel lets go of the radio: a transmission of its own stops. Nothing when it does
+        not have the radio (any more): the transmission is then another client's."""
+        if not self.web:
+            return []
         self.web = ""
+        self.request = None
         return self._unkey("the web panel let go of the radio", now)
 
-    def serial_open(self, name: str, now: float = 0.0) -> bool:
+    def ask(self, who: str, now: float, login: tuple[Address, Packet] | None = None) -> None:
+        """Somebody with a right to the radio wants it while the web panel has it. Programs repeat
+        their login: that is the same request, and after a "no" not a new one until it was quiet for a while."""
+        if who in self._declined:
+            quiet = now - self._declined[who]
+            self._declined[who] = now
+            if quiet < DECLINED_QUIET:
+                return
+            del self._declined[who]
+        if self.request is None:
+            log.info("%s wants to connect: asking the web panel of %s", who, self.web)
+            self.request = Request(who, now, now, login)
+        elif self.request.who == who:
+            self.request.seen, self.request.login = now, login
+
+    def answer(self, yes: bool, now: float) -> list[Action]:
+        """The answer to ``request``. Yes: the web panel loses the radio, and a login of just now is answered."""
+        r, self.request = self.request, None
+        if r is None or not self.web:
+            return []
+        log.info("%s may %s", r.who, "connect: the web panel lets go of the radio" if yes else "not connect")
+        if not yes:
+            self._declined[r.who] = now
+            return []
+        actions = self.web_release(now)
+        if r.login is not None and now - r.seen < LOGIN_WAITS:
+            actions += self._on_auth(*r.login, now)
+        return actions
+
+    def serial_open(self, name: str) -> bool:
         """A program connected on the serial link. False: the radio is in use."""
         if self.web:
-            self.refused = (f"{name} (Bluetooth)", now)
             return False
         if self.session is not None or self.serial:
             return False
@@ -414,10 +469,12 @@ class SessionManager:
             log.warning("login failed for user %r from %s", req.username, ip)
             self._auth_blocked_until[ip] = now + self.config.auth_backoff
             return []  # the real unit stays silent on bad credentials
-        if self.serial or self.web:
-            log.warning("login from %s refused: the radio is in use by %s", ip, self.serial or f"{self.web} (web panel)")
-            if self.web:
-                self.refused = (f"{req.username} from {ip}", now)
+        if self.serial:
+            log.warning("login from %s refused: the radio is in use by %s", ip, self.serial)
+            return []
+
+        if self.web:
+            self.ask(f"{req.username} from {ip}", now, (addr, packet))
             return []
 
         actions: list[Action] = []

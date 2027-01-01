@@ -1,0 +1,7 @@
+[Unit]
+Description=Change the clock for PiSCU-LAN
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/piscu-lan-clock

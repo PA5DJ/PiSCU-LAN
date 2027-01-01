@@ -66,6 +66,39 @@ fan_overlay() {
         "$begin" "dtoverlay=pwm,pin=13,func=4" "dtoverlay=pwm,pin=13,func=4" "dtoverlay=pwm,pin=13,func=4" "$end" >> "$config"
 }
 
+# FT8 and FT4 (a trial), only on a Pi 4 or later: jt9 of WSJT-X and the libraries that Pi OS Lite lacks,
+# unpacked in a folder of their own and not installed. To remove: rm -r /opt/piscu-lan/ft8
+# An image is for any Pi, so it always has them; the program itself refuses FT8 on an older Pi.
+ft8_decoder() { # model
+    if [ -z "$IMAGE" ]; then
+        [[ $1 =~ ^Raspberry\ Pi\ (Compute\ Module\ )?([0-9]+) ]] && [ "${BASH_REMATCH[2]}" -ge 4 ] || return 0
+    fi
+    [ ! -x "$APP/ft8/usr/bin/jt9" ] || return 0
+    mkdir "$WORK/debs" "$WORK/ft8"
+    if ! (cd "$WORK/debs" && apt-get download -q wsjtx libqt5core5t64 libgfortran5 libhamlib4t64); then
+        echo "The FT8 decoder could not be downloaded; the rest works without it."
+        return 0
+    fi
+    local deb
+    for deb in "$WORK"/debs/*.deb; do dpkg-deb -x "$deb" "$WORK/ft8"; done
+    if LD_LIBRARY_PATH=$(echo "$WORK"/ft8/usr/lib/*-linux-gnu) ldd "$WORK/ft8/usr/bin/jt9" | grep "not found"; then
+        echo "The FT8 decoder lacks these libraries; the rest works without it."
+        return 0
+    fi
+    rm -rf "$APP/ft8"
+    cp -r "$WORK/ft8" "$APP/ft8"
+}
+
+# The names of the DXCC entities behind the decoded messages; without the list they are left out.
+country_list() {
+    [ ! -s "$APP/ft8/cty.dat" ] || [ ! -s "$APP/ft8/cty.csv" ] || return 0
+    mkdir "$WORK/cty"
+    if ! (cd "$WORK/cty" && apt-get download -q hamradio-files && dpkg-deb -x hamradio-files*.deb . &&
+        install -d "$APP/ft8" && install -m 644 usr/share/hamradio-files/cty.{dat,csv} "$APP/ft8/"); then
+        echo "The list of DXCC entities could not be downloaded; the rest works without it."
+    fi
+}
+
 # The branch this Pi follows: PISCU_BRANCH, else the one it followed so far, else main.
 follow_branch() {
     local b=${PISCU_BRANCH:-}
@@ -140,6 +173,9 @@ main() {
     install -m 755 "$WORK/piscu-acc-pio" "$APP/bin/"
     scope_overlay "$src" "$scope"
     fan_overlay
+    step 75 "FT8 decoder"
+    ft8_decoder "$model"
+    country_list
     install -m 755 "$src/deploy/install.sh" "$APP/install.sh"
 
     step 80 "Configuration"
@@ -175,12 +211,13 @@ main() {
         done
     fi
     install -m 644 "$src"/deploy/piscu-lan{.service,-update.service,-update.path,-country.service,-country.path} \
-        "$src"/deploy/piscu-lan-{ssh,bluetooth,hotspot}.{service,path} /etc/systemd/system/
+        "$src"/deploy/piscu-lan-{ssh,clock,bluetooth,hotspot}.{service,path} /etc/systemd/system/
     install -D -m 755 "$src/deploy/piscu-lan-ssh.sh" /usr/local/sbin/piscu-lan-ssh
+    install -D -m 755 "$src/deploy/piscu-lan-clock.sh" /usr/local/sbin/piscu-lan-clock
     install -D -m 644 "$src/deploy/piscu-lan-watchdog.conf" /etc/systemd/system.conf.d/piscu-lan-watchdog.conf
     [ -n "$IMAGE" ] || systemctl daemon-reexec # reads the units and the watchdog setting
     systemctl enable --quiet piscu-lan piscu-lan-update.path piscu-lan-country.path piscu-lan-ssh.path \
-        piscu-lan-bluetooth.path piscu-lan-hotspot.path
+        piscu-lan-clock.path piscu-lan-bluetooth.path piscu-lan-hotspot.path
     echo "$commit" > "$APP/COMMIT"
     echo "$branch" > "$APP/BRANCH"
     if [ -n "$IMAGE" ]; then
@@ -190,7 +227,7 @@ main() {
     step 90 "Restart"
     systemctl restart piscu-lan
     systemctl restart piscu-lan-update.path piscu-lan-country.path piscu-lan-ssh.path \
-        piscu-lan-bluetooth.path piscu-lan-hotspot.path
+        piscu-lan-clock.path piscu-lan-bluetooth.path piscu-lan-hotspot.path
 
     echo
     if [ "$scope" = pio ] && [ ! -e /dev/pio0 ]; then

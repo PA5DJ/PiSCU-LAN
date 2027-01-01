@@ -1,0 +1,188 @@
+/* The logbook, laid out as in ShackAssistant: the list of QSOs with its groups of keys; the entry panel is on the page of
+   the radio, folded in. */
+.log { --head: light-dark(#444b61, #2c3a4a); --odd: light-dark(#d3dcec, #1b2a33); --pick: #0078d7; --mark: light-dark(#ffcbdb, #5b2438); font-size: 14px; }
+main:has(> #logbook:not([hidden])) { max-width: 1500px; }
+.log h2 { margin: 0 0 8px; font-size: 18px; }
+.log h3 { margin: 10px 0 4px; font-size: 14px; }
+.log fieldset, .log-frame { margin: 0; padding: 6px 12px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+.log legend { padding: 0 4px; font-weight: 700; }
+.log label { margin: 0; font-weight: 600; font-size: 14px; }
+.log :is(input:not([type="checkbox"]), select) { min-height: 34px; max-width: none; margin: 0; padding: 4px 8px; font-size: 15px; font-weight: 600; border-radius: 2px; }
+.log input[type="checkbox"] { display: inline-block; width: 18px; min-width: 18px; height: 18px; min-height: 0; margin: 0; }
+.log :is([name="callsign"], [name="locator"], [name="my_locator"], [name="station"], [name="operator"]) { text-transform: uppercase; }
+.log input::placeholder { text-transform: none; }
+.log :is(button, .log-key) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; margin: 0; padding: 4px 14px; font: 600 14px inherit;
+  font-family: inherit; line-height: 1.2; color: var(--ink); background: var(--key); border: 1px solid var(--keyline); border-radius: 4px; text-decoration: none; cursor: pointer; }
+.log button:disabled { opacity: .5; cursor: default; }
+.log .log-go { background: light-dark(#8fdc8f, #2f7d3b); }
+.log .log-del { background: light-dark(#ffadad, #8a3a3a); }
+.log svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.log-check { display: flex; align-items: center; gap: 8px; }
+.log-keys { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.log-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 14px; }
+.log-fields input, .log-fields select { width: 100%; }
+.log-fields label:has([name="comment"]) { grid-column: span 2; }
+
+/* Edit QSO and Bulk Edit: two halves with the groups of ShackAssistant. */
+dialog:is(#log-edit-qso, #log-bulk) { width: min(1320px, calc(100vw - 24px)); }
+.log-halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; align-items: start; }
+.log-halves > div { display: grid; gap: 6px; }
+.log-halves .log-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 10px; }
+.log-halves :is(label, .log-field) { font-size: 13px; font-weight: 600; }
+.log-halves .log-wide { grid-column: span 2; }
+.log .log-halves :is(input:not([type="checkbox"]), select) { width: 100%; min-height: 30px; padding: 2px 6px; font-size: 14px; }
+.log .upper { text-transform: uppercase; }
+.log-field > label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.log .log-field > label input { width: 16px; min-width: 16px; height: 16px; }
+.log-field:has(> label input:checked) > label { color: var(--good); }
+#log-chosen { margin-left: 14px; font-size: 15px; color: var(--good); }
+#log-edit, #log-delete { min-width: 128px; }
+.log-table .log-tick { width: 34px; padding: 4px 8px; }
+.log-tick input { margin: 0 auto !important; vertical-align: middle; cursor: pointer; }
+
+/* The entry panel: as low as it can be, with the names above the fields. */
+.log-fold { margin-top: 6px; }
+#log-fold::before { content: "▸ "; }
+#log-fold[aria-expanded="true"]::before { content: "▾ "; }
+#log-said { color: var(--good); font-weight: 600; }
+#log-said.bad { color: var(--warn); }
+#log-none { margin: 0; }
+#log-add { display: grid; grid-template-columns: minmax(0, 1fr) 330px 112px; gap: 8px; padding: 6px 8px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+#log-add[hidden] { display: none; }
+.log-entry { display: grid; gap: 4px; align-content: start; }
+.log-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 13px; }
+.log-top label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.log #log-add :is(input:not([type="checkbox"]), select) { width: 100%; min-height: 30px; padding: 2px 6px; }
+.log #log-add .log-top input:not([type="checkbox"]) { width: auto; min-height: 28px; font-size: 14px; }
+.log #log-add .log-time { color: light-dark(#d00000, #ff7b72); font-weight: 700; }
+.log-main { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.log-main label { flex: 1 1 100px; font-size: 12px; }
+.log-main .log-short { flex: 0 1 72px; }
+.log-main .log-wide { flex: 2 1 200px; }
+.log-main .log-call { flex: 1 1 190px; }
+.log-call span { display: flex; gap: 4px; }
+.log #log-add .log-call input { font-size: 18px; font-weight: 700; background: var(--mark); }
+.log #log-qrz { flex: none; width: 34px; min-height: 30px; padding: 0; }
+/* Above the name, two lines for what is known of the station, always: nothing moves when it comes. What is said about
+   logging takes its place until something is filled in again. */
+.log-info { flex: 1 1 250px; display: grid; align-items: center; height: 32px; overflow: hidden; line-height: 16px; text-align: right; }
+.log-info > * { grid-area: 1 / 1; }
+#log-about { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 12px; font-weight: 700; }
+#log-said:not(:empty) + #log-about { visibility: hidden; }
+.log-about .new { color: var(--good); }
+.log-before { contain: size; min-height: 84px; overflow-y: auto; border: 1px solid var(--line); }
+.log .log-before :is(th, td) { padding: 1px 6px; font-size: 13px; }
+.log-before tr.same td { font-weight: 700; }
+.log-side { display: grid; gap: 6px; }
+.log .log-side button { min-height: 40px; padding: 4px 8px; }
+
+.log-total { margin: 16px 0 6px !important; font-size: 20px !important; }
+.log #log-done { margin: 0 0 8px; min-height: 1.4em; color: var(--good); font-weight: 600; }
+.log-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.log-tools fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.log-tools :is(input, select) { width: auto; }
+.log-file { position: relative; }
+.log-file input { position: absolute; inset: 0; width: 100%; min-height: 0 !important; padding: 0 !important; opacity: 0; cursor: pointer; }
+.log-file:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.log-table { max-height: 70vh; overflow: auto; border: 1px solid var(--line); }
+.log table { display: table; width: 100%; max-width: none; margin: 0; border-collapse: collapse; font-size: 14px; }
+.log :is(th, td) { padding: 4px 9px; border: 1px solid var(--line); text-align: center; white-space: nowrap; }
+.log th { position: sticky; top: 0; z-index: 1; background: var(--head); color: #fff; font-weight: 700; }
+.log .log-table th button { min-height: 0; padding: 0; color: inherit; background: none; border: 0; font-weight: 700; }
+.log-table tbody tr { cursor: default; background: var(--panel); }
+.log-table tbody tr:nth-child(even) { background: var(--odd); }
+.log-table tbody tr.picked { background: var(--pick); color: #fff; }
+.log-table td:last-child { max-width: 320px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+
+.logs-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
+#logs-choose { display: flex; flex-wrap: wrap; gap: 4px; }
+.log #logs-choose .on { background: var(--on); }
+.logs-tools input[type="search"] { width: 220px; }
+#logs-table { max-height: calc(100vh - 210px); min-height: 240px; }
+#logs-table td { text-align: left; vertical-align: top; font-size: 13px; }
+#logs-table td:last-child { width: 100%; max-width: none; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; }
+@media (max-width: 700px) {
+  #logs-table thead { display: none; }
+  #logs-table :is(table, tbody) { display: block; }
+  #logs-table tr { display: flex; flex-wrap: wrap; padding: 4px 0; }
+  #logs-table td { border: 0; padding: 1px 8px; height: auto; }
+}
+#logs-table tr[data-level="WARNING"] td:last-child { color: var(--warn); }
+#logs-table tr:is([data-level="ERROR"], [data-level="CRITICAL"]) td:last-child { color: var(--warn); font-weight: 700; }
+
+dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y: auto; padding: 14px 18px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 30px #0006; }
+.log-link { margin: 0 0 8px; color: var(--good); font-weight: 600; }
+.log-link:is([data-state="away"], [data-state="refused"]) { color: var(--warn); }
+.log-link[data-state="reading"] { color: inherit; }
+#log-ups { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 8px; }
+.log-up-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.log-up-line[data-state="stuck"] > span { color: var(--warn); font-weight: 600; }
+.log .log-up-line button { min-height: 28px; padding: 2px 10px; }
+.log-sets .hint { margin: 8px 0 0; }
+.log-books { display: grid; gap: 6px; margin-top: 10px; max-height: 50vh; overflow: auto; }
+.log-books p { margin: 0; }
+#log-export-dialog { width: min(520px, calc(100vw - 24px)); }
+.log-formats { display: grid; gap: 4px; }
+.log-formats label { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 2px 10px; padding: 8px; font-weight: 600; cursor: pointer; }
+.log-formats input { width: 18px; min-height: 18px; margin: 1px 0 0; }
+.log-formats small { grid-column: 2; margin: 0; font-weight: 400; }
+.log-menu { position: relative; }
+#log-file-menu { position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; min-width: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 6px 20px #0006; }
+:is(#log-file-menu, .log-popup) h3 { margin: 0; padding: 4px 12px; font-size: 13px; background: var(--title); }
+:is(#log-file-menu, .log-popup) :is(button, a) { display: flex; justify-content: flex-start; align-items: center; box-sizing: border-box; width: 100%; min-height: 38px; padding: 4px 22px; font: 600 14px inherit;
+  font-family: inherit; color: var(--ink); background: none; border: 0; border-radius: 0; text-decoration: none; }
+:is(#log-file-menu, .log-popup) :is(button, a):is(:hover, :focus-visible):not(:disabled) { background: var(--title); }
+/* The right mouse button on a QSO. */
+.log-popup { position: fixed; z-index: 30; box-sizing: border-box; min-width: 200px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 6px 20px #0006; }
+.log-popup hr { margin: 3px 0; border: 0; border-top: 1px solid var(--line); }
+:is(#log-context, #log-context-more) button { min-height: 27px; padding: 2px 22px; white-space: nowrap; }
+:is(#log-context, #log-context-more) button[aria-haspopup] { justify-content: space-between; gap: 20px; padding-right: 10px; }
+:is(#log-context, #log-context-more) button[aria-haspopup]::after { content: "▸" / ""; }
+:is(#log-context, #log-context-more) button[aria-expanded="true"] { background: var(--title); }
+@media (pointer: coarse) { :is(#log-context, #log-context-more) button { min-height: 40px; } }
+#log-done button { min-height: 28px; margin-left: 10px; padding: 2px 10px; }
+#log-name { padding: 0 6px; overflow-wrap: anywhere; }
+.log-sql-part { display: grid; gap: 6px; margin: 0 0 12px; }
+.log-sql-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 8px; background: var(--title); border-radius: 4px; }
+.log-sql-head h3 { margin: 0; font-size: 15px; }
+.log-sql-head span { margin-right: auto; overflow-wrap: anywhere; }
+.log-sql-part > :not(.log-sql-head) { margin: 0 8px; }
+/* The settings page Network Logbook. */
+.servers-top { display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 12px; }
+#servers-table { max-height: 320px; }
+#servers-table :is(th, td) { height: 31px; text-align: left; }
+#servers-table :is(th, td):first-child { width: 70px; text-align: center; }
+#servers-table .in-use { font-weight: 700; }
+#servers-table tr:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.servers-keys { display: grid; align-content: start; gap: 6px; }
+.log-sets { display: grid; gap: 10px; }
+.log-sets .log-line { grid-column: 1 / -1; }
+.log-secret { display: flex; gap: 6px; }
+.log-secret input { flex: 1; min-width: 0; }
+.log-sql-book { display: flex; align-items: center; gap: 6px 12px; }
+.log-sql-book b { overflow-wrap: anywhere; }
+.log-sql-book span { margin-left: auto; white-space: nowrap; }
+.log-problem { margin: 8px 0 0; color: var(--warn); font-weight: 600; }
+/* "Log this QSO?": in a corner, so the page stays in sight and in use. */
+#log-qso { position: fixed; z-index: 15; inset: auto 12px 12px auto; margin: 0; width: min(680px, calc(100vw - 24px)); border: 2px solid var(--good); }
+@media (max-width: 1000px) {
+  .log-halves { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  #log-add { grid-template-columns: minmax(0, 1fr); }
+  .log-side { grid-template-columns: 1fr 1fr; }
+  .log-before { min-height: 140px; }
+}
+@media (max-width: 700px) {
+  .log-main .log-short { flex-grow: 1; }
+  .log-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .log-halves .log-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .log .log-halves :is(input:not([type="checkbox"]), select) { min-height: 38px; }
+  .log .log-tick input, .log .log-field > label input { width: 20px; min-width: 20px; height: 20px; }
+  .log-fields label:has(.log-secret) { grid-column: 1 / -1; }
+  .log .log-check { min-height: 34px; }
+  .log-tools fieldset { flex: 1 1 100%; }
+  .servers-top { grid-template-columns: minmax(0, 1fr); }
+  .servers-keys { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .log-sql-book { flex-wrap: wrap; }
+  .log-sql-book b { flex: 1 1 100%; }
+  .log-sql-book span { margin-left: 0; margin-right: auto; white-space: normal; }
+}

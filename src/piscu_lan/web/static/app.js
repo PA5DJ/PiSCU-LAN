@@ -21,14 +21,18 @@ const FT710_MENU = [
   ["OPERATION SETTING, GENERAL: SCU-LAN10", "ON"],
 ];
 const BAUDS = [4800, 9600, 19200, 38400];
-const PAGES = ["home", "radio", "status", "settings", "network", "bluetooth", "users", "update"];
-const CONFIG = ["settings", "network", "bluetooth", "users", "update"]; // the pages under Configuration
+const PAGES = ["home", "radio", "digi", "logbook", "logs", "servers", "status", "settings", "network", "bluetooth", "plugins", "users", "update"];
+const CONFIG = ["settings", "network", "bluetooth", "plugins", "users", "update"]; // the pages under Configuration
 // The 40-pin header, the same on every Pi with one, as in Raspberry Pi's documentation.
 const PINOUT = [null, "3V3", "5V", "GPIO 2", "5V", "GPIO 3", "GND", "GPIO 4", "GPIO 14", "GND", "GPIO 15",
   "GPIO 17", "GPIO 18", "GPIO 27", "GND", "GPIO 22", "GPIO 23", "3V3", "GPIO 24", "GPIO 10", "GND", "GPIO 9", "GPIO 25",
   "GPIO 11", "GPIO 8", "GND", "GPIO 7", "GPIO 0", "GPIO 1", "GPIO 5", "GND", "GPIO 6", "GPIO 12", "GPIO 13", "GND",
   "GPIO 19", "GPIO 16", "GPIO 26", "GPIO 20", "GND", "GPIO 21"];
 const PAD_COLOURS = { "3V3": "#e08a00", "5V": "#c62828", GND: "#263238" };
+// These pages share the link with the radio: going from one to the other keeps control, the sound and FT8 going.
+const RIG_PAGES = ["radio", "digi", "logbook", "logs", "servers"];
+const rigShown = () => RIG_PAGES.some((id) => !$(id).hidden);
+let hasDigi = false; // this Pi can do FT8 and FT4
 let settings = {};
 let step = 0;
 let timer = 0;
@@ -97,20 +101,76 @@ function openMenu(open) {
 }
 $("menu").addEventListener("click", () => openMenu(!document.querySelector("header").classList.contains("open")));
 
+// Status, Configuration and Log out are behind the gear, away from the pages that are used while operating.
+function openGear(open) {
+  $("gear-menu").hidden = !open;
+  $("gear").setAttribute("aria-expanded", String(open));
+}
+$("gear").addEventListener("click", () => openGear($("gear-menu").hidden));
+addEventListener("click", (event) => { if (!event.target.closest(".gear")) openGear(false); });
+addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || $("gear-menu").hidden) return;
+  openGear(false);
+  $("gear").focus();
+});
+
+// Every page but the RIG_PAGES ends rig control, so that is asked first: "stay", "tab" or "go".
+const hashPage = () => (location.hash === "#scope" ? "radio" : location.hash.slice(1));
+const hasControl = () => rigShown() && Boolean(rig?.control);
+
+function askLeave(what, go, tab) {
+  const box = $("leave");
+  if (box.open) return Promise.resolve("stay");
+  $("leave-text").textContent = `${what} ends rig control: the scope, the sound and FT8 or FT4 stop.` +
+    (tab ? " In a new tab it goes on." : "");
+  $("leave-go").textContent = go;
+  $("leave-tab").hidden = !tab;
+  box.returnValue = "stay";
+  box.showModal();
+  return new Promise((done) => box.addEventListener("close", () => done(box.returnValue), { once: true }));
+}
+
+let leaving = false; // the operator said yes
+
+async function mayOpen() {
+  if (leaving || !hasControl() || RIG_PAGES.includes(hashPage())) {
+    leaving = false;
+    return true;
+  }
+  const to = location.hash || "#home", here = RIG_PAGES.find((id) => !$(id).hidden);
+  history.replaceState(null, "", `#${here}`);
+  openGear(false);
+  const link = [...document.querySelectorAll("nav a")].find((a) => a.hash === to);
+  const choice = await askLeave(`Opening ${link?.textContent ?? "that page"}`, "Stop control and open", true);
+  if (choice === "tab") open(to, "_blank", "noopener");
+  if (choice === "go") {
+    leaving = true;
+    location.hash = to; // comes back here
+  }
+  return false;
+}
+
 function show(id) {
   openMenu(false);
+  openGear(false);
   if (document.fullscreenElement && id !== "radio") document.exitFullscreen().catch(() => {});
-  scopeOn = false; // closeSocket below ends its stream
-  clearTimeout(timer);
-  closeSocket();
-  closeRig();
-  soundStop();
+  if (id !== "radio") pttUp();
+  if (!rigShown() || !RIG_PAGES.includes(id)) {
+    scopeOn = false; // closeSocket below ends its stream
+    clearTimeout(timer);
+    closeSocket();
+    closeRig();
+    digiClose();
+    soundStop();
+  }
+  if (RIG_PAGES.includes(id)) $(id).append($("rc-swr")); // the SWR warning shows on each of them
   $("loading").hidden = true;
   for (const section of document.querySelectorAll("main > section")) section.hidden = section.id !== id;
   $("nav").hidden = !PAGES.includes(id);
   // On the home page you first choose with a tile: the bar shows only Log out there.
-  for (const link of document.querySelectorAll("#nav a")) link.hidden = id === "home";
+  for (const link of document.querySelectorAll("#nav > a")) link.hidden = id === "home" || (link.hash === "#digi" && !hasDigi);
   $("subnav").hidden = !CONFIG.includes(id);
+  $("gear").toggleAttribute("aria-current", ["status", "logs", "servers"].includes(id) || CONFIG.includes(id));
   for (const link of document.querySelectorAll("nav a"))
     link.toggleAttribute("aria-current", link.dataset.group === "config" ? CONFIG.includes(id) : link.hash === "#" + id);
 }
@@ -560,7 +620,7 @@ const SCOPE_HEAD = 24; // frame, VFO, low, high (4 bytes each, big-endian), mode
 // The scope streams only while the panel has control: Start control starts it (and the sound),
 // Stop control ends both.
 let scopeOn = false;
-const scopeShown = () => scopeOn && !$("radio").hidden;
+const scopeShown = () => scopeOn && rigShown();
 
 function scopeRun(on) {
   if (on === scopeOn) return;
@@ -592,6 +652,7 @@ function showScope(row, frame, vfo, low, high, mode, filter, af, rx = 0) {
   const pane = scopePanes[rx], fresh = row.length > 0 && frame !== pane.lastFrame;
   pane.lastFrame = frame;
   $("no-scope").hidden = row.length > 0;
+  if ($("radio").hidden) return; // drawn again when it is shown
   // The filter window shows the receiver the keys act on, whichever scopes are shown.
   if (fresh && rx === rcRx()) drawAudio(af, filter && vfo ? Math.abs(filter - vfo) : 0);
   rcFor(rx, () => {
@@ -739,6 +800,8 @@ const RC_AGC = ["OFF", "FAST", "MID", "SLOW", "AUTO", "AUTO-F", "AUTO-M", "AUTO-
 const RC_ALC_TOP = 28; // RM4 at the top of the radio's ALC zone (measured on the FTDX10)
 
 function closeRig() {
+  $("rc-ask").close();
+  document.title = pageTitle;
   clearTimeout(rigTimer);
   if (!rigSocket) return;
   rigSocket.onclose = rigSocket.onmessage = null;
@@ -753,14 +816,14 @@ function rigConnect() {
   ws.onmessage = (event) => {
     const m = JSON.parse(event.data);
     if (m.type === "hello") {
-      rig = { model: m.model, values: m.values, user: m.user, refused: m.refused, control: m.control, swr: m.swr };
+      rig = { model: m.model, values: m.values, user: m.user, control: m.control, swr: m.swr, asking: m.asking };
       rcBuild();
     } else if (m.type === "state" && rig) {
       Object.assign(rig.values, m.values);
       rig.user = m.user;
-      rig.refused = m.refused;
       rig.control = m.control;
       rig.swr = m.swr;
+      rig.asking = m.asking;
     } else if (m.type === "error") {
       showError(new Error(m.text));
       clearTimeout(rcErrorTimer);
@@ -770,7 +833,7 @@ function rigConnect() {
   };
   ws.onclose = (event) => {
     rigSocket = null;
-    if ($("radio").hidden) return;
+    if (!rigShown()) return;
     if (event.code === 4001) return show("login");
     showError(new Error("The Pi does not answer."));
     rigTimer = setTimeout(rigConnect, 2000);
@@ -1424,13 +1487,31 @@ function rcShow() {
   power.disabled = !control;
   status.classList.toggle("warn", off || Boolean(!control && rig.user));
   status.textContent = off ? "PiSCU-LAN is not running. Complete the settings first." :
-    control ? `Controlled by ${control}. Other connections are blocked until you stop control.` +
-      (rig.refused ? ` Refused: ${rig.refused}.` : "") :
-    rig.user ? `In use by ${rig.user}. Start control to take over; this ends that connection.` :
+    control ? `Controlled by ${control}. When another program wants to connect, you are asked first.` :
+    rig.user ? `In use by ${rig.user}: PiSCU-LAN now only works as an SCU-LAN10. Rig control, the sound here and FT8/FT4 are off. Start control ends that connection.` :
     "View only. Start control to operate the radio.";
+  for (const key of [$("rc-sound"), $("digi-sound")]) key.disabled = Boolean(rig.user);
+  if (rig.user && sound) soundStop();
+  rcAsk();
   for (const view of rigViews) view();
   rcSwrShow();
+  digiRig();
+  logRig();
 }
+
+// Somebody wants to connect while the browser has the radio. Neither key has the focus: the space bar is also PTT.
+const pageTitle = document.title;
+function rcAsk() {
+  const box = $("rc-ask"), asking = rig.asking;
+  document.title = asking ? `(!) ${asking.who} wants to connect` : pageTitle;
+  if (!asking) { if (box.open) box.close(); return; }
+  $("rc-ask-text").textContent = `${asking.who} wants to connect to the radio.`;
+  $("rc-ask-left").textContent = `Without an answer the connection is accepted in ${asking.left} s.`;
+  if (!box.open) box.showModal();
+}
+for (const [id, value] of [["rc-ask-yes", 1], ["rc-ask-no", 0]])
+  $(id).onclick = () => { if (rig?.asking) rcSend({ set: "connection", who: rig.asking.who, value }); $("rc-ask").close(); };
+$("rc-ask").oncancel = (event) => event.preventDefault();
 
 $("rc-start").onclick = () => {
   if (!rig) return;
@@ -1534,9 +1615,10 @@ function soundPlay(samples) {
 }
 
 function soundShow() {
-  const key = $("rc-sound");
-  key.classList.toggle("on", Boolean(sound));
-  key.textContent = sound ? "SOUND ON" : "SOUND";
+  for (const key of [$("rc-sound"), $("digi-sound")]) {
+    key.classList.toggle("on", Boolean(sound));
+    key.textContent = sound ? "SOUND ON" : "SOUND";
+  }
   const ptt = $("rc-ptt-key");
   if (ptt) {
     ptt.classList.toggle("held", Boolean(sound && sound.held));
@@ -1754,23 +1836,31 @@ if (document.fullscreenEnabled) {
   });
 }
 
-$("rc-sound").onclick = () => {
+$("rc-sound").onclick = $("digi-sound").onclick = () => {
   if (sound) return soundStop();
   soundStart().ctx.resume();
 };
-$("rc-volume").oninput = () => { if (sound) sound.gain.gain.value = Number($("rc-volume").value) / 100; };
+// One volume, on both pages.
+for (const [here, there] of [["rc-volume", "digi-volume"], ["digi-volume", "rc-volume"]]) {
+  $(here).oninput = () => {
+    $(there).value = $(here).value;
+    if (sound) sound.gain.gain.value = Number($(here).value) / 100;
+  };
+}
 // Let go of the key whenever there is doubt.
 for (const name of ["blur", "pagehide"]) addEventListener(name, pttUp);
 document.addEventListener("visibilitychange", () => { if (document.hidden) pttUp(); });
-// The space bar is PTT on the radio page, unless something you type in has focus.
-const typing = (el) => el && (el.tagName === "INPUT" && el.type !== "range" || el.tagName === "SELECT" || el.tagName === "TEXTAREA");
+// The space bar is PTT on the radio page, unless something you type in has focus, or a key of the panel to log with.
+const typing = (el) => el && (el.closest(".log") || el.tagName === "INPUT" && el.type !== "range" || el.tagName === "SELECT" || el.tagName === "TEXTAREA");
 addEventListener("keydown", (event) => {
   if (event.code !== "Space" || $("radio").hidden || typing(document.activeElement)) return;
   event.preventDefault();
   if (!event.repeat) pttDown();
 });
 addEventListener("keyup", (event) => {
-  if (event.code === "Space" && !$("radio").hidden) { event.preventDefault(); pttUp(); }
+  if (event.code !== "Space" || $("radio").hidden) return;
+  if (!typing(document.activeElement)) event.preventDefault();
+  pttUp();
 });
 
 // --------------------------------------------------------------- network
@@ -2109,7 +2199,8 @@ onSubmit($("user-add"), async () => {
 });
 
 const UPDATE_STEPS = { Start: "Starting", Packages: "Installing system packages", "Download from GitHub": "Downloading PiSCU-LAN",
-  Program: "Installing PiSCU-LAN", "Scope reader": "Building the scope reader", Configuration: "Saving the configuration",
+  Program: "Installing PiSCU-LAN", "Scope reader": "Building the scope reader",
+  "FT8 decoder": "Fetching the FT8 decoder", Configuration: "Saving the configuration",
   Restart: "Restarting PiSCU-LAN" };
 
 // Follows a running update until it ends. PiSCU-LAN itself restarts meanwhile.
@@ -2194,10 +2285,11 @@ function showChanges(u) {
 }
 
 async function openPage() {
-  const hash = location.hash === "#scope" ? "radio" : location.hash.slice(1); // the scope is part of rig control
+  const hash = hashPage(); // the scope is part of rig control
   settings = await api("settings");
   document.querySelector('nav a[href="#bluetooth"]').hidden = !settings.has_bluetooth;
-  const offered = PAGES.includes(hash) && (hash !== "bluetooth" || settings.has_bluetooth);
+  const offered = PAGES.includes(hash) && (hash !== "bluetooth" || settings.has_bluetooth) && (hash !== "digi" || hasDigi) &&
+    (!$(hash)?.classList.contains("pl") || pluginOffered(hash));
   const page = offered ? hash : "home";
   show(page);
   if (page === "home") {
@@ -2206,15 +2298,24 @@ async function openPage() {
     last = null;
     connection();
     await refresh();
-  } else if (page === "radio") {
-    scopeBlank(); // until rcShow sees control
-    rigConnect();
+  } else if (RIG_PAGES.includes(page)) {
+    if (!rigSocket) {
+      scopeBlank(); // until rcShow sees control
+      rigConnect();
+    }
+    if (hasDigi) digiOpen(page === "digi");
+    if (page === "logbook") await logOpen();
+    if (page === "logs") await logsShow();
+    if (page === "servers") await serversShow();
+    if (page === "radio" && !$("log-panel").hidden) await logFold(true);
+    if (pluginOffered(page)) await pluginOpen(page);
   } else if (page === "settings") {
     $("saved").textContent = "";
     fill($("settings").querySelector("form"));
     hardware = await api("devices");
     $("s-pinout").hidden = !hardware.board_method;
     if (hardware.board_method) drawHeader($("s-header"), hardware.wiring);
+    await showTime(true);
   } else if (page === "network") {
     $("network-page").append($("network-panel"));
     await showSsh();
@@ -2222,12 +2323,92 @@ async function openPage() {
   } else if (page === "bluetooth") {
     fill($("bt-form"));
     await bluetooth();
+  } else if (page === "plugins") {
+    await pluginsShow();
   } else if (page === "users") {
     await users();
   } else {
     await update();
   }
 }
+
+// The Pi's clock. ``ahead``: how far this device is ahead of it (s), from the fastest of a few answers.
+async function askTime(times = 1) {
+  let best = null;
+  for (let i = 0; i < times; i++) {
+    const sent = performance.now(), t = await api("time"), took = performance.now() - sent;
+    if (!best || took < best.took) best = { ...t, took, ahead: Date.now() / 1000 - t.now };
+  }
+  return best;
+}
+
+const timeSpan = (s) => {
+  const a = Math.abs(s);
+  return a < 1 ? `${Math.round(a * 1000)} ms` : a < 100 ? `${a.toFixed(1)} s` : a < 7200 ? `${Math.round(a / 60)} minutes` :
+    a < 172800 ? `${Math.round(a / 3600)} hours` : `${Math.round(a / 86400)} days`;
+};
+
+let timeAhead = 0, timeTick = 0;
+
+async function showTime(first) {
+  const t = await askTime(3);
+  timeAhead = t.ahead;
+  const facts = [["Time on the Pi", ""], ["Set by", { network: `time server ${t.server}`.trim(), device: "a phone or computer" }[t.how] ?? "nothing yet"]];
+  if (t.how === "network") {
+    if (t.offset !== null) facts.push(["Last correction", timeSpan(t.offset)]);
+    facts.push(["Last check", `${timeSpan(Math.max(1, t.now - t.checked))} ago`]);
+  }
+  facts.push(["This device", Math.abs(t.ahead) < 0.1 ? "the same time" : `${timeSpan(t.ahead)} ${t.ahead > 0 ? "ahead of" : "behind"} the Pi`]);
+  $("time-facts").replaceChildren(...facts.flatMap(([name, value]) => [rcEl("dt", { textContent: name }), rcEl("dd", { textContent: value })]));
+  const tick = () => {
+    if ($("settings").hidden) return clearInterval(timeTick);
+    $("time-facts").children[1].textContent = `${new Date(Date.now() - timeAhead * 1000).toISOString().slice(0, 19).replace("T", " ")} UTC`;
+  };
+  clearInterval(timeTick);
+  timeTick = setInterval(tick, 250);
+  tick();
+  $("time-device").disabled = t.how === "network";
+  $("time-hint").textContent = t.how === "network" ? "" :
+    "Without internet the Pi does not know the time after a start. FT8 and FT4 need it right within a second: check that this device has the right time.";
+  if (first) {
+    $("time-server").value = t.own;
+    $("time-state").textContent = "";
+  }
+  return t;
+}
+
+async function setDeviceTime() {
+  await api("time", { shift: (await askTime(5)).ahead });
+  for (let i = 0; i < 10; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    if ((await api("time")).how) return;
+  }
+  throw new Error("The Pi did not change its clock.");
+}
+
+$("time-device").addEventListener("click", () => run($("time-device"), async () => {
+  try {
+    await setDeviceTime();
+    $("time-state").textContent = "The clock is set.";
+  } finally {
+    setTimeout(() => showTime().catch(showError)); // after run() enabled the button again
+  }
+}));
+
+onSubmit($("time"), async () => {
+  $("time-state").textContent = "";
+  const server = $("time-server").value.trim(), before = (await api("time")).checked;
+  await api("time", { server });
+  $("time-state").textContent = "Saved. Asking the time…";
+  let t;
+  for (let i = 0; i < 15; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    t = await showTime();
+    if (t.how === "network" && t.checked !== before && t.server) break;
+  }
+  $("time-state").textContent = t.how !== "network" ? "Saved, but no time server has answered yet." :
+    server && t.server !== server ? `Saved, but ${server} did not answer: the time comes from ${t.server}.` : "Saved.";
+});
 
 async function showSsh() {
   const s = await api("ssh");
@@ -2270,6 +2451,7 @@ $("start-update").addEventListener("click", () => run($("start-update"), async (
   await followUpdate();
 }));
 $("logout").addEventListener("click", () => run($("logout"), async () => {
+  if (hasControl() && (await askLeave("Logging out", "Stop control and log out", false)) !== "go") return;
   await api("logout", {});
   await start();
 }));
@@ -2285,9 +2467,9 @@ for (const section of [$("login"), $("code")]) {
 
 // The Update link blinks while GitHub has a version this Pi has not installed.
 function showUpdateWaits(waits) {
-  for (const link of [document.querySelector('#subnav a[href="#update"]'), $("config-link")]) {
+  for (const link of [document.querySelector('#subnav a[href="#update"]'), $("config-link"), $("gear")]) {
     link.classList.toggle("waiting", waits);
-    link.title = waits ? "A new version is ready" : "";
+    link.title = waits ? "A new version is ready" : link.getAttribute("aria-label") ?? "";
   }
 }
 
@@ -2321,6 +2503,9 @@ async function start() {
   showError(null);
   const state = await api("state");
   homeVersion = state.version;
+  hasDigi = Boolean(state.digi);
+  for (const tile of document.querySelectorAll('.tile[href="#digi"]')) tile.hidden = !hasDigi;
+  pluginMenu(state.plugins ?? []);
   showUpdateWaits(Boolean(state.update));
   if (!state.login) {
     for (const element of document.querySelectorAll("#code .with-code")) element.hidden = state.setup !== "code";
@@ -2340,6 +2525,6 @@ async function start() {
 
 for (const select of document.querySelectorAll("[data-models]")) select.append(...MODELS.map((m) => new Option(m)));
 for (const select of document.querySelectorAll("[data-bauds]")) select.append(...BAUDS.map((b) => new Option(b)));
-addEventListener("hashchange", () => start().catch(showError));
+addEventListener("hashchange", async () => { if (await mayOpen()) start().catch(showError); });
 setInterval(() => api("state").then((state) => showUpdateWaits(Boolean(state.update)), () => {}), 15 * 60 * 1000);
 start().catch((error) => { $("loading").hidden = true; showError(error); });

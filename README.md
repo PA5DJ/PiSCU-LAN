@@ -5,7 +5,7 @@ An open replacement for the Yaesu **SCU-LAN10** network interface, built on a Ra
 The Pi connects to the radio (FTDX10, FTDX101D/MP or FT-710) by USB and speaks
 the same UDP protocol on the network as the real SCU-LAN10. The existing Yaesu remote software
 therefore works unchanged, with CAT, RX/TX audio and the spectrum scope. The radio can also be operated
-from a web browser, without any other software.
+from a web browser, without any other software: with scope and sound, FT8 and FT4, and a logbook.
 
 > [!IMPORTANT]
 > **PiSCU-LAN needs a Raspberry Pi 3, 4, 5 or Zero 2 W** with the 64-bit Raspberry Pi OS. All four
@@ -17,7 +17,7 @@ from a web browser, without any other software.
 
 ## Status
 
-All planned parts are built. This is what has been tested up to 27 December 2026:
+All planned parts are built. This is what has been tested up to 31 December 2026:
 
 - ✅ works on a real radio
 - 🧪 tested with the simulated radio only
@@ -39,6 +39,9 @@ All planned parts are built. This is what has been tested up to 27 December 2026
 | Scopes of MAIN and SUB together | – | 🧪 | – |
 | PTT from the browser | ✅ | 🧪 | 🧪 |
 | The browser's microphone on the air | ✅ | 🧪 | 🧪 |
+| **FT8 and FT4 in the browser** (a trial, Pi 4 or later) | | | |
+| FT8: receiving, and making QSOs | ✅ | 🧪 | 🧪 |
+| FT4 | 🧪 | 🧪 | 🧪 |
 | **Switching and safety** | | | |
 | Switching the radio on | ✅ | 🧪 | 🧪 |
 | Switching the radio off (`PS0;`) | ✅ | 🧪 | 🧪 |
@@ -58,6 +61,11 @@ These parts do not depend on the radio:
 | SD card image, wizard, updates | ✅ |
 | HTTPS with the Pi's own certificate | ✅ |
 | Wi-Fi hotspot when there is no network | ✅ |
+| Logbook on the Pi, with ADIF import and export | ✅ |
+| Working in a network logbook of ShackAssistant | ✅ |
+| Making a new network logbook on the server | ❌ tried with a stand-in server only |
+| Uploading QSOs to QRZ.com, Club Log, eQSL.cc and HRDLog.net | ✅ |
+| Reporting to PSK Reporter | ❌ |
 
 Which Raspberry Pi was tested with what is under [Which Raspberry Pi?](#which-raspberry-pi)
 
@@ -73,6 +81,9 @@ architecture and the open questions.
   master. The Pi 5 reads it with its PIO hardware, the Pi 3, 4 and Zero 2 W with their audio port, so
   no extra electronics are needed. The FT-710 sends it over USB.
 - **Rig control:** operate the radio from a browser on a computer, tablet or phone, with scope and sound.
+- **FT8 and FT4:** the Pi decodes and makes the signals itself, with the programs of WSJT-X; the browser only shows
+  the page. A trial, for a Pi 4 or later.
+- **Logbook:** for QSOs in every mode, on the Pi or shared with ShackAssistant through a database server.
 - **Software:** Python/asyncio daemon with four UDP channels (CTRL, CAT, AUDIO, SCOPE) and a web
   interface.
 
@@ -101,7 +112,7 @@ HAT possible, and Pi pins 35 and 40 must stay free. The Pi 1, 2 and the first Ze
 64-bit system and are not supported.
 
 The Pi 500, Pi 400 and the Compute Modules have the same chips, but have not been tested. The Pi 3 and Zero 2 W are
-slower and have less memory than a Pi 5.
+slower and have less memory than a Pi 5. [FT8 and FT4](#ft8-and-ft4) need a Pi 4 or later.
 
 ## Install
 
@@ -165,8 +176,14 @@ After that the same address has:
   **⛶ Full screen** fills the screen with it. Switching the internal tuner on and TUNE ask first, for an
   external tuner or amplifier. An SWR of 3 or more while transmitting gives a warning, and after 10 seconds
   the Pi ends a transmission keyed in the browser.
-- **Status:** the connections, the sound and scope streams, and the log.
-- **Configuration:** radio and ports, network, Bluetooth, users and updates.
+- **FT8 / FT4:** [see below](#ft8-and-ft4).
+- **Logbook:** [see below](#logbook).
+- **Antenna Genius** and **Antenna Meister:** the panel of your antenna switch, once you switch its [plugin](docs/GUIDE.md#plugins) on.
+- Under the gear **⚙**: **Status** (the connections, the sound and scope streams), **Logs** (kept over a restart),
+  **Logbook settings**, and **Configuration** (radio and ports, network, Bluetooth, plugins, users and updates).
+
+While someone operates the radio in the browser and the remote software wants to connect, the page asks whether to accept.
+After that PiSCU-LAN only works as an SCU-LAN10 until you start control again.
 
 The web interface uses HTTPS with a certificate the Pi makes itself, so the browser warns once. A browser
 stays logged in for 30 days.
@@ -179,6 +196,8 @@ stays logged in for 30 days.
   of router. It gives access to this web interface only, not to the radio. It can be switched off under **Network**.
 - **Users:** up to 10, each with a username of 4 to 32 and a password of 10 to 32 characters. One can be
   connected at a time, and each can change all settings.
+- **Time:** the Pi sets its clock over the internet. Without internet, choose a time server of your own, or take the time of
+  your computer or phone, under **Configuration**. FT8 needs the time right within a second.
 - **Radio menu:** the wizard lists the settings from Yaesu's SCU-LAN10 manual, such as CAT-1 RATE
   38400bps.
 - **Hardware:** the wizard says which Pi it is, and draws the 40-pin header with the pins for the scope.
@@ -187,6 +206,40 @@ stays logged in for 30 days.
 
 Updating from the web interface runs the installer again. Do this once after installing from an SD card
 image, as the image can be older than the newest version.
+
+#### FT8 and FT4
+
+![FT8 in the browser: the waterfall, the decoded messages and a QSO going on](docs/images/digi.png)
+
+A trial, for a Pi 4 or later. The Pi decodes the radio's sound itself, so no computer with WSJT-X is needed, and no sound
+has to leave the Pi. It works much like WSJT-X:
+
+- Waterfall, band activity with DXCC names, and WSJT-X's colours for what is new in your logbook.
+- Double-click a station to answer it, or call CQ; the messages follow each other by themselves, and can be changed by hand.
+- The finished QSO goes to the logbook.
+- If you switch it on, what you hear is reported to [PSK Reporter](https://pskreporter.info).
+
+It transmits only while you have control and the page is open, in DATA-U or USB, with the same safety as PTT from the browser. It also
+stops after 3 minutes without a step in the QSO or something you do; you can set 1 to 30 minutes.
+
+The installer downloads the decoder (`jt9`, `ft8code` and `ft4code` of [WSJT-X](https://wsjt.sourceforge.io/wsjtx.html), GPL-3.0) and
+the list of countries from Debian, on a Pi 4 or later only.
+
+#### Logbook
+
+![The logbook page](docs/images/logbook.png)
+
+For QSOs in every mode: log them under **Rig control**, where the page shows at once whether you worked the station before, or
+let FT8 do it.
+
+- **On the Pi:** one or more logbooks, each with a callsign and locator. Import and export as ADIF, for most programs or
+  made for ShackAssistant.
+- **Network Logbook:** work in the logbooks that ShackAssistant keeps on a MySQL or MariaDB server, from the Pi and
+  your computers together. The Pi keeps a copy, so you can go on when the server is away; what waits goes there later.
+  Contest logbooks can only be used in ShackAssistant.
+- **Look up** a callsign at QRZ.com, with your own login. All details need QRZ's XML subscription.
+- **Uploads** to QRZ.com (paid subscription), Club Log, eQSL.cc and HRDLog.net, right after logging. All are off until
+  you fill them in. The Pi only uploads what is logged on the Pi, not what you import or what was logged before.
 
 The radio's USB cable provides:
 
@@ -313,6 +366,10 @@ The parts:
   until the radio confirms it. A program or Pi that hangs is restarted and then unkeys the radio. Also set
   the radio's own TX TIME OUT TIMER.
 - **SWR guard** for the browser's PTT: a warning from SWR 3, and the transmission ends after 10 seconds.
+- **FT8 and FT4** in `web/digi*.py`: recording in slots on the Pi's clock, WSJT-X's `jt9` for decoding, and sending through the
+  browser's PTT.
+- **Logbook** in `web/logbook.py` (SQLite), with ShackAssistant's database in `web/shackassistant.py` and the uploads in
+  `web/upload.py`. Another program's database can be added in `web/servers.py`.
 - **Web interface, installer and SD card image**, tested automatically on 64-bit ARM Linux.
 
 At the first transmission, check that the log says "transmitting". If it does not, the PTT safety does
@@ -346,6 +403,9 @@ ssh -N -L 8080:localhost:80 USER@piscu-lan.local     # then open http://localhos
 # With a real radio (CAT serial port), using a config file:
 .venv/bin/piscu-lan -c config/piscu-lan.example.toml --radio /dev/ttyUSB0
 
+# The pictures of the guide (needs Playwright and Edge or Chrome):
+.venv/bin/python tools/screenshots/shoot.py
+
 .venv/bin/piscu-decode 5a5a0e00000101a0a15e585d595a5b585956
 ```
 
@@ -378,6 +438,10 @@ VPN (for example WireGuard on the Pi). The same goes for the web interface: its 
 the Pi itself, which keeps the link private but does not prove to a browser which Pi it is (the status page
 shows the fingerprint to compare). The login is shared by both, so choose a password you use nowhere else. Leave SSH off when you do not need it,
 and change its first password `pisculan` at once (the Pi asks for that).
+
+The logins for QRZ.com, the uploads and the database server are kept on the Pi, in files that only its service can read. The web
+interface never shows them again, but whoever has the SD card can read them. For ShackAssistant's logbooks the upload logins
+are on the database server. The connection to that server is not encrypted: use it on your own network or through a VPN only.
 
 ## Disclaimer
 

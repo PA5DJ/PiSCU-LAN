@@ -448,6 +448,34 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
   `/run/piscu-lan/update`; a systemd path unit then runs the installer from GitHub.
 - No `rigctld`: the CAT channel is a plain tunnel, like on the real SCU-LAN10.
 
+### Plugins
+
+`plugins/` holds extras that come with the program; `KINDS` lists them and nothing is loaded from a file, because this program can key the
+transmitter and read the saved logins. `manager.py` keeps one task per plugin that is on, starts it again after a failure, and is the only way to
+a plugin. Settings are in `plugins.json` in the state folder, so an update keeps them and a change does not restart the radio server.
+
+- A plugin gets its own settings and no access to the radio. It tells what the switch knows, says with `look(hz)` what the switch should be told, and carries out commands.
+- Everything that can switch something goes through `Plugins._guarded`: following, the keys on the page, SWAP, AUTOMATIC, each setting written into the switch, and the BCD number. It waits
+  for `RigLink.on_air()`: the radio's own answer to `TX;` and `AC;`, at most 1 s old. No answer means no switching. With another client in control PiSCU-LAN asks nothing and only
+  hears the answers to that client, so it may have to refuse.
+- The manager looks at `RigLink.frequency()` twice a second. That asks `FA; FB; VS; ST;` while the radio is free, without an open page, and else hears the answers to
+  the other client. The same outcome must come twice, so turning the dial over a few bands does not make the relays clatter.
+- The Meister chooses itself, as with Station Manager: `source=AUTO`, and `freq=` when the band changes. Its own failsafe works only so. AUTOMATIC or MANUAL is in the Meister. From MANUAL to
+  AUTOMATIC `freq=` goes first: the other way round it goes to the antenna for the frequency it had before.
+- For the Genius PiSCU-LAN chooses, as Station Manager does: the first antenna with the band in `rx`, sent with the port in MANUAL, and the failsafe. When another program
+  changes the antenna, it stays until the frequency changes.
+- An antenna of the other port is never asked for: the Meister then blocks PTT.
+- While a switch is busy, PTT from the web and FT8 are refused. This does not cover the network client, Bluetooth or keying at the radio.
+- Settings in the switch: `write` reads them, answers with what would change, and writes only when the same list comes back as `confirm`. Only what differs is sent, a command at a time.
+- `ag.py` is the protocol of the Antenna Genius, which the Antenna Meister speaks too: one connection, one command at a time, a
+  ping every 5 s. Searching only listens on UDP 9007, and takes the address that a message came from, not the one in it.
+- A switch's password is never in an answer to the browser or in a log, and is dropped when the address changes. `network get` is never sent: the Meister answers it with its password.
+- `bcd.py` is Station Manager's BCD controller (9600 baud, `SET <n>`). It never offers or opens a serial port of the radio, as opening the second one of a CP2105 can key the transmitter; so
+  the port is kept by USB id and serial number, not by a name that can be another device's after a restart.
+- Left out from Station Manager: the UDP listener and its continuous update (the frequency comes from the radio), start with Windows, always on top, window size and position, and coming to the front.
+- Tested against fake switches (`tests/fake_switch.py`): the Meister after its firmware 2.4, the Genius after the documentation and Station Manager, and a fake serial port.
+  None was tested with a real one yet.
+
 ### Not built
 
 - Read-only SD card. The overlay file system of `raspi-config` would also throw away the settings

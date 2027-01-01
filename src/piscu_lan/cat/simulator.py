@@ -133,7 +133,8 @@ class SimulatedRadio:
                 return f"RM{arg}000000;"
             if arg == "6":
                 return f"RM6{max(0, min(255, self.swr + self._rng.randint(-4, 4))):03d}000;"
-            value = {"7": self._rng.randint(18, 24), "8": self._rng.randint(194, 198)}.get(arg, self._rng.randint(0, 255))
+            low, high = {"4": (4, 14), "5": (90, 110), "7": (18, 24), "8": (194, 198)}.get(arg, (0, 255))
+            value = self._rng.randint(low, high)
             return f"RM{arg}{value:03d}000;"
         elif name in ("IF", "OI") and arg == "":
             # FTDX10 layout: memory channel, frequency, clarifier, RX and TX clarifier, mode, ...

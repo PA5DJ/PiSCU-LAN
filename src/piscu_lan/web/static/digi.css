@@ -1,0 +1,110 @@
+/* The FT8 / FT4 page (a trial). */
+.digi { font-size: 14px; }
+.digi .rc-control > select { width: auto; min-height: 34px; margin: 0; padding: 4px 8px; font-size: 14px; }
+#digi-start { min-width: 130px; }
+#digi-start.on { background: #d22828; border-color: #8a1010; color: #fff; }
+#digi-dial, #digi-clock { font: 700 18px ui-monospace, Consolas, monospace; white-space: nowrap; }
+#digi-dial.warn { color: var(--warn); }
+#digi-clock { margin-left: auto; }
+#digi-station { font-weight: 700; }
+.digi-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 6px 0; }
+.digi .rc-key { min-height: 32px; padding: 3px 12px; font-weight: 700; }
+.digi label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; font-size: 13px; }
+.digi :is(input, select) { min-height: 32px; margin: 0; padding: 3px 8px; font-size: 14px; }
+.digi input[type="number"] { width: 78px; }
+.digi input[type="text"] { text-transform: uppercase; }
+.digi input[type="checkbox"] { width: 18px; min-width: 18px; height: 18px; min-height: 0; margin: 0; }
+.digi input[type="range"] { padding: 0; border: 0; background: none; accent-color: #1e78d2; }
+.digi-contrast input { width: 110px; }
+.digi-keys { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 13px; }
+/* As high with every text, so that nothing under it moves when transmitting begins and ends. */
+#digi-status { box-sizing: border-box; min-height: 26px; margin: 0 0 4px; padding: 2px 8px; line-height: 22px; }
+#digi-status:not(.warn) { height: 26px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#digi-status.warn { color: var(--warn); font-weight: 600; }
+#digi-status.sending { background: #c62828; color: #fff; font-weight: 700; }
+.digi-slot { height: 4px; background: var(--line); }
+.digi-slot i { display: block; height: 100%; width: 0; background: var(--accent); }
+.digi-fall { position: relative; margin-top: 6px; border: 1px solid var(--line); overflow: hidden; cursor: crosshair; background: #04141a; touch-action: pan-y; user-select: none; }
+.digi-fall canvas { display: block; width: 100%; }
+#digi-scale { height: 34px; }
+#digi-water { height: 220px; }
+.digi-fall > i { position: absolute; top: 34px; bottom: 0; pointer-events: none; border: solid; border-width: 0 1px; }
+.digi-fall > .rx { border-color: #35d06a90; }
+.digi-fall > .tx { border-color: #ff5a4d90; }
+/* The band activity runs down the whole height; what else there is stands beside it. */
+.digi-work { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; gap: 10px 14px; }
+.digi-acts { grid-column: 1 / -1; margin: 4px 0 0; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; gap: 6px 8px; }
+.digi-acts .rc-key { min-height: 38px; min-width: 104px; }
+.digi-acts i { flex: 1; }
+.digi-now { grid-column: 1 / -1; }
+.digi-all { grid-row: 3 / span 2; display: flex; flex-direction: column; }
+.digi-work .digi-all .digi-list { flex: 1; contain: size; }
+.digi-work h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 34px; margin: 4px 0; font-size: 15px; }
+.digi-list { height: 300px; overflow: hidden auto; border: 1px solid var(--line); background: var(--bg); }
+.digi-list table { display: table; width: 100%; max-width: none; margin: 0; border-collapse: collapse; font: 13px/1.55 ui-monospace, Consolas, monospace; }
+.digi-list :is(th, td) { padding: 1px 5px; border: 0; text-align: right; white-space: nowrap; }
+.digi-list th { position: sticky; top: 0; background: var(--title); font-size: 12px; }
+.digi-list :is(th, td):nth-child(n + 5) { text-align: left; }
+.digi-list :is(th, td):last-child { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.digi-list td:last-child { color: var(--soft); }
+.digi-list tbody tr { cursor: pointer; }
+.digi-list tr.cycle td { max-width: none; padding: 2px 8px; color: #fff; background: #6b7276; font-size: 12px; font-weight: 700; text-align: left; white-space: pre; cursor: default; }
+.digi-list tr.new td:nth-child(5) { font-weight: 700; }
+.digi-list tr.me td { font-weight: 700; }
+.digi-list tr.painted td:last-child { color: inherit; }
+:is(#digi-colours, #digi-setup) { width: min(560px, 94vw); }
+.digi-delay { display: flex; align-items: center; gap: 8px; }
+.log .digi-delay input, .digi-delay input { width: 96px; }
+#digi-colour-rows { display: grid; gap: 4px; max-height: 62vh; overflow: auto; }
+.digi-colour { display: flex; align-items: center; gap: 6px; }
+.digi-colour input[type="checkbox"] { width: 20px; min-width: 20px; height: 20px; min-height: 0; margin: 0; }
+.digi-colour input[type="color"] { width: 40px; min-width: 40px; height: 30px; min-height: 0; margin: 0; padding: 2px; }
+.digi-colour .rc-key { min-height: 30px; padding: 2px 9px; }
+.digi-sample { flex: 1; padding: 4px 8px; font-family: ui-monospace, Consolas, monospace; }
+.digi-sample.off { opacity: .35; }
+#digi-psk-note { font-size: 12px; color: var(--soft); }
+.digi-list.cq-only tbody tr:not(.cq, .me, .tx, .any) { display: none; }
+.digi-work > :is(.digi-with, .digi-messages, .digi-power) { padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; }
+#digi-enable.on, #digi-tune.on { background: #d22828; border-color: #8a1010; color: #fff; }
+#digi-runaway { min-width: 132px; font-variant-numeric: tabular-nums; }
+#digi-runaway:disabled { visibility: hidden; }
+#digi-runaway.warn { background: #ffb020; border-color: #a86a00; color: #1a1200; }
+.digi-with { display: grid; gap: 6px; align-content: start; }
+.digi-with label { display: grid; grid-template-columns: 88px minmax(0, 1fr); }
+.digi .digi-with :is(input, select) { width: 100%; }
+.digi-messages { display: grid; gap: 4px; align-content: start; }
+.digi-messages > div { display: grid; grid-template-columns: auto minmax(0, 1fr) 68px; gap: 4px; }
+.digi-messages .rc-key { padding-inline: 8px; }
+.digi .digi-messages input { width: 100%; margin: 0; font-family: ui-monospace, Consolas, monospace; text-transform: uppercase; }
+.digi-messages .on > .rc-key:first-child { background: var(--on); }
+.digi-messages .air > :is(.rc-key:first-child, input) { background: #d22828; border-color: #8a1010; color: #fff; }
+.digi-messages .typed > input { border-color: var(--warn); background: var(--panel); color: inherit; }
+.digi-power { display: grid; gap: 8px; align-content: start; }
+.digi-level { display: grid; grid-template-columns: auto 64px auto minmax(0, 1fr) auto; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; }
+.digi-level output { text-align: right; font-variant-numeric: tabular-nums; }
+.digi-level .rc-key { min-width: 36px; padding: 2px 8px; font-size: 16px; }
+.digi-power p { margin: 0; }
+#digi-meters { display: grid; gap: 4px; }
+@media (max-width: 1180px) {
+  .digi-work { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }
+  .digi-all { grid-row: 3 / span 4; }
+  .digi-rx .digi-list { height: 220px; }
+  .digi-power { order: 1; }
+}
+@media (max-width: 760px) {
+  main:has(> #digi:not([hidden])) { padding: 8px 8px 60px; }
+  .digi-work { grid-template-columns: minmax(0, 1fr); }
+  .digi-all { grid-row: auto; }
+  .digi-work .digi-all .digi-list { flex: none; contain: none; }
+  .digi-acts { gap: 6px 4px; padding: 6px; }
+  .digi-acts .rc-key { flex: 1 1 21%; min-width: max-content; padding: 3px 2px; font-size: 11.5px; }
+  .digi-acts i { display: none; }
+  #digi-status, #digi-status:not(.warn) { height: auto; min-height: 48px; white-space: normal; }
+  .digi-list, .digi-rx .digi-list { height: 240px; }
+  .digi-list :is(th, td) { padding: 1px 5px; }
+  .digi-list :is(th, td):nth-child(3) { display: none; }
+  .digi .rc-key { min-height: 40px; }
+  #digi-water { height: 150px; }
+  #digi-clock { margin-left: 0; }
+}
+

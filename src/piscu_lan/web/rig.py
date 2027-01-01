@@ -3,7 +3,8 @@
 The state is fed by every CAT answer from the radio, also the answers to the Yaesu software's own
 questions, so an open panel shows what another client does. It changes nothing until someone
 chooses "Start control": that ends the network session (the Yaesu software) or Bluetooth link that
-has the radio, and refuses new ones until "Stop control" or until the last panel closes. In control
+has the radio. It lasts until "Stop control", until the last panel closes, or until the panel accepts
+another client that wants to connect: from then on PiSCU-LAN is only an SCU-LAN10. In control
 the panel reads everything now and then and the meters several times a second.
 
 In control it also guards the SWR (rig/swr.py): too high while transmitting gives a warning on the
@@ -22,6 +23,7 @@ from ..rig import control
 from ..rig.models import Model, model
 from ..rig.state import RigState
 from ..rig.swr import STOP_AFTER, SwrWatch
+from ..server.session import ASK_TIME
 from ..server.udp import ScuLanServer
 
 log = logging.getLogger(__name__)
@@ -35,10 +37,10 @@ GROUP = 12
 GROUP_PAUSE = 0.15
 #: A set is answered with nothing: read what the radio took this much later (s).
 READ_BACK = 0.25
-#: A client turned away is shown on the panel this long (s).
-REFUSED_SHOWN = 300.0
 #: Switching on: PS1 wakes the radio's CAT, the second PS1 switches it on (CAT manuals: within 1-2 s).
 WAKE_PAUSE = 1.0
+#: Wait this long for the radio to say whether it transmits (s).
+ON_AIR_WAIT = 1.0
 
 
 class RigLink:
@@ -52,6 +54,7 @@ class RigLink:
         self._polling: asyncio.Task | None = None
         self._attached: ScuLanServer | None = None
         self._claimed: ScuLanServer | None = None  # the server whose radio the panel has
+        self.on_yield: Callable[[], None] = lambda: None  # another client was let in
         self.controller = ""  # the web user who started control; "" = the panel only shows
         self._swr = SwrWatch()
         self._swr_stop: asyncio.TimerHandle | None = None  # the countdown
@@ -67,22 +70,12 @@ class RigLink:
         server = self._server()
         return "off" if server is None else server.user
 
-    @property
-    def refused(self) -> str:
-        """The client last turned away because the panel had the radio, for a few minutes."""
-        server = self._server()
-        got = server.sessions.refused if server is not None else None
-        if got is None or server.clock() - got[1] > REFUSED_SHOWN:
-            return ""
-        return got[0]
-
     def start(self, name: str) -> None:
         """Start control: take the radio, also from a client that has it now."""
         if self._server() is None:
             raise RuntimeError("PiSCU-LAN is not running: finish the settings first")
         self.controller = name or "web"
-        self._claimed = None
-        self.claim()
+        self._take()
 
     def stop(self) -> None:
         """Stop control: the radio is free for other clients again."""
@@ -94,16 +87,38 @@ class RigLink:
             self._claimed = None
 
     def claim(self) -> None:
-        """In control: have the radio of the server running now (a new one after a settings change)."""
+        """In control: have the radio of the server running now (a new one after a settings change).
+        Control ends once another client was let in, by the panel or because nobody answered."""
         server = self._server()
-        if self.controller and server is not None and server is not self._claimed:
-            server.web_take(self.controller)
-            self._claimed = server
+        if not self.controller or server is None:
+            return
+        if server.user or (server is self._claimed and not server.sessions.web):
+            self._yield()
+        elif server is not self._claimed:
+            self._take()
+
+    def _yield(self) -> None:
+        self.stop()
+        self.on_yield()
+
+    @property
+    def asking(self) -> dict | None:
+        """Who wants to connect, for the panel to accept or decline, and the seconds left for that."""
+        server = self._server()
+        request = server.sessions.request if server is not None else None
+        if request is None or not self.in_control:
+            return None
+        return {"who": request.who, "left": max(0, math.ceil(ASK_TIME - (server.clock() - request.since)))}
+
+    def _take(self) -> None:
+        server = self._server()
+        server.web_take(self.controller)
+        self._claimed = server
 
     @property
     def in_control(self) -> bool:
         server = self._server()
-        return bool(self.controller) and server is not None and server is self._claimed
+        return bool(self.controller) and server is not None and server is self._claimed and bool(server.sessions.web)
 
     # ------------------------------------------------------------------- SWR
 
@@ -192,6 +207,46 @@ class RigLink:
         server = self._server()
         return bool(commands) and server is not None and server.cat_from_web("".join(commands))
 
+    def frequency(self) -> int | None:
+        """What the radio transmits on (Hz), None when it did not say yet, and asks it again for the next time.
+        While another client has the radio this hears the answers to its questions. Needs no open panel."""
+        self.attach()
+        if self._attached is None:
+            return None
+        self._send(["FA;", "FB;", "VS;", "ST;"])
+        v = self.state.values
+        if "vfo" not in v:
+            return None
+        return v.get("freq_b" if (v["vfo"] == 1) != bool(v.get("split")) else "freq_a")
+
+    async def on_air(self) -> str:
+        """"" when the radio says now that it does not transmit, also not keyed at the radio itself; else why an
+        antenna cannot be switched. While another client has the radio this can only listen to the answers to its
+        questions; without one it is not known, and that is not good enough."""
+        server = self._server()
+        if server is None:
+            return "PiSCU-LAN is not running: finish the settings first"
+        if server.sessions.ptt.keyed:
+            return "the radio is transmitting"
+        heard, known = RigState(), asyncio.Event()
+
+        def listen(frame: str) -> None:
+            heard.feed(frame)
+            if "tx" in heard.values and (not asked or "tuner" in heard.values):
+                known.set()
+
+        asked = server.cat_from_web("AC;TX;")
+        server.cat_listeners.append(listen)
+        try:
+            await asyncio.wait_for(known.wait(), ON_AIR_WAIT)
+        except TimeoutError:
+            return "the radio does not say whether it transmits, so the antenna stays as it is"
+        finally:
+            server.cat_listeners.remove(listen)
+        if heard.values["tx"] or server.sessions.ptt.keyed:
+            return "the radio is transmitting"
+        return "the radio is tuning" if heard.values.get("tuner") == 2 else ""
+
     async def _poll(self) -> None:
         loop = asyncio.get_running_loop()
         next_all, rounds, was_free = 0.0, 0, False
@@ -217,6 +272,12 @@ class RigLink:
         """One request from the panel. Raises control.Refused, or RuntimeError when it cannot be done now."""
         if request.get("set") == "control":
             self.start(name) if request.get("value") else self.stop()
+            return
+        if request.get("set") == "connection":  # who wants to connect: accept or decline
+            if self.asking and request.get("who") == self.asking["who"]:
+                self._server().web_answer(request.get("value") == 1)
+                if request.get("value") == 1:
+                    self._yield()
             return
         if self.user == "off":
             raise RuntimeError("PiSCU-LAN is not running: finish the settings first")

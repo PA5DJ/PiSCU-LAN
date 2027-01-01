@@ -16,14 +16,21 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-from piscu_lan import detect, settings, ssh
-from piscu_lan.audio import SimulatedAudio
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests"))
+
+import ft8  # noqa: E402
+from sql_server import Database, Server  # noqa: E402
+
+from piscu_lan import clock, detect, settings, ssh
+from piscu_lan.audio import SimulatedAudio, WavFileSink
 from piscu_lan.cat import SimulatedRadio
 from piscu_lan.protocol.messages import SCOPE_LAYOUTS
 from piscu_lan.scope import SimulatedScope
 from piscu_lan.server.udp import ScuLanServer
 from piscu_lan.web import app as web_app
 from piscu_lan.web.app import WebApp
+from piscu_lan.web.digi import Digi
 from piscu_lan.web.http import Response
 
 PORT = 8090
@@ -85,6 +92,78 @@ UPDATE = {"installed": "8b7578eea83abe5f5e32d989c1d862dbc99106e4",
 FOUND = {"port": "/dev/ttyUSB0", "baudrate": 38400, "id": "0761", "model": "FTDX10"}
 
 
+# The Pi's clock, set over the network.
+clock.is_set = lambda: True
+clock.state = lambda: {"how": "network", "server": "2.debian.pool.ntp.org", "offset": 0.0021, "checked": time.time() - 540,
+                       "own": "", "now": time.time()}
+
+STATION = {"name": "Home", "station": "PA0TST", "locator": "JO22TC"}
+QSOS = (  # when, callsign, name, QTH, country, CQ and ITU zone, MHz, mode, sent, received, locator
+    ("20261230 194512", "K9XYZ", "Bob", "Chicago", "United States", 4, 8, 14.0762, "FT8", "-08", "-12", "EN61"),
+    ("20261230 193015", "EA0ZZ", "Carmen", "Madrid", "Spain", 14, 37, 14.0751, "FT8", "+02", "-05", "IN80"),
+    ("20261230 162210", "G0AAA", "Peter", "London", "England", 14, 27, 7.115, "SSB LSB", "59", "57", "IO91"),
+    ("20261229 201133", "DL0TST", "Hans", "Berlin", "Fed. Rep. of Germany", 14, 28, 3.573, "FT8", "-01", "-03", "JO62"),
+    ("20261229 154801", "JA0TST", "Kenji", "Nagano", "Japan", 25, 45, 21.0742, "FT8", "-17", "-19", "PM96"),
+    ("20261229 113040", "OH0TT", "Mika", "Mariehamn", "Aland Islands", 15, 18, 14.025, "CW", "599", "579", "JP90"),
+    ("20261228 184500", "I0TST", "Marco", "Rome", "Italy", 15, 28, 14.2725, "SSB USB", "59", "59", "JN61"),
+    ("20261228 101230", "SM0TST", "Lars", "Stockholm", "Sweden", 14, 18, 10.1364, "FT8", "-06", "-10", "JO89"),
+)
+
+
+def adif(q: tuple) -> str:
+    mode, _, submode = q[8].partition(" ")
+    fields = {"QSO_DATE": q[0][:8], "TIME_ON": q[0][9:], "CALL": q[1], "NAME": q[2], "QTH": q[3], "COUNTRY": q[4], "CQZ": q[5], "ITUZ": q[6],
+              "FREQ": q[7], "BAND": {3: "80m", 7: "40m", 10: "30m", 14: "20m", 21: "15m"}[int(q[7])], "MODE": mode, "SUBMODE": submode,
+              "RST_SENT": q[9], "RST_RCVD": q[10], "GRIDSQUARE": q[11]}  # fmt: skip
+    return "".join(f"<{tag}:{len(str(value))}>{value}" for tag, value in fields.items()) + "<EOR>\n"
+
+
+def database(call: str, qsos: int, contest: bool = False) -> Database:
+    base = Database(call, contest)
+    for n in range(qsos):
+        base.shack(f"{n:032x}", callsign=f"DL{n % 10}TST")
+    return base
+
+
+SERVER = Server(sa_home=database("PA0TST", 214), sa_portable=database("PA0TST/P", 37), sa_field_day=database("PA0TST/P", 88, True))
+CLUB = Server(sa_club=database("PI0TST", 466))
+
+
+def connect(login: dict, name: str):
+    return (CLUB if login["host"].startswith("club") else SERVER)(login, name)
+
+
+class Ft8Audio(SimulatedAudio):
+    """A band full of FT8, for the waterfall."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._stations = ft8.Sound(16_000)
+
+    def next_chunk(self) -> bytes:
+        return b"".join(v.to_bytes(2, "little", signed=True) + b"\0\0" for v in self._stations.samples(160))
+
+
+def example_ft8(workdir: Path) -> None:
+    """The decoder and encoder of FT8, and a logbook, for a server started with a model."""
+    folder = workdir / "ft8"
+    (folder / "usr/bin").mkdir(parents=True)
+    (folder / "usr/bin/jt9").touch()
+    (folder / "cty.dat").write_text(ft8.COUNTRIES)
+    Digi.__init__.__defaults__ = (folder, *Digi.__init__.__defaults__[1:])
+    program = [sys.executable, str(Path(ft8.__file__))]
+    Digi.decoder = lambda self, options, at, path: [*program, "jt9", str(workdir), *options]
+    Digi.encoder = lambda self, name, text: [*program, "code", str(workdir), text]
+
+
+def example_logbook(app: WebApp) -> None:
+    app.servers._connect = connect
+    app.servers.save("", "Shack NAS", "192.168.1.20", 3306, "logbook", "right")
+    app.servers.save("", "Club", "club.example", 3306, "pa0tst", "right")
+    app.logbook.create(STATION)
+    app.logbook.load("".join(map(adif, QSOS)))
+
+
 class ExampleScope(SimulatedScope):
     """The simulated picture with what a radio's frame tells besides: the range (20 kHz CENTER around
     the filter, USB) and an audio spectrum with a 1000 Hz tone, for each receiver."""
@@ -119,7 +198,7 @@ class ExampleScope(SimulatedScope):
 def build(cfg):
     # What a Pi logs; the radio, audio and scope are simulated all the same.
     log.info("RX audio: %s, TX audio: %s, scope: %s", cfg.audio.source, cfg.audio.tx, cfg.scope.source)
-    return ScuLanServer(cfg.server, SimulatedRadio(cfg.radio.model), audio=SimulatedAudio(),
+    return ScuLanServer(cfg.server, SimulatedRadio(cfg.radio.model), audio=Ft8Audio(), tx_audio=WavFileSink(Path(sys.argv[1]) / "tx.wav"),
                         scope=ExampleScope(cfg.radio.model, fps=cfg.scope.max_fps))
 
 
@@ -171,10 +250,14 @@ class ExampleApp(WebApp):
 async def main(workdir: Path, model: str = "") -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
     path = workdir / "piscu-lan.toml"
-    account = '\n[radio]\nmodel = "%s"\n\n[[account]]\nusername = "%s"\npassword = "%s"\n' % (model, *ACCOUNT)
+    account = '\n[radio]\nmodel = "%s"\n\n[[account]]\nusername = "%s"\npassword = "%s"\n\n[audio]\ntx = "alsa"\n' % (model, *ACCOUNT)
     path.write_text(CONFIG + (account if model else ""))
+    if model:
+        example_ft8(workdir)
     app = ExampleApp(path, build, probe=lambda: FOUND)
     await app.start()
+    if model:
+        example_logbook(app)
     try:
         await asyncio.Event().wait()
     finally:

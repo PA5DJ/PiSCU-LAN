@@ -1,0 +1,15 @@
+"""Plugins: extras that come with PiSCU-LAN and that the operator switches on in the web interface.
+
+Only what is listed in KINDS exists: nothing is loaded from a file, because this program can key the
+transmitter and read the saved logins.
+"""
+
+from .base import Plugin, PluginError
+from .genius import AntennaGenius
+from .manager import Plugins
+from .meister import AntennaMeister
+
+#: The plugins there are, by the key that the settings and the page use.
+KINDS: dict[str, type[Plugin]] = {kind.key: kind for kind in (AntennaGenius, AntennaMeister)}
+
+__all__ = ["KINDS", "Plugin", "PluginError", "Plugins"]
