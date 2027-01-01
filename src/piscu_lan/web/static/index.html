@@ -76,7 +76,7 @@
   </section>
 
   <section id="wizard" hidden>
-    <ol id="steps"><li>Radio</li><li>Scope</li><li>Login</li><li>Network</li><li>Finish</li></ol>
+    <ol id="steps"><li>Radio</li><li>Scope</li><li>Login</li><li>Network</li><li id="w-cert-name">Certificate</li><li>Finish</li></ol>
     <p id="w-hardware" class="hint" role="status"></p>
 
     <form data-step="0">
@@ -156,7 +156,17 @@
     </div>
 
     <div data-step="4" hidden>
+      <h1>A certificate, if you want</h1>
+      <p>You can skip this: everything works without it, and you can do it later under <b>Configuration</b>, <b>Network</b>.</p>
+      <p id="w-cert-hotspot" class="warning" hidden>You are on the hotspot of the Pi. Do this later, when the Pi is on your own network: the certificate is made for
+        the address that the Pi has there.</p>
+      <div id="cert-wizard" class="frames"></div>
+      <footer><button type="button" class="plain" data-back>Back</button><button type="button" id="w-cert-next" class="plain">Skip</button></footer>
+    </div>
+
+    <div data-step="5" hidden>
       <h1>PiSCU-LAN is set up</h1>
+      <p id="w-cert-used" class="warning" hidden>The Pi uses the new certificate. Close the browser, all its windows, and open <b id="w-cert-link"></b>.</p>
       <div class="frame narrow">
         <h2>Connect with</h2>
         <p>Enter this in the Yaesu software, FT-Control or ShackAssistant:</p>
@@ -654,6 +664,7 @@
               devices warn once more, until you install it there too.</li>
           </ol>
         </div>
+        <p><a href="https://github.com/PA5DJ/PiSCU-LAN/blob/main/docs/CERTIFICATE.md" target="_blank" rel="noopener">All steps with pictures, for each device</a></p>
         <p class="hint">The certificate can only be used for this Pi, not for other websites. Only Windows has been tried yet.</p>
         <footer><button type="button" id="app-install" hidden>Install PiSCU-LAN as an app</button></footer>
       </div>

@@ -148,7 +148,7 @@ For a terminal on the Pi, switch on SSH in the web interface under **Network**, 
 
 ### The web interface
 
-The wizard finds the radio, shows how to wire the scope, sets your login and, if you want, the network.
+The wizard finds the radio, shows how to wire the scope, sets your login and, if you want, the network and a certificate.
 After that the same address has:
 
 - **Rig control:** the radio in the browser, on a computer, tablet or phone. Scope and waterfall (click to

@@ -292,6 +292,10 @@ async function wizard() {
   settings = await api("settings");
   steps.slice(0, 3).forEach(fill);
   $("w-transmit").checked = $("w-scope").checked = true;
+  certWizard = true;
+  $("cert-wizard").append($("cert"));
+  showCertificate(await api("certificate"));
+  $("w-cert-name").hidden = !certNow.possible; // without HTTPS there is no such step
   show("wizard");
   goTo(0);
   await lookForDevices();
@@ -324,7 +328,15 @@ onSubmit(steps[2], async () => {
   goTo(3);
   await network();
 });
-$("network-next").addEventListener("click", () => { showError(null); goTo(4); });
+// The certificate comes after the network: it is made for the address that the Pi has there.
+$("network-next").addEventListener("click", () => {
+  showError(null);
+  const hotspot = Boolean(net?.hotspot?.active);
+  $("w-cert-hotspot").hidden = !hotspot;
+  $("cert-wizard").hidden = hotspot;
+  goTo(certNow.possible ? 4 : 5);
+});
+$("w-cert-next").addEventListener("click", () => { showError(null); goTo(5); });
 for (const button of document.querySelectorAll("[data-back]")) button.addEventListener("click", () => goTo(step - 1));
 
 // ----------------------------------------------------------------- pages
@@ -2426,6 +2438,8 @@ async function openPage() {
   } else if (page === "network") {
     $("network-page").append($("network-panel"));
     await showSsh();
+    certWizard = false;
+    certHome.append($("cert"));
     showCertificate(await api("certificate"));
     await network();
   } else if (page === "bluetooth") {
@@ -2539,6 +2553,9 @@ $("ssh-switch").addEventListener("click", () => run($("ssh-switch"), async () =>
 }));
 
 // The certificate to trust: made, installed on this device, and only then used. The key of the next step is the filled one.
+// The frame is on the Network page, and in the wizard during the setup.
+const certHome = $("cert").parentElement;
+let certWizard = false;
 let certNow = {}, certGot = ""; // the sha1 of the one that was downloaded from this page
 function showCertificate(state) {
   certNow = state;
@@ -2557,7 +2574,10 @@ function showCertificate(state) {
   $("cert-file").classList.toggle("plain", !made || got);
   $("cert-use").classList.toggle("plain", !got);
   $("cert-sha1").textContent = one ? one.sha1.replaceAll(":", " ") : "";
-  $("cert-link").textContent = `https://${one ? one.names[1] : "piscu-lan.local"}`;
+  $("cert-link").textContent = $("w-cert-link").textContent = `https://${one ? one.names[1] : "piscu-lan.local"}`;
+  const done = Boolean(used && !made);
+  $("w-cert-next").textContent = done ? "Next" : "Skip";
+  $("w-cert-next").classList.toggle("plain", !done);
 }
 
 $("cert-make").onclick = () => run($("cert-make"), async () => {
@@ -2587,7 +2607,9 @@ $("cert-file").onclick = (event) => {
 $("cert-use").onclick = () => run($("cert-use"), async () => {
   if (!confirm("Did you install the certificate on this device? If not, the browser warns about this page again.")) return;
   showCertificate(await api("certificate", { do: "use" }));
-  $("cert-state").textContent = `✓ The Pi uses it now. Close the browser, all its windows, and open ${$("cert-link").textContent}.`;
+  $("cert-state").textContent = certWizard ? "✓ The Pi uses it now. Go on with Next."
+    : `✓ The Pi uses it now. Close the browser, all its windows, and open ${$("cert-link").textContent}.`;
+  $("w-cert-used").hidden = false;
 });
 
 // The browser says when the page can be an app; its question may only come after a click.

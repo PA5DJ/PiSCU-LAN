@@ -240,6 +240,8 @@ def shoot_two_scopes(page) -> None:
 
 
 def shoot_all(page) -> None:
+    # The example server has no HTTPS, and then the wizard has no step for the certificate.
+    page.route("**/api/certificate", lambda route: route.fulfill(json={"possible": True, "used": None, "new": None}))
     page.goto(URL)
     page.locator("#code button").wait_for()
     shot(page, "start.png")
@@ -267,8 +269,13 @@ def shoot_all(page) -> None:
     shot(page, "wizard-network.png")
 
     page.locator("#network-next").click()
+    page.get_by_text("Start with step 1").wait_for()
+    shot(page, "wizard-certificate.png")
+
+    page.locator("#w-cert-next").click()
     page.get_by_role("link", name="Show status").wait_for()
     shot(page, "wizard-finish.png")
+    page.unroute("**/api/certificate")
 
     page.get_by_role("link", name="Show status").click()
     page.get_by_text("frames per second").wait_for()

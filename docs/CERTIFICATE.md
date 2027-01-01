@@ -19,7 +19,8 @@ show where to click.
 
 ## 1. Make the certificate
 
-Open PiSCU-LAN, go to **Configuration**, **Network** and scroll to **Without the browser's warning, and as an app**.
+Open PiSCU-LAN, go to **Configuration**, **Network** and scroll to **Without the browser's warning, and as an app**. The same keys are in step 5 of
+the wizard, when you set the Pi up.
 Choose **Make the certificate**.
 
 ![The key Make the certificate](images/certificate-make.png)
