@@ -127,6 +127,7 @@ def test_wizard_from_new_to_a_working_login(tmp_path):
 
         status = (await browser("/api/status"))[1]
         assert status["running"] and status["model"] == "FTDX101D" and status["client"] is None
+        assert isinstance(status["addresses"], list)
         async with ScuLanClient("127.0.0.1", base, "oper", "long enough") as c:
             assert await c.query("ID;") == "ID0681;"
             assert (await browser("/api/status"))[1]["client"]["user"] == "oper"

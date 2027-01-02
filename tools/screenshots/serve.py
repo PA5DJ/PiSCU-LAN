@@ -215,6 +215,9 @@ def build(cfg):
                         scope=ExampleScope(cfg.radio.model, fps=cfg.scope.max_fps))
 
 
+web_app.addresses = lambda: [{"type": n["type"], "address": n["address"]} for n in NETWORK["devices"] if n.get("address")]
+
+
 class ExampleApp(WebApp):
     ROUTES = WebApp.ROUTES | {("POST", "/api/example/confirm"): ("example_confirm", True)}
     confirm = 0

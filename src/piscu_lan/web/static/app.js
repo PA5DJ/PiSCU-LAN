@@ -360,10 +360,11 @@ async function refresh() {
     s.client ? `${s.client.user} is connected` : "Ready for a connection";
   $("problem").textContent = s.problem;
   $("problem").hidden = !s.problem;
-  $("facts").hidden = !s.running;
-  list($("facts"), [
+  const ip = [s.addresses.length > 1 ? "IP addresses" : "IP address", ipLines(s)];
+  list($("facts"), !s.running ? [ip] : [
     ["Radio (CAT port)", s.radio ? `${s.model}, port open` : `${s.model}, port not found`, s.radio ? "good" : "bad"],
     ["Client", s.client ? s.client.ip : "none"],
+    ip,
     ["Sound from the radio", ...flow(audio, "streaming")],
     ["Sound to the radio", s.transmit_on ? "on" : "off"],
     ["Scope", ...(s.scope_on ? flow(scope, `${(scope ?? 0).toFixed(0)} frames per second`) : ["off"])],
@@ -2686,6 +2687,9 @@ function showUpdateWaits(waits) {
   }
 }
 
+// The Pi's own addresses, one per line: "192.168.1.20 (cable)".
+const ipLines = (s) => s.addresses.map((a) => `${a.address} (${a.type === "wifi" ? "Wi-Fi" : "cable"})`).join("\n") || "–";
+
 // The home page: the station at a glance, every 5 s while it shows.
 async function homeRefresh() {
   clearTimeout(timer);
@@ -2700,6 +2704,7 @@ async function homeRefresh() {
   const who = s.client ? `${s.client.user}` : "";
   $("home-radio").textContent = `${s.model}${s.running ? (s.radio ? "" : ", not found") : ", stopped"}`;
   $("home-client").textContent = who ? `${who} (${s.client.ip})` : "Free";
+  $("home-ip").textContent = ipLines(s);
   $("home-tx").textContent = s.transmitting ? "Transmitting" : s.transmit_on ? "Receive" : "Receive only";
   $("home-version").textContent = homeVersion;
   pill("tile-radio", !s.running || !s.radio ? "Radio not available" : who ? `In use: ${who}` : "Available",

@@ -15,6 +15,8 @@ import logging
 import os
 import re
 import shutil
+import socket
+import struct
 import subprocess
 import time
 from collections.abc import Callable
@@ -25,6 +27,9 @@ log = logging.getLogger(__name__)
 #: Seconds to confirm a change before it is undone.
 CONFIRM_TIME = 180
 COUNTRIES = Path("/usr/share/zoneinfo/iso3166.tab")
+INTERFACES = Path("/sys/class/net")
+#: Linux ioctl: the IPv4 address of an interface (netdevice(7)).
+SIOCGIFADDR = 0x8915
 REGDOM = Path("/sys/module/cfg80211/parameters/ieee80211_regdom")
 CMDLINE = Path("/boot/firmware/cmdline.txt")
 #: systemd (piscu-lan-country.path) sets the Wi-Fi country when this file appears.
@@ -37,6 +42,27 @@ NM = ("org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager", "org.
 
 class NetworkError(ValueError):
     """A wrong setting, or NetworkManager refused it."""
+
+
+def _address(name: str) -> str:
+    """The IPv4 address of an interface, empty without one."""
+    try:
+        import fcntl  # not on Windows
+
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            answer = fcntl.ioctl(sock.fileno(), SIOCGIFADDR, struct.pack("256s", name.encode()[:15]))
+    except (ImportError, OSError):
+        return ""
+    return socket.inet_ntoa(answer[20:24])
+
+
+def addresses(ask: Callable[[str], str] = _address) -> list[dict]:
+    """The IPv4 addresses of this Pi: the cable first, then Wi-Fi. Quick enough to ask for every few seconds."""
+    found = []
+    for path in sorted(INTERFACES.glob("*")):
+        if (path / "device").exists() and (address := ask(path.name)):  # not the loopback, a bridge or a tunnel
+            found.append({"type": "wifi" if (path / "wireless").exists() else "ethernet", "address": address})
+    return sorted(found, key=lambda a: a["type"] == "wifi")
 
 
 def run_command(*args: str, timeout: float = 60.0) -> str:

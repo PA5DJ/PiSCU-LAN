@@ -473,13 +473,15 @@ body { --on: light-dark(#96dc96, #3f8f4f); --key: light-dark(#f0f0f0, #2a3a3f); 
 @media (max-width: 360px) { #radio .rc-control .rc-key { padding: 4px 2px; font-size: 12px; } }
 
 /* ---------------------------------------------------------------- home tiles and the configuration tabs */
-.station { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 20px; background: var(--panel);
+.station { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto repeat(2, minmax(0, 1fr)); margin: 0 0 20px; background: var(--panel);
   border: 1px solid var(--line); border-radius: 8px; }
 .station div { padding: 12px 18px; }
 .station div + div { border-left: 1px solid var(--line); }
 .station :is(dt, dd) { padding: 0; border: 0; }
 .station dt { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); }
 .station dd { margin: 2px 0 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#home-ip { white-space: pre; }
+#facts dd { white-space: pre-line; }
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .tile { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 22px 22px 18px; background: var(--panel);
   border: 1px solid var(--line); border-radius: 8px; color: inherit; text-decoration: none;
@@ -498,7 +500,8 @@ body { --on: light-dark(#96dc96, #3f8f4f); --key: light-dark(#f0f0f0, #2a3a3f); 
 @media (max-width: 760px) {
   .tiles { grid-template-columns: minmax(0, 1fr); }
   .station { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .station div:nth-child(3) { border-left: 0; }
+  .station div:nth-child(3) { grid-column: 1 / -1; } /* the IP addresses */
+  .station div:is(:nth-child(3), :nth-child(4)) { border-left: 0; }
   .station div:nth-child(n+3) { border-top: 1px solid var(--line); }
 }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 2px solid var(--line); margin: -8px 0 24px; }

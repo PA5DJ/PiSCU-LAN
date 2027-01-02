@@ -209,6 +209,16 @@ def test_country(nm, tmp_path, monkeypatch):
             nm.set_country(wrong)
 
 
+def test_own_addresses(tmp_path, monkeypatch):
+    for name in ("eth0/device", "wlan0/device", "wlan0/wireless", "eth1/device", "docker0", "lo"):
+        (tmp_path / name).mkdir(parents=True)
+    monkeypatch.setattr(network, "INTERFACES", tmp_path)
+    have = {"wlan0": "192.168.1.21", "eth1": "192.168.1.20", "docker0": "172.17.0.1", "lo": "127.0.0.1"}
+    assert network.addresses(lambda name: have.get(name, "")) == [
+        {"type": "ethernet", "address": "192.168.1.20"}, {"type": "wifi", "address": "192.168.1.21"}]
+    assert network.addresses(lambda name: "") == []
+
+
 def test_password_is_not_in_the_error():
     with pytest.raises(NetworkError) as e:
         network.run_command("no-such-program", "secret-password")

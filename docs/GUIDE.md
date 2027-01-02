@@ -142,9 +142,9 @@ on an iPhone or iPad choose **Share**, **Add to Home Screen**. Browsers offer th
 
 ### Home
 
-![Home page: radio, connection, transmitter and version, and a tile for each part](images/home.png)
+![Home page: radio, connection, IP address, transmitter and version, and a tile for each part](images/home.png)
 
-The radio, who has it, whether it transmits, and the installed version. Each tile opens a part.
+The radio, who has it, the Pi's own IP address (two with both a cable and Wi-Fi), whether it transmits, and the installed version. Each tile opens a part.
 
 ### Rig control
 

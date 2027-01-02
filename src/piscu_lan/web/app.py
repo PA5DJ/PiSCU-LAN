@@ -32,7 +32,7 @@ from .. import __version__, clock, detect, settings, ssh
 from ..bluetooth import BluetoothError
 from ..config import Config, ConfigError, parse
 from ..hotspot import ADDRESS, INTERVAL, Hotspot
-from ..network import Network, NetworkError
+from ..network import Network, NetworkError, addresses
 from ..protocol.messages import SCOPE_HIDDEN, SCOPE_LAYOUTS, SCOPE_ROW_LEN, ScopeRange, scope_af, scope_range, scope_vfo
 from ..plugins import KINDS as PLUGINS
 from ..plugins import PluginError, Plugins
@@ -478,6 +478,7 @@ class WebApp:
                 "scope_on": cfg.scope.source != "off",
                 "scope_frames": server.scope_frames if server else 0,
                 "transmit_on": cfg.audio.tx != "off",
+                "addresses": addresses(),
                 "https": self.fingerprint,
                 "hat": self.panel.status() if self.panel is not None else None,
                 "time": time.monotonic(),
