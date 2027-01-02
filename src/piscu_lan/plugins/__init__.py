@@ -4,6 +4,7 @@ Only what is listed in KINDS exists: nothing is loaded from a file, because this
 transmitter and read the saved logins.
 """
 
+from .amplifier import Amplifier
 from .base import Plugin, PluginError
 from .genius import AntennaGenius
 from .manager import Plugins
@@ -13,4 +14,4 @@ from .rotator import Rotator
 #: The plugins there are, by the key that the settings and the page use.
 KINDS: dict[str, type[Plugin]] = {kind.key: kind for kind in (AntennaGenius, AntennaMeister)}
 
-__all__ = ["KINDS", "Plugin", "PluginError", "Plugins", "Rotator"]
+__all__ = ["KINDS", "Amplifier", "Plugin", "PluginError", "Plugins", "Rotator"]

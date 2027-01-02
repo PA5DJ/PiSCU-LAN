@@ -36,7 +36,7 @@ from ..network import Network, NetworkError, addresses
 from ..protocol.messages import SCOPE_HIDDEN, SCOPE_LAYOUTS, SCOPE_ROW_LEN, ScopeRange, scope_af, scope_range, scope_vfo
 from ..plugins import KINDS as PLUGINS
 from ..panel import temperatures
-from ..plugins import PluginError, Plugins, Rotator
+from ..plugins import Amplifier, PluginError, Plugins, Rotator
 from ..probe import probe_radio
 from ..quietlog import NoRepeats
 from ..server.udp import ScuLanServer
@@ -102,6 +102,7 @@ STATIC = {
     "/plugins.js": ("plugins.js", "text/javascript; charset=utf-8"),
     "/rotormap.js": ("rotormap.js", "text/javascript; charset=utf-8"),
     "/worldmap.bin": ("worldmap.bin", "application/octet-stream"),
+    "/amplifier.js": ("amplifier.js", "text/javascript; charset=utf-8"),
     "/rotator.js": ("rotator.js", "text/javascript; charset=utf-8"),
     "/propagation.js": ("propagation.js", "text/javascript; charset=utf-8"),
     "/plugins.css": ("plugins.css", "text/css; charset=utf-8"),
@@ -240,6 +241,7 @@ class WebApp:
         self.voacap = Voacap()
         self.rotator = Rotator(folder / "rotator.json", self.rig.on_air, lambda: self.config.radio.port, lambda: (self.logbook.current or {}).get("locator") or "",
                                self.rig.tuned)  # fmt: skip
+        self.amplifier = Amplifier(folder / "amplifier.json", self.rig.on_air, lambda: self.config.radio.port)
 
     @property
     def new(self) -> bool:
@@ -292,6 +294,7 @@ class WebApp:
             await self._start_server()
         self.plugins.start()
         self.rotator.start()
+        self.amplifier.start()
         self._watching = asyncio.create_task(self._watch_updates(), name="update-check")
         self._hotspotting = asyncio.create_task(self._watch_network(), name="hotspot")
 
@@ -334,6 +337,7 @@ class WebApp:
             await ws.close(1001)
         await self.digi.close()
         await self.rotator.stop()
+        await self.amplifier.stop()
         await self.voacap.stop()
         await self.plugins.stop()
         await asyncio.to_thread(self.logbook.close)
@@ -458,7 +462,7 @@ class WebApp:
         state["hotspot"] = self.hotspot.active
         if login:
             state |= {"radio": self.features[RADIO], "digi": self.digi.offered, "logbook": self.features[LOGBOOK]}
-            state["plugins"] = self.plugins.active() + self.rotator.active()
+            state["plugins"] = self.plugins.active() + self.rotator.active() + self.amplifier.active()
         return Response.json(state | ({"setup": self.setup} if self.new else {}))
 
     def update_waits(self) -> bool:
@@ -1010,7 +1014,7 @@ class WebApp:
     # --------------------------------------------------------------- plugins
 
     async def get_plugins(self, request: Request) -> Response:
-        return Response.json({"plugins": [*self.features.known({DIGI: "" if self.digi.supported else self.digi.problem()}), *self.plugins.known(), await self.rotator.known()]})
+        return Response.json({"plugins": [*self.features.known({DIGI: "" if self.digi.supported else self.digi.problem()}), *self.plugins.known(), await self.rotator.known(), await self.amplifier.known()]})
 
     async def set_plugin(self, request: Request) -> Response:
         form = request.json()
@@ -1024,7 +1028,8 @@ class WebApp:
                     await asyncio.to_thread(self.features.change, key, form.get("on"))
                     await self._take_features()
             else:
-                await (self.rotator.change(form) if key == self.rotator.key else self.plugins.change(key, form))
+                own = {one.key: one for one in (self.rotator, self.amplifier)}.get(key)
+                await (own.change(form) if own else self.plugins.change(key, form))
         except PluginError as exc:
             raise HttpError(400, str(exc)) from None
         except OSError as exc:
@@ -1087,6 +1092,14 @@ class WebApp:
         form = request.json()
         await self._plugin(self.rotator.act(form.get("do"), form))
         return Response.json(self.rotator.panel(form.get("after"), form.get("radio")))
+
+    async def amplifier_panel(self, request: Request) -> Response:
+        return Response.json(self.amplifier.panel(request.json().get("after")))
+
+    async def amplifier_act(self, request: Request) -> Response:
+        form = request.json()
+        await self._plugin(self.amplifier.act(form.get("do"), form))
+        return await self.amplifier_panel(request)
 
     # --------------------------------------------------------------- network
 
@@ -1397,6 +1410,7 @@ class WebApp:
             await self._take_features()
             await self.plugins.forget()
             await self.rotator.forget()
+            await self.amplifier.forget()
             await asyncio.to_thread(self.logs.clear)
         log.warning("settings reset to the defaults by %s: the wizard is open, setup code %s", user or "the wizard", code)
         return Response.json({"code": code})
@@ -1443,6 +1457,8 @@ class WebApp:
         ("POST", "/api/voacap"): ("voacap_map", False),
         ("POST", "/api/rotator"): ("rotator_panel", False),
         ("POST", "/api/rotator/do"): ("rotator_act", False),
+        ("POST", "/api/amplifier"): ("amplifier_panel", False),
+        ("POST", "/api/amplifier/do"): ("amplifier_act", False),
         ("GET", "/api/network"): ("get_network", False),
         ("GET", "/api/network/confirm"): ("network_confirm", False),
         ("POST", "/api/network/keep"): ("network_keep", False),

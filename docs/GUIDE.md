@@ -466,6 +466,7 @@ what an SCU-LAN10 does: it gives the radio to the remote software, and this web 
 - **Antenna Genius**, of 4O3A.
 - **Antenna Meister**, of PA5DJ.
 - **Rotator**, with a Yaesu GS-232 interface or PathFinder over the network, and a map of the propagation that also works without a rotator.
+- **Amplifier**, an SPE Expert 1.3K-FA, 1.5K-FA or 2K-FA on a USB port of the Pi.
 
 The list has a switch for each plugin; choose its name for what it does now and its settings beside the list. For an antenna switch choose **Search** there, and then the switch it found; or type its address. Tick
 **It asks for a password** if the switch has one, choose the port that this radio is on, and **Save**. A plugin that is on has its own page, in the menu at the top and
@@ -556,12 +557,32 @@ These are no replacement for the end stops of the rotator itself: a command of a
 The colours over the map show where you have a chance to be heard: **good**, **fair**, **small** or **none**. The Pi works that out with VOACAP, without internet. It is the average for this month, not a
 measurement of today: it does not know whether the band is open now.
 
-1. Open **Antennas** under the map and choose **Add an antenna**: the kind, power, height, bands and so on. Tick **It is on the rotator** when it is; otherwise fill in the direction it radiates to.
+1. Open **Antennas** under **Propagation** and choose **Add an antenna**: the kind, power, height, bands and so on. Tick **It is on the rotator** when it is; otherwise fill in the direction it radiates to.
 2. **Band** and **Mode** follow the radio, or choose them yourself. That changes nothing at the radio. There is no forecast for 160 and 6 m.
 3. **Hour** is now, or an hour of the day in UTC. **Path** is the short or the long one.
 
 First a rough map comes, and then a finer one; on a Pi 3 or Zero 2 W that can take a while. With the antenna on the rotator the map follows where it points, and while it turns to a heading it already shows that
 one. The slider **Propagation** makes the colours lighter; all the way to the left the Pi does not work them out. For a place that you press or look up, the chance is told in words.
+
+##### Amplifier
+
+![The page of the amplifier, while it transmits](images/plugin-amplifier.png)
+
+For an SPE Expert 1.3K-FA, 1.5K-FA or 2K-FA. Its status was read from a real 1.3K-FA on a Windows PC; the keys were tried with a stand-in only, and nothing yet on a Raspberry Pi. The older 1K-FA does not work.
+
+1. Put the amplifier in STANDBY, make sure that nobody transmits, and close SPE's own program.
+2. Connect its USB cable to the Pi. Under **Configuration**, **Plugins**, choose **Amplifier**, and then its **serial port**. Leave the speed at 115200 baud.
+3. Stay at the amplifier, switch the plugin on, and choose **Save**. On a Pi the control lines of a serial port go high for a moment when it opens, and those can switch this amplifier. Does it do anything
+   odd? Switch the plugin off again, and tell us.
+
+The page shows the power (the highest of the last two seconds), the SWR before and after the tuner, voltage, current and temperature, with warnings and alarms in words. The keys:
+
+- **STANDBY** and **OPERATE**. STANDBY also works while you transmit.
+- **Next** goes to the next power level, antenna or input, as the key on the amplifier does; the arrows go to another band.
+- **TUNE** is the key of the amplifier. It may then ask for a carrier: do that yourself.
+
+Nothing happens by itself: PiSCU-LAN never chooses OPERATE or TUNE, also not after a restart. Each press is sent once; when the amplifier does not change, the page says so. While something transmits only STANDBY works,
+and while the amplifier shows its menu too, because the keys mean something else there. The amplifier's own protections stay as they are. It cannot be switched on or off from the page.
 
 #### Users
 

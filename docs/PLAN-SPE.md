@@ -2,7 +2,7 @@
 
 Status: **het opnameprogramma (fase 1) en het protocol (fase 2) zijn er.** Een echte 1.3K-FA (firmware `22_10_24_A_V3`, derde serie) is op 2 januari 2027 uitgelezen in STANDBY;
 de status, het hoofdscherm en alle menu's kloppen. Toetsen zijn nog niet verstuurd.
-De plugin zelf is er nog niet. Gemaakt en bijgewerkt op 2 januari 2027.
+De plugin met het paneel **Bedienen** (fase 3) is er, getest met een nagemaakte versterker: `plugins/amplifier.py`. Gemaakt en bijgewerkt op 2 januari 2027.
 
 Doel: de SPE Expert-eindtrappen, meerdere typen, bedienen en instellen vanuit de webpagina, zoals SPE's programma `Term_1.3K_USB`:
 het hele scherm van de versterker, alle toetsen en de lampjes. Daarnaast een eigen, rustig paneel met de meters en de knoppen die je tijdens het werken gebruikt.
@@ -57,6 +57,8 @@ Later, als de basis goed is: vermogen en SWR van de eindtrap in **Rig control**,
 - **Nooit vanzelf**: PiSCU-LAN zet de versterker niet uit zichzelf aan, niet in OPERATE en begint geen TUNE, ook niet na een herstart of als de verbinding terugkomt.
 - **OPERATE en TUNE** alleen na een druk op de knop. Na een opdracht wordt de status nagelezen; gaat de stand niet om, dan zegt de pagina dat en wordt er niet opnieuw gestuurd.
 - **Tijdens zenden** geen andere antenne, band, ingang of vermogensstand, en geen TUNE. STANDBY mag altijd. De versterker heeft zijn eigen beveiligingen; die blijven gewoon werken en zijn de echte bescherming.
+- **In een menu** van de versterker doen de toetsen iets anders; INPUT is bij DISPLAY SETTINGS zelfs **fabrieksinstellingen**. Het paneel vraagt daarom voor elke toets het scherm op, en weigert als het lampje SET brandt.
+- **De poort blijft open**, ook als de versterker uit staat, zodat DTR en RTS niet steeds opnieuw bewegen.
 - **Aan en uit** vragen om een bevestiging. Het openen of sluiten van de poort verandert DTR en RTS, en dat kan de versterker schakelen of "POWER SWITCH HELD BY REMOTE" geven. Gemeten met een 1.3K-FA
   aan een Windows-pc: twee keer openen en sluiten met beide lijnen laag deed niets, hij bleef aan en in STANDBY. Op de Pi, waar de lijnen bij het openen heel even hoog gaan, moet dat nog
   gemeten worden, voordat de plugin de poort zelf opent bij het starten.
@@ -69,7 +71,7 @@ Later, als de basis goed is: vermogen en SWR van de eindtrap in **Rig control**,
 |---|---|---|
 | 1 | **Opname** van de echte versterker: status, scherm en bevestiging, en de stand van DTR/RTS. Alleen lezen, in STANDBY, zonder zendvermogen | er een opname is van een paar schermen, met een foto ernaast |
 | 2 | Protocol en een nagemaakte versterker voor de tests. Status en toetsen zijn er (`plugins/spe.py`); het scherm wacht op de opname | de tests kloppen met de opname |
-| 3 | Plugin met de poort, de status en het paneel **Bedienen** | meters en knoppen werken met de nagemaakte, daarna met de echte |
+| 3 | Plugin met de poort, de status en het paneel **Bedienen**. Gebouwd; nog te proberen met de echte, en op de Pi | meters en knoppen werken met de nagemaakte, daarna met de echte |
 | 4 | **Scherm van de versterker** met alle toetsen | het menu kan helemaal vanaf de pagina |
 | 5 | Aan- en uitschakelen | getest met de echte versterker, met iemand erbij |
 | 6 | De oude **1K-FA**, met zijn eigen protocol (SPE's specificatie rev. 2.0) | getest met een nagemaakte, en met een echte als er iemand een heeft |

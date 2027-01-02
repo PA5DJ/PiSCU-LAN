@@ -81,6 +81,7 @@ These parts do not depend on the radio:
 | Antenna Genius | ❌ tried with a stand-in switch only |
 | BCD controller for the band | ❌ tried with a stand-in only |
 | Rotator with a GS-232 interface, or PathFinder over the network | ❌ tried with a stand-in only |
+| SPE Expert amplifier | 🟡 status read from a real 1.3K-FA; keys tried with a stand-in only |
 
 Which Raspberry Pi was tested with what is under [Which Raspberry Pi?](#which-raspberry-pi)
 
@@ -234,7 +235,7 @@ let FT8 do it.
 
 Extras that come with PiSCU-LAN, switched on under **Configuration**, **Plugins**. Without any of them it does what an
 SCU-LAN10 does. **Rig control**, the **Logbook** and **FT8 / FT4** are plugins too; FT8 / FT4 switches the other two on with it. Two are for an antenna switch on your network: the **Antenna Genius** of 4O3A and the **Antenna Meister** of PA5DJ. Another turns a **rotator** with a Yaesu GS-232 interface on a USB port of the Pi, or PathFinder
-over the network, and shows where you can be heard: see the [guide](docs/GUIDE.md#rotator).
+over the network, and shows where you can be heard: see the [guide](docs/GUIDE.md#rotator). The last one has the meters and keys of an SPE Expert [amplifier](docs/GUIDE.md#amplifier).
 
 - In **AUTOMATIC** the antenna follows the radio's band, also without a web page open. In **MANUAL** you choose it on the page.
 - The bands, antennas and failsafe can be set on the page too, and a BCD controller on a USB port of the Pi can switch a filter or amplifier.
@@ -372,7 +373,7 @@ The parts:
   browser's PTT.
 - **Logbook** in `web/logbook.py` (SQLite), with ShackAssistant's database in `web/shackassistant.py` and the uploads in
   `web/upload.py`. Another program's database can be added in `web/servers.py`.
-- **Plugins** in `plugins/`: the antenna switches and the rotator. They come with the program; nothing is loaded from elsewhere.
+- **Plugins** in `plugins/`: the antenna switches, the rotator and the amplifier. They come with the program; nothing is loaded from elsewhere.
 - **Web interface, installer and SD card image**, tested automatically on 64-bit ARM Linux.
 
 At the first transmission, check that the log says "transmitting". If it does not, the PTT safety does

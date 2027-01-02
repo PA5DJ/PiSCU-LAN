@@ -9,22 +9,27 @@ const plHint = (textContent) => rcEl("p", { className: "hint", textContent });
 
 // ---------------------------------------------------------------- the menu
 
+// Plugins with a page and settings of their own; the others are antenna switches. Their files come after this one.
+const PLUGIN_OWN = {
+  rotator: { page: (...a) => rotatorPage(...a), form: (p) => rotatorForm(p), open: (page) => rotatorOpen(page), about: "Antenna direction", icon: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>' },
+  amplifier: { page: (...a) => amplifierPage(...a), form: (p) => amplifierForm(p), open: (page) => amplifierOpen(page), about: "SPE Expert", icon: '<rect x="3" y="6" width="18" height="12" rx="1"/><path d="M6 14a4 4 0 0 1 8 0M10 14l2-3M17 10v4"/>' },
+};
+
 // Each plugin that is on has an entry in the menu, a tile on the home page and a page of its own.
 function pluginMenu(active) {
   for (const old of document.querySelectorAll(".plugin-link")) old.remove();
   const gear = document.querySelector("#nav > .gear"), status = document.querySelector('.tile[href="#status"]');
   for (const { key, title } of active) {
     if (!$(key)) {
-      document.querySelector("main").append((key === "rotator" ? rotatorPage : pluginPage)(key, title));
+      document.querySelector("main").append((PLUGIN_OWN[key]?.page ?? pluginPage)(key, title));
       // They share the link with the radio, as the logbook does: going there keeps control and the sound.
       PAGES.push(key);
       RIG_PAGES.push(key);
     }
     gear.before(rcEl("a", { href: `#${key}`, className: "plugin-link", textContent: title }));
     const tile = rcEl("a", { href: `#${key}`, className: "tile plugin-link" });
-    tile.innerHTML = key === "rotator" ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>'
-      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7M12 14L5 4M12 14l7-10M12 14V4"/><path d="M8 21h8"/></svg>';
-    tile.append(rcEl("b", { textContent: title }), rcEl("span", { textContent: key === "rotator" ? "Antenna direction" : "Antenna switch" }));
+    tile.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${PLUGIN_OWN[key]?.icon ?? '<path d="M12 21v-7M12 14L5 4M12 14l7-10M12 14V4"/><path d="M8 21h8"/>'}</svg>`;
+    tile.append(rcEl("b", { textContent: title }), rcEl("span", { textContent: PLUGIN_OWN[key]?.about ?? "Antenna switch" }));
     status.before(tile);
   }
   pluginsActive = active;
@@ -142,8 +147,8 @@ function pluginRow(p) {
       throw error;
     }
   });
-  const rotator = p.key === "rotator" ? rotatorForm(p) : null;
-  const form = rotator ? rcEl("form", {}, ...rotator.parts, rcEl("footer", {}, save, said)) : rcEl("form", {},
+  const own = PLUGIN_OWN[p.key]?.form(p) ?? null;
+  const form = own ? rcEl("form", {}, ...own.parts, rcEl("footer", {}, save, said)) : rcEl("form", {},
     rcEl("div", { className: "fields four" }, rcEl("div", { className: "beside plugin-address" }, rcEl("label", {}, "Address", host), search),
       rcEl("label", {}, "TCP port", tcp), rcEl("label", {}, "This radio is on ", port)), found,
     rcEl("div", { className: "fields four" }, rcEl("label", { className: "check" }, auth, "It asks for a password"), passwordLabel,
@@ -157,7 +162,7 @@ function pluginRow(p) {
     on.checked = now.on;
     auth.checked = now.has_password;
     showPassword(now.has_password);
-    rotator?.taken();
+    own?.taken();
     pluginsTaken(plugins);
   };
   const say = (text, bad = false) => {
@@ -169,9 +174,9 @@ function pluginRow(p) {
     event.preventDefault();
     say("");
     run(save, async () => {
-      if (rotator) {
+      if (own) {
         try {
-          take(await api("plugins", { plugin: p.key, on: on.checked, ...rotator.values() }));
+          take(await api("plugins", { plugin: p.key, on: on.checked, ...own.values() }));
         } catch (error) {
           return say(`Not saved: ${error.message}.`, true);
         }
@@ -190,9 +195,9 @@ function pluginRow(p) {
   on.onchange = () => {
     pluginPick(p.key);
     say("");
-    if (on.checked && !(rotator ? rotator.ready() : p.host)) { // nothing to connect to yet
-      status.textContent = rotator ? rotator.missing : "Search for the switch or type its address, and choose Save.";
-      return (rotator ? rotator.first : host).focus();
+    if (on.checked && !(own ? own.ready() : p.host)) { // nothing to connect to yet
+      status.textContent = own ? own.missing : "Search for the switch or type its address, and choose Save.";
+      return (own ? own.first : host).focus();
     }
     const wanted = on.checked;
     run(on, async () => {
@@ -386,7 +391,7 @@ let plTimer = 0;
 
 async function pluginOpen(key) {
   const page = plPages[key];
-  if (key === "rotator") return rotatorOpen(page);
+  if (PLUGIN_OWN[key]) return PLUGIN_OWN[key].open(page);
   clearInterval(plTimer);
   await plAsk(page);
   if (!page.body.settings.hidden) await plSettings(page);

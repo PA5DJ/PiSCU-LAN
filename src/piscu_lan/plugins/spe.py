@@ -12,6 +12,9 @@ inverted there. A character is ASCII less 32; from 96 on they are pieces of line
 
 from __future__ import annotations
 
+import contextlib
+import os
+import time
 from dataclasses import dataclass
 
 KEYS = {name: code for code, name in enumerate(
@@ -188,3 +191,35 @@ class Reader:
                 self._rest = self._rest[1:]  # no packet, or a damaged one: look further
                 continue
             self._rest = self._rest[end:]
+
+
+def _open(device: str, baud: int) -> object:
+    import serial
+
+    port = serial.Serial(None, baud, timeout=0.05, write_timeout=1.0, **({"exclusive": True} if os.name == "posix" else {}))
+    port.dtr = port.rts = False  # before it opens: RTS high for a second switches the amplifier on
+    port.port = device
+    port.open()
+    return port
+
+
+class Port:
+    """The serial port. Blocks, and one thread at a time."""
+
+    def __init__(self, device: str, baud: int) -> None:
+        self._serial = _open(device, baud)
+
+    def ask(self, code: int, kind: type, wait: float) -> int | Status | Display | None:
+        """What it answers to this code: the first of this kind within ``wait`` seconds."""
+        self._serial.read(self._serial.in_waiting)  # an answer that came too late
+        self._serial.write(packet(code))
+        reader, until = Reader(), time.monotonic() + wait
+        while time.monotonic() < until:
+            for one in reader.take(self._serial.read(max(1, self._serial.in_waiting))):
+                if isinstance(one, kind):
+                    return one
+        return None
+
+    def close(self) -> None:
+        with contextlib.suppress(Exception):
+            self._serial.close()

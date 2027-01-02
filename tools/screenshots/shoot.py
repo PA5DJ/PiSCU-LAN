@@ -243,6 +243,10 @@ def shoot_plugins(page) -> None:
     shot(page, "plugin-rotator-map.png")
     page.locator("#rotator .rot-view button", has_text="Compass").click()
     page.locator("#rotator .rot-stop").click()
+    page.goto(URL + "#amplifier")
+    page.locator("#amplifier .rot-link.good").wait_for()
+    page.wait_for_timeout(600)
+    shot(page, "plugin-amplifier.png")
     page.locator("#rc-start").evaluate("(key) => key.click()")  # leaving the radio's pages asks otherwise
     page.wait_for_timeout(1000)
     page.goto(URL + "#plugins")

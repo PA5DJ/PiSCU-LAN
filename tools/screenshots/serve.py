@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import ft8  # noqa: E402
 from fake_rotor import FakeRotor  # noqa: E402
+from fake_spe import FakeSpe  # noqa: E402
 from fake_switch import FakeMeister  # noqa: E402
 from test_voacap_engine import DATA, build as build_voacap  # noqa: E402
 from sql_server import Database, Server  # noqa: E402
@@ -28,7 +29,7 @@ from sql_server import Database, Server  # noqa: E402
 from piscu_lan import clock, detect, settings, ssh
 from piscu_lan.audio import SimulatedAudio, WavFileSink
 from piscu_lan.cat import SimulatedRadio
-from piscu_lan.plugins import bcd, gs232
+from piscu_lan.plugins import bcd, gs232, spe
 from piscu_lan.protocol.messages import SCOPE_LAYOUTS
 from piscu_lan.scope import SimulatedScope
 from piscu_lan.server.udp import ScuLanServer
@@ -185,12 +186,18 @@ async def example_rotor(app: WebApp) -> None:
     """A rotator on a serial port that is not there."""
     app.example_rotor = rotor = FakeRotor(az=62, el=12, wide=True, speed=12, pause=0.8)
     usb = SimpleNamespace(device="/dev/ttyUSB2", vid=0x1A86, pid=0x7523, serial_number=None, location="1-1.3", description="USB Serial", interface=None, product=None)
-    bcd._all = lambda: [usb]
+    usb2 = SimpleNamespace(device="/dev/ttyUSB3", vid=0x0403, pid=0x6001, serial_number="AQ1", location="1-1.4", description="USB Serial", interface=None, product=None)
+    bcd._all = lambda: [usb, usb2]
     gs232._open = lambda device, baud: rotor
     await app.rotator.change({"on": True, "port": bcd.ports("")[0]["id"], "range": 450, "antennas": [
         {"name": "Beam on the tower", "antenna": "beam", "ground": "average", "noise": "residential", "power": 100, "cable": 1, "height": 15, "gain": 5, "back": 20,
          "bands": ["20m", "17m", "15m", "12m", "10m"], "turns": True},
         {"name": "Dipole", "antenna": "dipole", "ground": "average", "noise": "residential", "toward": 90, "bands": ["80m", "40m"], "turns": False}]})
+    app.example_amplifier = amplifier = FakeSpe("13K")
+    amplifier.operate = amplifier.sending = True
+    amplifier.watts = 780
+    spe._open = lambda device, baud: amplifier
+    await app.amplifier.change({"on": True, "port": bcd.ports("")[1]["id"]})
 
 
 class ExampleScope(SimulatedScope):
