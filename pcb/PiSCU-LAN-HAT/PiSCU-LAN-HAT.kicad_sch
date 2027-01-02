@@ -4959,7 +4959,7 @@
 					(justify left)
 				)
 			)
-			(property "Value" "DMP3099L"
+			(property "Value" "DMP3099L/AO3407A"
 				(at 5.08 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -8428,7 +8428,7 @@
 				)
 			)
 		)
-		(property "Value" "DMP3099L"
+		(property "Value" "DMP3099L/AO3407A"
 			(at 71.12 186.69 90)
 			(show_name no)
 			(do_not_autoplace no)
