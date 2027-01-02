@@ -181,7 +181,7 @@ stays logged in for 30 days. Without that warning, and as an app: see
 - **Users:** up to 10, each with a username of 4 to 32 and a password of 10 to 32 characters. One can be
   connected at a time, and each can change all settings.
 - **Time:** the Pi sets its clock over the internet. Without internet, choose a time server of your own, or take the time of
-  your computer or phone, under **Configuration**. FT8 needs the time right within a second.
+  your computer or phone, under **Configuration**, **Time (NTP)**. FT8 needs the time right within a second.
 - **Radio menu:** the wizard lists the settings from Yaesu's SCU-LAN10 manual, such as CAT-1 RATE
   38400bps.
 - **Hardware:** the wizard says which Pi it is, and draws the 40-pin header with the pins for the scope.

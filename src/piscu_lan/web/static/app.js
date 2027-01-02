@@ -21,8 +21,8 @@ const FT710_MENU = [
   ["OPERATION SETTING, GENERAL: SCU-LAN10", "ON"],
 ];
 const BAUDS = [4800, 9600, 19200, 38400];
-const PAGES = ["home", "radio", "digi", "logbook", "logs", "servers", "status", "settings", "network", "bluetooth", "plugins", "users", "update"];
-const CONFIG = ["settings", "network", "bluetooth", "plugins", "users", "update"]; // the pages under Configuration
+const PAGES = ["home", "radio", "digi", "logbook", "logs", "servers", "status", "settings", "network", "certificate", "time", "bluetooth", "plugins", "users", "update"];
+const CONFIG = ["settings", "network", "certificate", "time", "bluetooth", "plugins", "users", "update"]; // the pages under Configuration
 // The 40-pin header, the same on every Pi with one, as in Raspberry Pi's documentation.
 const PINOUT = [null, "3V3", "5V", "GPIO 2", "5V", "GPIO 3", "GND", "GPIO 4", "GPIO 14", "GND", "GPIO 15",
   "GPIO 17", "GPIO 18", "GPIO 27", "GND", "GPIO 22", "GPIO 23", "3V3", "GPIO 24", "GPIO 10", "GND", "GPIO 9", "GPIO 25",
@@ -2491,14 +2491,16 @@ async function openPage() {
     hardware = await api("devices");
     $("s-pinout").hidden = !hardware.board_method;
     if (hardware.board_method) drawHeader($("s-header"), hardware.wiring);
+  } else if (page === "time") {
     await showTime(true);
   } else if (page === "network") {
     $("network-page").append($("network-panel"));
     await showSsh();
+    await network();
+  } else if (page === "certificate") {
     certWizard = false;
     certHome.append($("cert"));
     showCertificate(await api("certificate"));
-    await network();
   } else if (page === "bluetooth") {
     fill($("bt-form"));
     await bluetooth();
@@ -2540,7 +2542,7 @@ async function showTime(first) {
   facts.push(["This device", Math.abs(t.ahead) < 0.1 ? "the same time" : `${timeSpan(t.ahead)} ${t.ahead > 0 ? "ahead of" : "behind"} the Pi`]);
   $("time-facts").replaceChildren(...facts.flatMap(([name, value]) => [rcEl("dt", { textContent: name }), rcEl("dd", { textContent: value })]));
   const tick = () => {
-    if ($("settings").hidden) return clearInterval(timeTick);
+    if ($("time").hidden) return clearInterval(timeTick);
     $("time-facts").children[1].textContent = `${new Date(Date.now() - timeAhead * 1000).toISOString().slice(0, 19).replace("T", " ")} UTC`;
   };
   clearInterval(timeTick);
@@ -2551,7 +2553,7 @@ async function showTime(first) {
     "Without internet the Pi does not know the time after a start. FT8 and FT4 need it right within a second: check that this device has the right time.";
   if (first) {
     $("time-server").value = t.own;
-    $("time-state").textContent = "";
+    $("time-state").textContent = $("time-set").textContent = "";
   }
   return t;
 }
@@ -2566,15 +2568,16 @@ async function setDeviceTime() {
 }
 
 $("time-device").addEventListener("click", () => run($("time-device"), async () => {
+  $("time-set").textContent = "";
   try {
     await setDeviceTime();
-    $("time-state").textContent = "The clock is set.";
+    $("time-set").textContent = "The clock is set.";
   } finally {
     setTimeout(() => showTime().catch(showError)); // after run() enabled the button again
   }
 }));
 
-onSubmit($("time"), async () => {
+onSubmit($("time-form"), async () => {
   $("time-state").textContent = "";
   const server = $("time-server").value.trim(), before = (await api("time")).checked;
   await api("time", { server });
@@ -2610,7 +2613,7 @@ $("ssh-switch").addEventListener("click", () => run($("ssh-switch"), async () =>
 }));
 
 // The certificate to trust: made, installed on this device, and only then used. The key of the next step is the filled one.
-// The frame is on the Network page, and in the wizard during the setup.
+// The frame is on the Certificate page, and in the wizard during the setup.
 const certHome = $("cert").parentElement;
 let certWizard = false;
 let certNow = {}, certGot = ""; // the sha1 of the one that was downloaded from this page
@@ -2619,6 +2622,7 @@ function showCertificate(state) {
   const { possible, used, new: made } = state, one = made || used, got = Boolean(one) && certGot === one.sha1;
   const day = (t) => new Date(t * 1000).toLocaleDateString(undefined, { dateStyle: "long" });
   $("cert").hidden = !possible;
+  $("cert-none").hidden = possible;
   $("cert-state").textContent = (used ? `✓ In use, for ${used.names.join(", ")}, until ${day(used.until)}. Make a new one before that day, or when the Pi gets another name.` : "Not in use yet.")
     + (!made ? (used ? "" : " Start with step 1.") : got ? " Install the file that you downloaded, then go on with step 3." : " The new certificate is ready: go on with step 2.");
   $("cert-state").className = used && used.until * 1000 < Date.now() + 60 * 864e5 ? "warning" : "";

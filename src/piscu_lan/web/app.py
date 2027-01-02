@@ -1171,7 +1171,7 @@ class WebApp:
         try:
             if do == "make":
                 if not clock.is_set():
-                    raise HttpError(409, "the clock of the Pi is not set yet, see Configuration, Radio and ports")
+                    raise HttpError(409, "the clock of the Pi is not set yet, see Configuration, Time (NTP)")
                 await asyncio.to_thread(tls.make_trusted, folder)
             elif do == "use":
                 self._tls.load_cert_chain(folder / tls.TRUSTED_NEW)  # for the next connections

@@ -40,6 +40,8 @@
   <nav id="subnav" class="tabs" aria-label="Configuration" hidden>
     <a href="#settings">Radio and ports</a>
     <a href="#network">Network</a>
+    <a href="#certificate">Certificate</a>
+    <a href="#time">Time (NTP)</a>
     <a href="#bluetooth">Bluetooth</a>
     <a href="#plugins">Plugins</a>
     <a href="#users">Users</a>
@@ -157,7 +159,7 @@
 
     <div data-step="4" hidden>
       <h1>A certificate, if you want</h1>
-      <p>You can skip this: everything works without it, and you can do it later under <b>Configuration</b>, <b>Network</b>.</p>
+      <p>You can skip this: everything works without it, and you can do it later under <b>Configuration</b>, <b>Certificate</b>.</p>
       <p id="w-cert-hotspot" class="warning" hidden>You are on the hotspot of the Pi. Do this later, when the Pi is on your own network: the certificate is made for
         the address that the Pi has there.</p>
       <div id="cert-wizard" class="frames"></div>
@@ -549,19 +551,6 @@
       <footer><button>Save</button><p id="saved" role="status"></p><p class="hint">Saving ends a running connection and starts again with the new settings.</p></footer>
     </form>
     <div class="frames">
-      <form id="time" class="frame wide">
-        <h2>Time</h2>
-        <div class="halves">
-        <div><dl id="time-facts"></dl></div>
-        <div>
-        <p id="time-state" role="status"></p>
-        <label>Time server of your own <input id="time-server" maxlength="253" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="none"></label>
-        <p class="hint">Not needed with internet. Without it, for example your router. The standard servers on the internet are used when it does not answer.</p>
-        <p id="time-hint" class="hint"></p>
-        <footer><button>Save</button><button type="button" id="time-device" class="plain">Use the time of this device</button></footer>
-        </div>
-        </div>
-      </form>
       <div class="frame wide">
         <h2>Start over</h2>
         <p>Back to the standard settings, and through the wizard again. All users and their passwords are removed.
@@ -643,6 +632,13 @@
           off if you do not need it.</p>
         <footer><button type="button" id="ssh-switch" class="plain"></button></footer>
       </div>
+    </div>
+  </section>
+
+  <section id="certificate" class="set" hidden>
+    <h1>Certificate</h1>
+    <p id="cert-none" class="warning" hidden>This web interface works without HTTPS here, so there is nothing to make a certificate for.</p>
+    <div class="frames">
       <div class="frame wide" id="cert">
         <h2>Without the browser's warning, and as an app</h2>
         <p>The Pi makes its certificate itself, so browsers warn about it and do not offer to install PiSCU-LAN as an app. If you want that, make a
@@ -670,6 +666,25 @@
         <p class="hint">The certificate can only be used for this Pi, not for other websites. Only Windows has been tried yet.</p>
         <footer><button type="button" id="app-install" hidden>Install PiSCU-LAN as an app</button></footer>
       </div>
+    </div>
+  </section>
+
+  <section id="time" class="set" hidden>
+    <h1>Time</h1>
+    <p>The Pi sets its clock over the network, from a time server (NTP). With internet there is nothing to do here.</p>
+    <div class="frames">
+      <div class="frame">
+        <h2>Clock of the Pi</h2>
+        <dl id="time-facts"></dl>
+        <p id="time-hint" class="hint"></p>
+        <footer><button type="button" id="time-device" class="plain">Use the time of this device</button><span id="time-set" class="said" role="status"></span></footer>
+      </div>
+      <form id="time-form" class="frame">
+        <h2>Time server (NTP)</h2>
+        <label>Time server of your own <input id="time-server" maxlength="253" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="none"></label>
+        <p class="hint">A name or an address, for example of your router. Leave it empty for the standard servers on the internet; those are also used when your own does not answer.</p>
+        <footer><button>Save</button><span id="time-state" class="said" role="status"></span></footer>
+      </form>
     </div>
   </section>
 

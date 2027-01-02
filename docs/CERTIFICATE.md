@@ -19,7 +19,7 @@ show where to click.
 
 ## 1. Make the certificate
 
-Open PiSCU-LAN, go to **Configuration**, **Network** and scroll to **Without the browser's warning, and as an app**. The same keys are in step 5 of
+Open PiSCU-LAN, go to **Configuration**, **Certificate**. The same keys are in step 5 of
 the wizard, when you set the Pi up.
 Choose **Make the certificate**.
 
@@ -78,7 +78,7 @@ Close **all** windows of the browser and open `https://piscu-lan.local`, or the 
 
 ## 6. Install the app, if you want it
 
-Go to **Configuration**, **Network** again and choose **Install PiSCU-LAN as an app**. The key is there only when the browser offers it.
+Go to **Configuration**, **Certificate** again and choose **Install PiSCU-LAN as an app**. The key is there only when the browser offers it.
 
 ![The key Install PiSCU-LAN as an app](images/certificate-app.png)
 

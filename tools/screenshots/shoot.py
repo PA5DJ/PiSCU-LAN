@@ -134,7 +134,7 @@ def shoot_certificate(page) -> None:
     login = {"username": ACCOUNT[0], "password": ACCOUNT[1]}
     assert page.evaluate("""async (login) => (await fetch("/api/login", {method: "POST",
         headers: {"Content-Type": "application/json"}, body: JSON.stringify(login)})).ok""", login)
-    page.goto(URL + "#network")
+    page.goto(URL + "#certificate")
     page.reload()
     page.get_by_text("Start with step 1").wait_for()
     picture("certificate-make.png", "#cert-make")
@@ -302,6 +302,11 @@ def shoot_all(page) -> None:
     page.evaluate("window.scrollTo(0, 264)")
     shot(page, "network-confirm.png", full=False)
     page.request.post(f"http://127.0.0.1:{PORT}/api/example/confirm", data={"seconds": 0})
+
+    page.goto(URL + "#time")
+    page.reload()  # without the question, which stays on every page until answered
+    page.get_by_text("Last check").wait_for()
+    shot(page, "time.png")
 
     page.goto(URL + "#bluetooth")
     page.reload()  # without the question, which stays on every page until answered

@@ -454,7 +454,7 @@ Captured with Yaesu's own software and a real SCU-LAN10 (December 2026, FTDX10, 
 but not with a self-signed certificate after clicking past the warning (measured January 2027). Do not advise to trust the Pi's certificate on a computer:
 it is a CA certificate, so whoever has the Pi's key could then pose as any website there.
 
-For that there is a second certificate (`tls.make_trusted`, Configuration > Network), only if the user asks for it. An authority with critical name constraints (the
+For that there is a second certificate (`tls.make_trusted`, Configuration > Certificate), only if the user asks for it. An authority with critical name constraints (the
 Pi's name, `.local` and its private addresses) signs one certificate for the Pi; its key is encrypted with a password that is never written and removed
 right after. So a stolen SD card gives the Pi's own key, not a way to make other certificates. Hence a renewal is a new authority, to be installed again. It lasts
 820 days, because Apple takes at most 825. `trusted-new.pem` is made first and becomes `trusted.pem` when the user has installed it. The ordinary `web.crt` stays and

@@ -100,7 +100,7 @@ With a cable and a router there is nothing to do: choose **Next**.
 
 This takes the browser's warning away, and Chrome and Edge can then install PiSCU-LAN as an app. It takes about five minutes: follow
 [the steps with pictures for each device](CERTIFICATE.md). Or choose **Skip**: everything works without it, and you can do it later under
-**Configuration**, **Network**. On the hotspot of the Pi, do it later: the certificate is made for the address on your own network.
+**Configuration**, **Certificate**. On the hotspot of the Pi, do it later: the certificate is made for the address on your own network.
 
 ### Step 6: Finish
 
@@ -365,7 +365,7 @@ and the log since the start; older lines are under [Logs](#logs). **Restart the 
 
 ### Configuration
 
-Under the gear. All settings, each on its own tab: **Radio and ports**, **Network**, **Bluetooth**, **Plugins**, **Users** and **Update**.
+Under the gear. All settings, each on its own tab: **Radio and ports**, **Network**, **Certificate**, **Time (NTP)**, **Bluetooth**, **Plugins**, **Users** and **Update**.
 
 #### Radio and ports
 
@@ -377,8 +377,6 @@ Under the gear. All settings, each on its own tab: **Radio and ports**, **Networ
   same on every Pi.
 - **UDP ports:** control, CAT, audio and scope each have their own port. Change them only if you must, and
   enter the same ports in the remote software.
-- **Time:** the Pi's clock and where it got the time. With internet there is nothing to do. Without it, fill in a time server of your own, or
-  choose **Use the time of this device**. FT8 and FT4 need the time right within a second.
 - **Start over:** **Reset to defaults** puts back the standard settings, removes all users and opens the
   wizard again in this browser. The radio cannot be used until the wizard is finished. The network settings,
   the time server, Bluetooth pairings and the address of the web interface stay. Note the setup code it shows: you need it if
@@ -396,11 +394,24 @@ interface can be reached, at <http://10.42.0.1>. The password is `pisculan`, unl
 `piscu-lan-hotspot.txt` on the SD card's `bootfs` partition gives another one. It goes away when there is a network
 again. With saved Wi-Fi networks, and nobody on the hotspot, it goes away for a moment every few minutes to try them.
 
+After a change of address this question stays in view until you answer it:
+
+![The question whether to keep the new network settings](images/network-confirm.png)
+
+Choose **Keep the new settings** within 3 minutes. If you do not, or if the new address does not work, the old
+settings come back by themselves.
+
+**Log in with SSH** switches SSH on or off, for a terminal on the Pi (`ssh pi@piscu-lan.local`). If the user
+`pi` has no password yet (as in Raspberry Pi OS), it gets the password `pisculan`, which must be changed at the
+first login.
+
+#### Certificate
+
 ##### Without the browser's warning, and as an app
 
 The Pi makes its certificate itself, so a browser warns about it and does not offer to install PiSCU-LAN as an app. You can leave that as it is:
 everything works. If you want it otherwise, follow **[the steps with pictures for each device](CERTIFICATE.md)**. In short, go to **Configuration**,
-**Network** and, in this order:
+**Certificate** and, in this order:
 
 1. Choose **Make the certificate**. The page shows when it was made. Nothing else changes yet.
 2. Choose **Download the certificate** and install it on each computer or phone that you use. The page tells how, for Windows, Mac, iPhone, iPad and
@@ -416,16 +427,12 @@ Chrome and Edge then offer to install the app: with the key **Install PiSCU-LAN 
 - To undo it on Windows: open **Manage user certificates**, **Trusted Root Certification Authorities**, **Certificates**, and delete
   **PiSCU-LAN** with the name of your Pi.
 
-After a change of address this question stays in view until you answer it:
+#### Time (NTP)
 
-![The question whether to keep the new network settings](images/network-confirm.png)
+![The clock of the Pi, and the time server](images/time.png)
 
-Choose **Keep the new settings** within 3 minutes. If you do not, or if the new address does not work, the old
-settings come back by themselves.
-
-**Log in with SSH** switches SSH on or off, for a terminal on the Pi (`ssh pi@piscu-lan.local`). If the user
-`pi` has no password yet (as in Raspberry Pi OS), it gets the password `pisculan`, which must be changed at the
-first login.
+The Pi's clock and where it got the time. With internet there is nothing to do. Without it, fill in a time server (NTP) of your own, for example your
+router, or choose **Use the time of this device**. FT8 and FT4 need the time right within a second.
 
 #### Bluetooth
 
@@ -522,7 +529,7 @@ curl -fsSL https://raw.githubusercontent.com/PA5DJ/PiSCU-LAN/main/deploy/install
 | The microphone does not open | Open the page with `https://`, and allow the microphone when the browser asks |
 | No **FT8 / FT4** in the menu | It needs a Pi 4 or later |
 | FT8 says that the decoder is not installed | Connect the Pi to the internet and run the update again |
-| FT8 decodes nothing | Check the time under **Configuration**, **Radio and ports**, and that the radio is in DATA-U |
+| FT8 decodes nothing | Check the time under **Configuration**, **Time (NTP)**, and that the radio is in DATA-U |
 | FT8 transmits without power | Press **Set DATA MOD to USB** if the page shows it, and turn **TX audio** up |
 | QSOs are not uploaded | The logbook page and **Logs**, **Uploads** say why |
 | The database server refuses the login | The account must be allowed to log in from the Pi's address, not only from your computer's |
