@@ -272,6 +272,8 @@ def test_a_potentiometer_that_jumps_a_degree(tmp_path, plugged):
 
 
 def test_a_key_stops_at_the_sector(tmp_path, plugged):
+    plugged.rotor.speed = 50  # or a busy computer lets it go on for the 10 degrees between
+
     async def test(r):
         await r.turn("cw", "a")
         while r.doing:
@@ -484,3 +486,30 @@ def test_kept_over_a_restart(tmp_path, plugged):
     r = Rotator(tmp_path / "rotator.json", None)
     r.start()
     assert r.settings.on and r._task is None
+
+
+def test_it_ends_while_it_stops_an_unplugged_rotator(tmp_path, plugged, monkeypatch):
+    """The end of the program came just while a rotator that was pulled out was being stopped; it was missed, and the program never ended."""
+
+    async def test(r):
+        halt, halting = r.halt, asyncio.Event()
+
+        async def slow(note=""):
+            halting.set()
+            await asyncio.sleep(0.05)
+            await halt(note)
+
+        monkeypatch.setattr(r, "halt", slow)
+        await r.turn("cw", "a")
+
+        def gone(*_):
+            raise OSError("gone")
+
+        monkeypatch.setattr(plugged.rotor, "read", gone)
+        await asyncio.wait_for(halting.wait(), 2)
+        task = r._task
+        ending = asyncio.ensure_future(r.stop())
+        await asyncio.wait([ending], timeout=1)
+        assert task.done()
+
+    with_rotator(tmp_path, test)

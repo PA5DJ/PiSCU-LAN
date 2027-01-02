@@ -30,3 +30,4 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+faulthandler_timeout = 120 # a test that hangs: show where

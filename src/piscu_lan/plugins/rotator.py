@@ -276,11 +276,24 @@ class Rotator:
             self.connected = False
             if minding is not None:
                 minding.cancel()
-            with contextlib.suppress(PluginError, asyncio.CancelledError):
+            try:
                 if self.doing:
-                    await self.halt("")
-            self._port = None
-            await asyncio.to_thread(port.close)
+                    await self._halt_to_the_end()
+            finally:
+                self._port = None
+                await asyncio.to_thread(port.close)
+
+    async def _halt_to_the_end(self) -> None:
+        """Stops it, also when this program ends meanwhile; that is only passed on afterwards, never forgotten."""
+        halting = asyncio.ensure_future(self.halt(""))
+        try:
+            await asyncio.shield(halting)
+        except PluginError:
+            pass  # it is in the log
+        except asyncio.CancelledError:
+            with contextlib.suppress(PluginError):
+                await halting
+            raise
 
     async def _ask(self, port: gs232.Port) -> bool:
         try:

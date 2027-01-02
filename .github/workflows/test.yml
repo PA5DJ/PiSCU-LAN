@@ -10,6 +10,7 @@ permissions:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 20 # one that hung went on for an hour
     strategy:
       matrix:
         python: ["3.11", "3.13"] # Raspberry Pi OS 12 and 13
