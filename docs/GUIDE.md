@@ -262,7 +262,7 @@ The panel needs a [logbook](#logbook).
 Switch it on under **Configuration**, [**Plugins**](#plugins). A trial, for a Pi 4 or later. The Pi decodes and makes the signals itself, so you need no WSJT-X and the sound need not be good
 enough to reach your browser. It looks and works much like WSJT-X. Drag the bar under the waterfall for a higher or lower one; double-click it for the standard height.
 **Callsigns in waterfall** puts the callsign of each decoded station along its signal, in the colours of the lists. On a computer **VERTICAL** puts the waterfall upright at the
-left, with the frequency from top to bottom and the newest at the left; then the bar beside it makes it wider. The browser keeps all three.
+left (**L**), then at the right (**R**), and then horizontal again. Upright it has the frequency from top to bottom and the newest at the left; then the bar beside it makes it wider. The browser keeps all three.
 
 ![FT8 with the waterfall at the left and the callsigns in it](images/digi-vertical.png)
 

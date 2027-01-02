@@ -103,7 +103,7 @@ function digiTick() {
 
 // ------------------------------------------------------------- the waterfall
 
-// It lies above everything with the newest row at the top, or on a desktop it stands at the left with the newest at the left: then the
+// It lies above everything with the newest row at the top, or on a desktop it stands at the left or the right, with the newest at the left: then the
 // frequency goes from top to bottom. All is drawn as if it lies; standing, x and y are swapped.
 const FALL_WIDE = matchMedia("(min-width: 1181px)"); // as in the CSS
 const FALL_DEEP = 640, FALL_LONG = 1152, FALL_LOW = 80; // px: what there is to see, the frequencies, and the least that is shown
@@ -126,10 +126,13 @@ function fallSet(size, keep = true) {
   if (keep) fallKept(kept, px);
 }
 
+const FALL_SIDES = ["", "L", "R"]; // lying, and standing at the left or the right: the key goes from one to the next
+const fallSide = () => { const kept = fallKept("digi-tall"); return FALL_SIDES.includes(kept) ? kept : ""; };
 function fallWay() {
-  const tall = FALL_WIDE.matches && fallKept("digi-tall") === "1", key = $("digi-tall"), canvas = $("digi-water");
-  key.classList.toggle("on", tall);
-  key.setAttribute("aria-pressed", tall);
+  const side = fallSide(), tall = FALL_WIDE.matches && side !== "", key = $("digi-tall"), canvas = $("digi-water");
+  key.classList.toggle("on", side !== "");
+  key.textContent = `VERTICAL ${side}`.trim();
+  key.setAttribute("aria-label", `Waterfall: ${{ L: "upright at the left", R: "upright at the right" }[side] ?? "horizontal"}`);
   if (tall !== fallTall) {
     fallTall = tall;
     const old = Object.assign(document.createElement("canvas"), { width: canvas.width, height: canvas.height });
@@ -141,6 +144,7 @@ function fallWay() {
     c.resetTransform();
   }
   $("digi").classList.toggle("tall", tall);
+  $("digi").classList.toggle("right", tall && side === "R");
   $("digi-grip").setAttribute("aria-orientation", tall ? "vertical" : "horizontal");
   fallSet(Number(fallKept(fallSizes()[1])), false);
   digiScale();
@@ -148,7 +152,8 @@ function fallWay() {
 }
 
 addEventListener("DOMContentLoaded", () => {
-  const grip = $("digi-grip"), at = (event) => (fallTall ? event.pageX : event.pageY);
+  const grip = $("digi-grip"), way = () => (fallTall && fallSide() === "R" ? -1 : 1); // at the right it grows to the left
+  const at = (event) => (fallTall ? event.pageX * way() : event.pageY);
   let from = null; // { at, size }: where the drag began
   grip.onpointerdown = (event) => {
     if (event.button) return;
@@ -159,12 +164,12 @@ addEventListener("DOMContentLoaded", () => {
   grip.onpointerup = grip.onpointercancel = () => { if (from) fallSet(fallSeen()); from = null; };
   grip.ondblclick = () => fallSet(null);
   grip.onkeydown = (event) => {
-    const step = { ArrowDown: 20, ArrowUp: -20, ArrowRight: 20, ArrowLeft: -20 }[event.key];
+    const step = { ArrowDown: 20, ArrowUp: -20, ArrowRight: 20 * way(), ArrowLeft: -20 * way() }[event.key];
     if (!step) return;
     event.preventDefault();
     fallSet(fallSeen() + step);
   };
-  $("digi-tall").onclick = () => { fallKept("digi-tall", fallTall ? "" : "1"); fallWay(); };
+  $("digi-tall").onclick = () => { fallKept("digi-tall", FALL_SIDES[(FALL_SIDES.indexOf(fallSide()) + 1) % FALL_SIDES.length]); fallWay(); };
   FALL_WIDE.addEventListener("change", fallWay);
   const names = $("digi-names"), show = () => $("digi-fall").classList.toggle("named", names.checked);
   names.checked = fallKept("digi-names") === "1";

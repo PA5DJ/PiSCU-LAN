@@ -38,13 +38,19 @@
 #digi-marks .time { left: 0; padding: 0 3px; }
 #digi-marks .who { left: var(--hz); padding: 3px 0; font-weight: 700; writing-mode: vertical-rl; transform: translateX(-50%); }
 .digi-fall:not(.named) .who { display: none; }
-/* On a desktop it can stand at the left. */
+/* On a desktop it can stand at the left or the right. */
+#digi-tall { min-width: 116px; } /* as wide with L and R */
 @media (max-width: 1180px) { #digi-tall { display: none; } }
 #digi.tall:not([hidden]) { display: grid; grid-template-columns: auto 16px minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; }
 #digi.tall > * { grid-column: 3; }
 #digi.tall > .rc-control { grid-column: 1 / -1; }
 #digi.tall > .digi-fall { grid-area: 2 / 1 / span 3; position: sticky; top: 8px; align-self: start; display: flex; width: calc(50px + var(--fall-wide, 300px)); height: max(460px, calc(100vh - 170px)); }
 #digi.tall > .scope-grip { grid-area: 2 / 2 / span 3; position: sticky; top: 8px; align-self: start; width: 16px; height: max(460px, calc(100vh - 170px)); cursor: ew-resize; }
+#digi.tall.right { grid-template-columns: minmax(0, 1fr) 16px auto; }
+#digi.tall.right > * { grid-column: 1; }
+#digi.tall.right > .rc-control { grid-column: 1 / -1; }
+#digi.tall.right > .digi-fall { grid-column: 3; }
+#digi.tall.right > .scope-grip { grid-column: 2; }
 .tall > .scope-grip::before { width: 4px; height: 56px; }
 .tall #digi-scale { flex: none; width: 48px; height: 100%; }
 .tall #digi-water { flex: none; width: 640px; height: 100%; }

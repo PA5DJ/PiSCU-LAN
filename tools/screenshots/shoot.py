@@ -193,6 +193,7 @@ def shoot_log(page) -> None:
     page.evaluate("scrollTo(0, 0)")
     shot(page, "digi-vertical.png", full=False)
     page.locator("#digi-tall").click()
+    page.locator("#digi-tall").click()  # past the right, to horizontal
     page.locator("#digi-names").uncheck()
     page.set_viewport_size({"width": 1280, "height": 800})
     page.locator("#digi-halt").click()
