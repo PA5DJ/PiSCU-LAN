@@ -1,6 +1,6 @@
 # Plan: plugin Rotator control, met VOACAP-kaart
 
-Status: plan van 2 januari 2027. Nog niets gebouwd. Gelezen: PathFinder (firmware 1.4, Linux-server, Windows- en Android-app) en ShackAssistant (`PLAN-VOACAP.md`
+Status: plan van 2 januari 2027. **Fase 1 is gebouwd** en alleen getest met een nagemaakte interface, nog niet met een echte rotor. Gelezen: PathFinder (firmware 1.4, Linux-server, Windows- en Android-app) en ShackAssistant (`PLAN-VOACAP.md`
 en `Helpers/Voacap`). Er is niets uitgevoerd en geen rotor aangestuurd. Wat een schatting is, staat erbij.
 
 ## 1. Kort
@@ -41,7 +41,7 @@ stuurt geen nieuw draaicommando.
 - **Dodemansknop** bij links/rechts/op/neer: draait zolang je de toets vasthoudt. Loslaten, een verborgen pagina of een weggevallen verbinding geeft een stop, zoals bij PTT.
 - "Ga naar" mag doorlopen als je de pagina sluit; de interface stopt zelf op de ingestelde stand.
 - **Bewaking:** verandert de stand een aantal seconden niet terwijl hij hoort te draaien, dan stop en een melding (rem, kabel of potmeter).
-- Instelbare grenzen: laagste en hoogste azimut, en verboden sectoren (bijvoorbeeld een mast in de weg).
+- Instelbaar: een sector waar hij niet in of doorheen draait (bijvoorbeeld een mast in de weg).
 - De poort van de radio wordt nooit aangeboden of geopend. Dat regelt `plugins/bcd.py` al; dezelfde keuzelijst wordt gebruikt.
 - De rotor draait niet vanzelf mee. Alleen jij laat hem draaien. Draaien tijdens zenden mag, want dat is bij een rotor gewoon; een vinkje kan het verbieden.
 
@@ -86,8 +86,8 @@ omgezette deel komt wel openbaar te staan; de eigen toevoegingen van ShackAssist
 
 De huidige pluginlaag is gemaakt voor antenneschakelaars: poort A/B, banden, "niets schakelen tijdens zenden". Een rotor past daar niet in.
 
-- `plugins/base.py` en `manager.py` splitsen: een algemeen deel (aan/uit, verbinden, opnieuw proberen, log, instellingen) en een deel voor schakelaars.
-  De Genius en Meister mogen daar niets van merken; hun tests blijven gelijk.
+- De rotor staat daarom los van `plugins/manager.py`, met een eigen instellingenbestand. Aan de code van de Genius en Meister is niets veranderd. Alleen de lijst
+  onder Configuration, Plugins is gedeeld.
 - Nieuw: `plugins/gs232.py` (protocol, kent geen web), `plugins/rotator.py` (grenzen, bewaking, dodemansknop), `static/rotator.js`, en later `native/piscu-voacap.c`.
 - Protocol en besturing los van elkaar, zodat er later andere typen bij kunnen.
 
@@ -115,6 +115,7 @@ Elke fase krijgt zijn eigen tests, handleiding en commit.
 
 ## 9. Nog niet zeker
 
-- Een echte Yaesu GS-232A/B is niet getest; de commando's komen uit PathFinder's firmware en apps. Voor fase 1 leg ik ze naast de handleiding van Yaesu.
+- Een echte Yaesu GS-232A/B is niet getest. `C2`, `M`, `W`, `A`, `E`, `S` en de antwoorden van de **A** kloppen met de
+  [handleiding van de GS-232A](https://www.qsl.net/on7eq/pdf/GS232A.pdf). De vorm van de **B** komt uit PathFinder; de handleiding daarvan was niet te openen.
 - De rekentijden op de Pi zijn schattingen tot fase 3 gemeten is.
 - Sommige interfaces op basis van een Arduino herstarten als de poort opengaat. De plugin wacht daarop en houdt de poort open.

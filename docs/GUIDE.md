@@ -446,12 +446,13 @@ new device** and compare the codes.
 
 ![The plugins, each with its switch](images/plugins.png)
 
-Extras that come with PiSCU-LAN, off until you switch them on. Plugins of others cannot be loaded. There are two, for an antenna switch:
+Extras that come with PiSCU-LAN, off until you switch them on. Plugins of others cannot be loaded. Two are for an antenna switch, and one is for a [rotator](#rotator):
 
 - **Antenna Genius**, of 4O3A.
 - **Antenna Meister**, of PA5DJ.
+- **Rotator**, with a Yaesu GS-232 interface.
 
-Each has a row with a switch, what it does now, and the **Settings of the connection**. Choose **Search** there, and then the switch it found; or type its address. Tick
+An antenna switch has a row with a switch, what it does now, and the **Settings of the connection**. Choose **Search** there, and then the switch it found; or type its address. Tick
 **It asks for a password** if the switch has one, choose the port that this radio is on, and **Save**. A plugin that is on has its own page, in the menu at the top and
 on the home page. Going there does not end rig control.
 
@@ -487,6 +488,29 @@ microphone or a key. And in AUTOMATIC the Antenna Meister also switches by itsel
 
 Do not let Station Manager switch the same port automatically at the same time. The password goes over your network unencrypted, because the switches know
 nothing else: do not use one that you use elsewhere. An Antenna Meister takes four programs at the same time; PiSCU-LAN is one of them.
+
+##### Rotator
+
+![The page of the rotator, while it turns](images/plugin-rotator.png)
+
+For a rotator interface that speaks Yaesu's **GS-232A or GS-232B**, such as PathFinder. Plug it into a USB port of the Pi. Then, under **Configuration**, **Plugins**:
+
+1. Open the settings at **Rotator** and choose its **serial port**. The port of the radio is not in the list.
+2. Choose the **speed** and **range** that are set in the interface, usually 9600 baud. For a range of 360° also say where the **end stop** is.
+3. Tick **It also has elevation** if it has. **Stay out of a sector** is for a mast or something else in the way.
+4. Switch it on, and choose **Save**.
+
+On its page:
+
+- **Turn** goes to the azimuth that you type. It goes on when you close the page. With 450° it takes the shortest way through the overlap.
+- **Left** and **Right** turn as long as you hold them, with the mouse, a finger, or the space bar. They also stop when the page loses its connection with the Pi, after about a second.
+- **STOP** always works, also while something else is going on. Without a connection with the rotator it cannot: use its own control box then.
+
+PiSCU-LAN stops the rotator by itself when it does not move for 12 seconds though it should, when it comes near the sector to stay out of, and when the connection ends. When the rotator does not
+say where it is, the last direction turns grey and nothing new starts. The rotator never turns by itself, and it can turn while you transmit, unless you tick **Do not start turning while
+the radio transmits**.
+
+These are no replacement for the end stops of the rotator itself: a command of another program, or the keys on the control box, are not checked. First try it where you can see the antenna.
 
 #### Users
 

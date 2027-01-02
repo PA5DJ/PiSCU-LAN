@@ -35,7 +35,7 @@ from ..hotspot import ADDRESS, INTERVAL, Hotspot
 from ..network import Network, NetworkError, addresses
 from ..protocol.messages import SCOPE_HIDDEN, SCOPE_LAYOUTS, SCOPE_ROW_LEN, ScopeRange, scope_af, scope_range, scope_vfo
 from ..plugins import KINDS as PLUGINS
-from ..plugins import PluginError, Plugins
+from ..plugins import PluginError, Plugins, Rotator
 from ..probe import probe_radio
 from ..quietlog import NoRepeats
 from ..server.udp import ScuLanServer
@@ -95,6 +95,7 @@ STATIC = {
     "/logs.js": ("logs.js", "text/javascript; charset=utf-8"),
     "/logbook.js": ("logbook.js", "text/javascript; charset=utf-8"),
     "/plugins.js": ("plugins.js", "text/javascript; charset=utf-8"),
+    "/rotator.js": ("rotator.js", "text/javascript; charset=utf-8"),
     "/plugins.css": ("plugins.css", "text/css; charset=utf-8"),
     "/microphone.js": ("microphone.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
@@ -227,6 +228,7 @@ class WebApp:
         self.digi = Digi(lambda: self.server, hub=self.audio, rig=self._dial, log_=self.logbook, kept=folder / "digi.json", look_up=self.qrz.look_up)
         self.rig.on_yield = self.digi.give_way
         self.plugins = Plugins(folder / "plugins.json", PLUGINS, self.rig.on_air, self.rig.frequency, lambda: self.config.radio.port)
+        self.rotator = Rotator(folder / "rotator.json", self.rig.on_air, lambda: self.config.radio.port)
 
     @property
     def new(self) -> bool:
@@ -275,6 +277,7 @@ class WebApp:
         else:
             await self._start_server()
         self.plugins.start()
+        self.rotator.start()
         self._watching = asyncio.create_task(self._watch_updates(), name="update-check")
         self._hotspotting = asyncio.create_task(self._watch_network(), name="hotspot")
 
@@ -319,6 +322,7 @@ class WebApp:
         for ws in list(self.sockets):
             await ws.close(1001)
         await self.digi.close()
+        await self.rotator.stop()
         await self.plugins.stop()
         await asyncio.to_thread(self.logbook.close)
         await self._stop_server()
@@ -415,7 +419,7 @@ class WebApp:
         state["hotspot"] = self.hotspot.active
         if login:
             state["digi"] = self.digi.supported
-            state["plugins"] = self.plugins.active()
+            state["plugins"] = self.plugins.active() + self.rotator.active()
         return Response.json(state | ({"setup": self.setup} if self.new else {}))
 
     def update_waits(self) -> bool:
@@ -960,14 +964,14 @@ class WebApp:
     # --------------------------------------------------------------- plugins
 
     async def get_plugins(self, request: Request) -> Response:
-        return Response.json({"plugins": self.plugins.known()})
+        return Response.json({"plugins": [*self.plugins.known(), await self.rotator.known()]})
 
     async def set_plugin(self, request: Request) -> Response:
         form = request.json()
         if form.get("password") and self.https is not None and not request.secure:
             raise HttpError(403, "over HTTPS only")
         try:
-            await self.plugins.change(form.get("plugin"), form)
+            await (self.rotator.change(form) if form.get("plugin") == self.rotator.key else self.plugins.change(form.get("plugin"), form))
         except PluginError as exc:
             raise HttpError(400, str(exc)) from None
         except OSError as exc:
@@ -1010,6 +1014,14 @@ class WebApp:
         """Settings in the switch itself: first asked without "confirm", and then again with what the answer said."""
         form = request.json()
         return Response.json(await self._plugin(self.plugins.write(form.get("plugin"), form.get("part"), form.get("values"), form.get("confirm"))))
+
+    async def rotator_panel(self, request: Request) -> Response:
+        return Response.json(self.rotator.panel(request.json().get("after")))
+
+    async def rotator_act(self, request: Request) -> Response:
+        form = request.json()
+        await self._plugin(self.rotator.act(form.get("do"), form))
+        return Response.json(self.rotator.panel(form.get("after")))
 
     # --------------------------------------------------------------- network
 
@@ -1306,6 +1318,7 @@ class WebApp:
             await asyncio.to_thread(self.servers.forget)
             await asyncio.to_thread(self.uploads.forget)
             await self.plugins.forget()
+            await self.rotator.forget()
             await asyncio.to_thread(self.logs.clear)
         log.warning("settings reset to the defaults by %s: the wizard is open, setup code %s", user or "the wizard", code)
         return Response.json({"code": code})
@@ -1349,6 +1362,8 @@ class WebApp:
         ("POST", "/api/plugins/config"): ("plugin_config", False),
         ("POST", "/api/plugins/options"): ("plugin_options", False),
         ("POST", "/api/plugins/write"): ("plugin_write", False),
+        ("POST", "/api/rotator"): ("rotator_panel", False),
+        ("POST", "/api/rotator/do"): ("rotator_act", False),
         ("GET", "/api/network"): ("get_network", False),
         ("GET", "/api/network/confirm"): ("network_confirm", False),
         ("POST", "/api/network/keep"): ("network_keep", False),

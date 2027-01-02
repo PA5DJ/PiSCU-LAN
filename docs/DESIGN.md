@@ -490,6 +490,20 @@ a plugin. Settings are in `plugins.json` in the state folder, so an update keeps
 - Tested against fake switches (`tests/fake_switch.py`): the Meister after its firmware 2.4, the Genius after the documentation and Station Manager, and a fake serial port.
   With a real Meister following, the antenna keys, SWAP and writing the antennas were tried; its failsafe and a slave, the Genius and the BCD controller not yet.
 
+#### Rotator
+
+`rotator.py` is no `Plugin` and does not go through `Plugins`: that one thinks in ports, bands and a radio to follow. It has its own task, `rotator.json` and routes (`/api/rotator`), and only its row
+on the page Plugins is shared. `gs232.py` is the protocol, and knows nothing of the web.
+
+- Writing and reading the serial port have locks of their own, so a stop goes out while an answer is awaited. All writing is done by one thread, in the order given; a stop raises `_orders`, and a
+  command with an older number is dropped instead of sent.
+- A key has a number of its own for each press. The page repeats it every 0.3 s and the Pi stops after 1 s without. A start that arrives after its own end is ignored.
+- What turns already gets `S` before anything else. PathFinder's firmware 1.4 takes `L` while it turns left, or a target the other way, for a stop. It has no time limit on `L` and `R` either.
+- `C` and `C2` are understood in the form of an A and of a B, so there is no setting for it. No answer is not 0 degrees, as in PathFinder's Linux server.
+- The way to a heading is known from the range and the end stop: interfaces go straight from the number they are at to the number asked for. So the sector to stay out of is checked over the whole way.
+  An interface that has an overlap but counts from 0 again in it cannot be checked there.
+- Tested against `tests/fake_rotor.py`, which behaves as PathFinder's firmware. Not yet with a real interface or rotator.
+
 ### Not built
 
 - Read-only SD card. The overlay file system of `raspi-config` would also throw away the settings

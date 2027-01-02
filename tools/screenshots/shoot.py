@@ -217,7 +217,7 @@ def shoot_log(page) -> None:
 
 
 def shoot_plugins(page) -> None:
-    """The list of plugins, and the page of an antenna switch."""
+    """The list of plugins, the page of an antenna switch, and that of the rotator."""
     start_control(page, 1080, 800, wait=0)
     page.goto(URL + "#meister")
     page.locator("#meister .pl-state", has_text="Antenna OK").wait_for()
@@ -227,6 +227,13 @@ def shoot_plugins(page) -> None:
     page.locator("#meister .pl-parts button", has_text="Antennas").click()
     page.locator("#meister .pl-masks").wait_for()
     shot(page, "plugin-antennas.png")
+    page.goto(URL + "#rotator")
+    page.locator("#rotator .pl-link.good").wait_for()
+    page.locator("#rotator .rot-to input").first.fill("120")
+    page.locator("#rotator .rot-to button").click()
+    page.wait_for_timeout(2500)
+    shot(page, "plugin-rotator.png")
+    page.locator("#rotator .rot-stop").click()
     page.locator("#rc-start").evaluate("(key) => key.click()")  # leaving the radio's pages asks otherwise
     page.wait_for_timeout(1000)
     page.goto(URL + "#plugins")
