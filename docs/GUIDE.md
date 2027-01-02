@@ -455,7 +455,7 @@ The page works as Station Manager:
 - **Control.** The connection, the frequency of the radio, the state of the antenna, and the two ports with their antennas. The port of this radio is orange and the
   antenna in use blue, or red when it is the failsafe antenna. In **AUTOMATIC** the antenna follows the radio, also without a web page open. Press it for **MANUAL** and choose the
   antenna yourself; pressing the one in use switches it off. Press the other PORT when this radio is on that one.
-- **SWAP A↔B** (Antenna Meister) changes the antennas of the two ports over and puts both on MANUAL. It also moves the radio on the other port.
+- **SWAP A↔B** (Antenna Meister) changes the antennas of the two ports over and puts both on MANUAL, so the radio on the other port too. It asks first. Switch AUTOMATIC on again for each port afterwards.
 - **Settings.** The name, bands and antennas, and for the Antenna Meister the band outputs, a slave and the failsafe; for the Antenna Genius the in-band port and band protection.
   These are in the switch itself. So PiSCU-LAN first shows what will change, and only writes it when you agree.
 

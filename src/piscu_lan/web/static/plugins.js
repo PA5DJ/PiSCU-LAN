@@ -211,7 +211,10 @@ function plControl(page) {
   says.setAttribute("role", "status");
   note.setAttribute("role", "alert");
   auto.onclick = () => plDo(page, auto, "auto", !page.now.auto);
-  swap.onclick = () => plDo(page, swap, "swap");
+  swap.onclick = async () => {
+    if (await plConfirm("Swap the antennas?", ["PORT A and PORT B change antennas.", "Both ports go to MANUAL."],
+      "The other port goes to MANUAL too: its antenna no longer follows its radio until AUTOMATIC is switched on again for that port.", "Swap")) plDo(page, swap, "swap");
+  };
   page.body.control.append(
     rcEl("div", { className: "pl-side" }, link.frame, box.frame,
       rcEl("div", { className: "frame" }, rcEl("h2", { textContent: "Frequency of the radio" }), hz),
