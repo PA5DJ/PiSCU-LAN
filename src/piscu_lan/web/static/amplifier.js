@@ -1,4 +1,4 @@
-// The page of the SPE Expert amplifier, and its settings on the page Plugins.
+// The page of an amplifier, the strip with the same under Rig control, and the settings of the SPE Expert on the page Plugins.
 // Uses app.js: $, api, run, rcEl, showError; and plugins.js: plPages, plLog, plLines, plHint, plChoice, pluginShown.
 
 function amplifierForm(p) {
@@ -25,18 +25,16 @@ const AMP_METERS = [ // key, label, top, where red begins, text
   ["volts", "Voltage", 60, 1, (v) => `${v.toFixed(1)} V`], ["amps", "Current", 50, 1, (v) => `${v.toFixed(1)} A`], ["heat", "Temperature", 90, 0.8, (v) => `${v}°`],
 ];
 
-function amplifierPage(key, title) {
-  const page = plPages[key] = { key, title, body: { control: rcEl("div", { className: "amp" }), log: rcEl("details", { className: "rot-log" }, rcEl("summary", { textContent: "Log" })) },
-    lines: [], last: 0, kinds: new Set(["tx", "rx", "info", "error"]), peak: 0, peakAt: 0 };
-  page.body.log.ontoggle = () => plLines(page);
-  plLog(page);
+// What one reads and operates. ``page``: {key, last, ...}; the plugin answers at /api/<key> and /api/<key>/do. Any plugin that says it is
+// of the kind "amplifier" and answers in the same form (see "panel" in plugins/amplifier.py) gets the same.
+function ampControl(page, className = "") {
   const c = page.control = { meters: {}, keys: {} };
-  const key_ = (what, text, more = {}, className = "") => {
+  const key_ = (what, text, more = {}) => {
     const b = rcEl("button", { type: "button", className, textContent: text });
-    b.onclick = () => run(b, async () => ampShow(page, await api("amplifier/do", { do: what, after: page.last, ...more }))).then(() => ampKeys(page));
+    b.onclick = () => run(b, async () => ampShow(page, await api(`${page.key}/do`, { do: what, after: page.last, ...more }))).then(() => ampKeys(page));
     return b;
   };
-  c.name = rcEl("span", { textContent: "Amplifier" });
+  c.name = rcEl("span", { className: "amp-name", textContent: page.title });
   c.link = rcEl("span", { className: "rot-link" });
   c.link.setAttribute("role", "status");
   c.operate = key_("operate", "OPERATE", { value: true });
@@ -44,11 +42,12 @@ function amplifierPage(key, title) {
   c.air = rcEl("output", { className: "amp-air" });
   c.says = rcEl("p", { className: "amp-says" });
   c.says.setAttribute("role", "alert");
-  const meters = AMP_METERS.map(([name, label]) => {
+  c.metersBox = rcEl("div", { className: "amp-meters" }, ...AMP_METERS.map(([name, label]) => {
     const value = rcEl("output"), bar = rcEl("i"), box = rcEl("div", { className: `amp-meter${name === "watts" ? " amp-power" : ""}` }, rcEl("span", { textContent: label }), value, rcEl("div", { className: "amp-bar" }, bar));
     c.meters[name] = { value, bar, box };
     return box;
-  });
+  }));
+  c.mode = rcEl("div", { className: "amp-mode" }, c.standby, c.operate);
   const row = (label, name, ...keys) => {
     const value = rcEl("output");
     c.keys[name] = { value, keys };
@@ -59,14 +58,81 @@ function amplifierPage(key, title) {
     b.setAttribute("aria-label", label);
     return b;
   };
+  c.rows = [row("Power level", "level", key_("power", "Next")), row("Antenna", "antenna", key_("antenna", "Next")), row("Input", "input", key_("input", "Next")),
+    row("Band", "band", band("band-", "◀", "Band down"), band("band+", "▶", "Band up")), row("Tuner", "tuner", key_("tune", "TUNE"))];
+  return c;
+}
+
+const ampNew = (key, title) => ({ key, title, lines: [], last: 0, kinds: new Set(["tx", "rx", "info", "error"]), peak: 0, peakAt: 0 });
+
+function amplifierPage(key, title) {
+  const page = plPages[key] = Object.assign(ampNew(key, title), { body: { control: rcEl("div", { className: "amp" }), log: rcEl("details", { className: "rot-log" }, rcEl("summary", { textContent: "Log" })) } });
+  page.body.log.ontoggle = () => plLines(page);
+  plLog(page);
+  const c = ampControl(page);
   page.body.control.append(
     rcEl("div", { className: "frame amp-main" },
-      rcEl("h2", {}, c.name, c.link, rcEl("a", { href: "#plugins", textContent: "Settings", onclick: () => { pluginShown = key; } })),
-      c.says, rcEl("div", { className: "amp-meters" }, ...meters)),
-    rcEl("div", { className: "frame amp-keys" }, rcEl("h2", {}, "Operation", c.air), rcEl("div", { className: "amp-mode" }, c.standby, c.operate),
-      row("Power level", "level", key_("power", "Next")), row("Antenna", "antenna", key_("antenna", "Next")), row("Input", "input", key_("input", "Next")),
-      row("Band", "band", band("band-", "◀", "Band down"), band("band+", "▶", "Band up")), row("Tuner", "tuner", key_("tune", "TUNE"))));
+      rcEl("h2", {}, c.name, c.link, rcEl("a", { href: "#plugins", textContent: "Settings", onclick: () => { pluginShown = key; } })), c.says, c.metersBox),
+    rcEl("div", { className: "frame amp-keys" }, rcEl("h2", {}, "Operation", c.air), c.mode, ...c.rows));
   return rcEl("section", { id: key, hidden: true, className: "pl" }, rcEl("h1", { textContent: title }), ...Object.values(page.body));
+}
+
+// ---------------------------------------------------------------- under Rig control
+
+// The room for an amplifier, of whatever make: there is a strip for each plugin of that kind that is on.
+let ampStrips = [], ampStripTimer = 0;
+function ampRoom(active) {
+  const plugins = active.filter((p) => p.kind === "amplifier");
+  if (plugins.map((p) => p.key).join() !== ampStrips.map((page) => page.key).join()) {
+    ampStrips = plugins.map(({ key, title }) => {
+      const page = ampNew(key, title), c = ampControl(page, "rc-key");
+      page.body = { control: rcEl("div", { className: "amp-strip" }, rcEl("div", { className: "amp-who" }, rcEl("div", {}, c.name, c.link, c.air), c.mode), c.metersBox, rcEl("div", { className: "amp-rows" }, ...c.rows), c.says) };
+      return page;
+    });
+    $("rc-amp").replaceChildren(...ampStrips.map((page) => page.body.control));
+  }
+  $("amp-fold").hidden = !ampStrips.length;
+  $("radio").classList.toggle("has-amp", ampStrips.length > 0);
+  if (!ampStrips.length && rcTabNow === "amp") rcTab("scope");
+  ampRoomOpen();
+}
+
+// On a phone it is a tab; elsewhere the key AMPLIFIER opens and closes it, and this browser keeps that.
+function ampRoomOpen() {
+  let open = false;
+  try { open = localStorage.getItem("rc-amp") === "open"; } catch { /* closed */ }
+  open = ampStrips.length > 0 && (RC_PHONE.matches ? rcTabNow === "amp" : open);
+  const changed = $("rc-amp").hidden === open;
+  $("rc-amp").hidden = !open;
+  $("amp-fold").setAttribute("aria-expanded", open);
+  $("amp-fold").classList.toggle("on", open);
+  clearInterval(ampStripTimer);
+  if (open) {
+    ampStripTimer = setInterval(ampStripsAsk, 300);
+    ampStripsAsk();
+  }
+  if (changed && !$("radio").hidden) fit();
+}
+
+function ampStripsAsk() {
+  if ($("radio").hidden || document.hidden) return;
+  for (const page of ampStrips) {
+    if (page.busy) continue;
+    page.busy = true;
+    api(page.key, { after: page.last }).then((now) => ampShow(page, now), () => ampLost(page)).finally(() => { page.busy = false; });
+  }
+}
+
+addEventListener("DOMContentLoaded", () => {
+  $("amp-fold").onclick = () => {
+    try { localStorage.setItem("rc-amp", $("rc-amp").hidden ? "open" : ""); } catch { /* it stays as it is */ }
+    ampRoomOpen();
+  };
+});
+
+// Without the Pi the numbers are not what they are.
+function ampLost(page) {
+  if (page.now) ampShow(page, { ...page.now, old: true, log: [], note: "", link: { connected: false, text: "No connection with the Pi" } });
 }
 
 function ampKeys(page) {
@@ -82,7 +148,7 @@ function ampShow(page, now) {
   for (const line of now.log) if (line[0] > page.last) page.lines.push(line);
   page.last = now.log.at(-1)?.[0] ?? page.last;
   page.lines.splice(0, page.lines.length - 400);
-  if (now.log.length && page.body.log.open) plLines(page);
+  if (now.log.length && page.body.log?.open) plLines(page);
   text(c.link, now.link.connected ? "Connected" : "Disconnected");
   c.link.title = now.link.text;
   c.link.className = `rot-link ${now.link.connected ? "good" : "bad"}`;
@@ -118,7 +184,7 @@ function ampShow(page, now) {
 
 let ampTimer = 0;
 async function amplifierOpen(page) {
-  const ask = async () => ampShow(page, await api("amplifier", { after: page.last }));
+  const ask = async () => ampShow(page, await api(page.key, { after: page.last }));
   clearInterval(ampTimer);
   await ask();
   let busy = false;
@@ -128,8 +194,8 @@ async function amplifierOpen(page) {
     busy = true;
     try {
       await ask();
-    } catch { // without the Pi the numbers are not what they are
-      if (page.now) ampShow(page, { ...page.now, old: true, log: [], note: "", link: { connected: false, text: "No connection with the Pi" } });
+    } catch {
+      ampLost(page);
     } finally {
       busy = false;
     }

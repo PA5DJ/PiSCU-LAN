@@ -79,7 +79,7 @@
   </section>
 
   <section id="wizard" hidden>
-    <ol id="steps"><li>Radio</li><li>Scope</li><li>Login</li><li>Network</li><li id="w-cert-name">Certificate</li><li>Finish</li></ol>
+    <ol id="steps"><li>Radio</li><li>Scope</li><li>Login</li><li>Plugins</li><li>Network</li><li id="w-cert-name">Certificate</li><li>Finish</li></ol>
     <p id="w-hardware" class="hint" role="status"></p>
 
     <form data-step="0">
@@ -152,13 +152,21 @@
     </form>
 
     <div data-step="3" hidden>
-      <h1>Network</h1>
-      <p id="dhcp-fine">The router gives the Pi an address by itself (DHCP). If that is fine, choose Next.</p>
-      <div id="network-wizard"></div>
-      <footer><button type="button" id="network-next">Next</button></footer>
+      <h1>What do you want to use?</h1>
+      <p>For the remote software alone you need none of these: choose <b>Next</b>. Otherwise switch on what you want. What a plugin needs to know, such as an address or a
+        port, is beside the list: fill it in now, or do it later under <b>Configuration</b>, <b>Plugins</b>.</p>
+      <div id="plugins-wizard" class="set"></div>
+      <footer><button type="button" id="plugins-next">Next</button></footer>
     </div>
 
     <div data-step="4" hidden>
+      <h1>Network</h1>
+      <p id="dhcp-fine">The router gives the Pi an address by itself (DHCP). If that is fine, choose Next.</p>
+      <div id="network-wizard"></div>
+      <footer><button type="button" class="plain" data-back>Back</button><button type="button" id="network-next">Next</button></footer>
+    </div>
+
+    <div data-step="5" hidden>
       <h1>A certificate, if you want</h1>
       <p>You can skip this: everything works without it, and you can do it later under <b>Configuration</b>, <b>Certificate</b>.</p>
       <p id="w-cert-hotspot" class="warning" hidden>You are on the hotspot of the Pi. Do this later, when the Pi is on your own network: the certificate is made for
@@ -167,7 +175,7 @@
       <footer><button type="button" class="plain" data-back>Back</button><button type="button" id="w-cert-next" class="plain">Skip</button></footer>
     </div>
 
-    <div data-step="5" hidden>
+    <div data-step="6" hidden>
       <h1>PiSCU-LAN is set up</h1>
       <p id="w-cert-used" class="warning" hidden>The Pi uses the new certificate. Close the browser, all its windows, and open <b id="w-cert-link"></b>.</p>
       <div class="frame narrow">
@@ -175,7 +183,7 @@
         <p>Enter this in the Yaesu software, FT-Control or ShackAssistant:</p>
         <dl class="connection"></dl>
       </div>
-      <p>PiSCU-LAN now works as an SCU-LAN10. Do you also want the radio in the browser, FT8 / FT4, a logbook, an antenna switch or a rotator? Switch them on under <b>Configuration</b>, <b>Plugins</b>.</p>
+      <p>PiSCU-LAN now works as an SCU-LAN10. What you switched on is in the menu at the top; more can be switched on, and off, under <b>Configuration</b>, <b>Plugins</b>.</p>
       <footer><a class="button" href="#status">Show status</a><a class="button plain" href="#plugins">Plugins</a></footer>
     </div>
   </section>
@@ -304,6 +312,7 @@
       <label class="rc-volume">Volume <input type="range" id="rc-volume" min="0" max="150" value="80"></label>
       <button type="button" id="rc-mic" class="rc-key" aria-expanded="false" aria-controls="rc-mic-panel">MIC</button>
       <p id="rc-status" role="status"></p>
+      <button type="button" id="amp-fold" class="rc-key" aria-expanded="false" aria-controls="rc-amp" hidden>AMPLIFIER</button>
       <button type="button" id="log-fold" class="rc-key" aria-expanded="false" aria-controls="log-panel">LOG QSO</button>
     </div>
     <div id="rc-mic-panel" class="rc-mic" hidden>
@@ -349,6 +358,7 @@
     <div id="scope-grip" class="scope-grip" role="separator" aria-orientation="horizontal" aria-label="Height of the scope" aria-controls="scopes"
       aria-valuemin="50" aria-valuemax="400" aria-valuenow="100" tabindex="0" title="Drag for a higher or lower scope; double-click for the standard height"></div>
     <div id="rc" class="rc"></div>
+    <div id="rc-amp" hidden></div>
     <div id="rc-volume-phone"></div>
     <div class="log log-fold">
       <div id="log-panel" hidden>
@@ -736,7 +746,7 @@
     <h1>Plugins</h1>
     <p>Extras that come with PiSCU-LAN. One that you switch on gets its own page, in the menu at the top. An antenna switch follows the radio; while the
       radio transmits, or does not say whether it does, nothing is switched.</p>
-    <div class="plugins">
+    <div class="plugins" id="plugins-both">
       <div id="plugin-list" role="group" aria-label="Plugins"></div>
       <div id="plugin-panels"></div>
     </div>

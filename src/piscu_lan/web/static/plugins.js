@@ -12,6 +12,7 @@ const plHint = (textContent) => rcEl("p", { className: "hint", textContent });
 // Plugins with a page and settings of their own; the others are antenna switches. Their files come after this one.
 const PLUGIN_OWN = {
   rotator: { page: (...a) => rotatorPage(...a), form: (p) => rotatorForm(p), open: (page) => rotatorOpen(page), about: "Antenna direction", icon: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>' },
+  dashboard: { form: (p) => dashboardForm(p) }, // it has no page: there is nothing to operate
   amplifier: { page: (...a) => amplifierPage(...a), form: (p) => amplifierForm(p), open: (page) => amplifierOpen(page), about: "SPE Expert", icon: '<rect x="3" y="6" width="18" height="12" rx="1"/><path d="M6 14a4 4 0 0 1 8 0M10 14l2-3M17 10v4"/>' },
 };
 
@@ -32,6 +33,7 @@ function pluginMenu(active) {
     tile.append(rcEl("b", { textContent: title }), rcEl("span", { textContent: PLUGIN_OWN[key]?.about ?? "Antenna switch" }));
     status.before(tile);
   }
+  ampRoom(active);
   pluginsActive = active;
 }
 
@@ -43,7 +45,7 @@ const pluginOffered = (hash) => pluginsActive.some((p) => p.key === hash);
 function pluginsTaken(plugins) {
   const on = (key) => plugins.some((one) => one.key === key && one.on && !one.problem);
   featuresShow(on("radio"), on("digi"), on("logbook"));
-  pluginMenu(plugins.filter((one) => one.on && !one.builtin).map(({ key, title }) => ({ key, title })));
+  pluginMenu(plugins.filter((one) => one.on && !one.builtin).map(({ key, title, kind }) => ({ key, title, kind })));
   pluginsSay(plugins);
 }
 
@@ -211,10 +213,36 @@ function pluginRow(p) {
   return pluginParts(p, on, status, form);
 }
 
+function dashboardForm(p) {
+  const url = rcEl("input", { name: "url", value: p.url, maxLength: 300, autocomplete: "off", spellcheck: false, required: true });
+  const feed = rcEl("input", { name: "feed", value: p.feed, maxLength: 64, autocomplete: "off", spellcheck: false, placeholder: "portable" });
+  const key = rcEl("input", { name: "api_key", type: "password", maxLength: 200, autocomplete: "new-password", placeholder: p.has_key ? "saved" : "" });
+  const interval = plChoice("interval", p.intervals.map((n) => [n, `${n} seconds`]), p.interval);
+  const place = rcEl("input", { type: "checkbox", checked: p.place }), last = rcEl("input", { type: "checkbox", checked: p.last });
+  return {
+    first: feed,
+    missing: "Fill in the feed ID and the API key of the website, and choose Save.",
+    ready: () => Boolean(p.feed && p.has_key),
+    taken: () => {
+      key.value = "";
+      key.placeholder = p.has_key ? "saved" : "";
+      url.value = p.url;
+    },
+    parts: [
+      rcEl("div", { className: "fields four" }, rcEl("label", { className: "plugin-address" }, "Dashboard", url), rcEl("label", {}, "Feed ID", feed),
+        rcEl("label", {}, "API key", passwordField(key)), rcEl("label", {}, "Update at most every", interval)),
+      rcEl("div", { className: "row" }, rcEl("label", { className: "check" }, place, "Show my locator and location"), rcEl("label", { className: "check" }, last, "Show the last callsign I worked")),
+      plHint("The feed ID and the API key are on the website, at your callsign. Your callsign and locator come from the logbook in use. Everybody can see what is sent."),
+      plHint("The Pi keeps the API key and never shows it again. It does not go to another address: there you type it again. Use a feed ID for one feeder only: with the Windows feeder on the same one, they overwrite each other."),
+    ],
+    values: () => ({ url: url.value, feed: feed.value, api_key: key.value, interval: Number(interval.value), place: place.checked, last: last.checked }),
+  };
+}
+
 function pluginsSay(plugins) {
   for (const p of plugins) {
     const status = $(`plugin-status-${p.key}`), works = p.on && !p.problem;
-    $(`plugin-open-${p.key}`).hidden = !works;
+    $(`plugin-open-${p.key}`).hidden = !works || p.page === false || !$("plugins-both").closest("#plugins"); // not out of the wizard
     $(`plugin-short-${p.key}`).textContent = !works ? "Off" : p.status?.ok === false ? "Not connected" : "On";
     if (p.builtin) { // the other one can have switched it
       const key = $(`plugin-on-${p.key}`);
@@ -241,7 +269,7 @@ async function pluginsShow() {
   pluginsSay(plugins);
   clearInterval(pluginsTimer);
   pluginsTimer = setInterval(async () => {
-    if ($("plugins").hidden) return clearInterval(pluginsTimer);
+    if ($("plugins-both").closest("[hidden]")) return clearInterval(pluginsTimer);
     if (document.hidden) return;
     try {
       pluginsSay((await api("plugins")).plugins);

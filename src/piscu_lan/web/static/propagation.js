@@ -143,7 +143,7 @@ function propFrame(page) {
     };
     return select;
   };
-  const antenna = pick("antenna", []), band = pick("band", [["", "Radio"], ...Object.keys(PROP_BANDS).map((n) => [n, n])]), mode = pick("mode", [["", "Radio"], ...Object.keys(PROP_MODES).map((n) => [n, n])]);
+  const antenna = pick("antenna", []), band = pick("band", [["", "Follow Radio"], ...Object.keys(PROP_BANDS).map((n) => [n, n])]), mode = pick("mode", [["", "Follow Radio"], ...Object.keys(PROP_MODES).map((n) => [n, n])]);
   const hour = pick("hour", [["", "Now"], ...Array.from({ length: 24 }, (_, h) => [String(h), `${String(h).padStart(2, "0")} UTC`])]), long = pick("long", [["false", "Short"], ["true", "Long"]]);
   const says = rcEl("p", { className: "rot-prop-says" }), list = rcEl("div", { className: "rot-antennas" }), edit = rcEl("dialog", { className: "rot-edit" });
   says.setAttribute("role", "status");
@@ -166,7 +166,7 @@ function propChoices(page) {
   }
   const mode = radio && Object.keys(PROP_MODES).find((name) => radio.mode && PROP_MODES[name][1].includes(radio.mode));
   for (const [select, now] of [[c.propBand, radio && propBand(radio.hz)], [c.propMode, mode]]) {
-    const text = now ? `Radio (${now})` : "Radio";
+    const text = now ? `Follow Radio (${now})` : "Follow Radio";
     if (select.options[0].textContent !== text) select.options[0].textContent = text;
   }
 }

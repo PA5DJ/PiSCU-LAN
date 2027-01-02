@@ -291,8 +291,8 @@ class Amplifier:
                 "log": self.log.after(after if type(after) is int else 0)}  # fmt: skip
 
     def active(self) -> list[dict]:
-        """For the menu."""
-        return [{"key": self.key, "title": self.title}] if self.settings.on else []
+        """For the menu. Each of the kind "amplifier" also has a strip under Rig control, and answers as ``panel`` does."""
+        return [{"key": self.key, "title": self.title, "kind": "amplifier"}] if self.settings.on else []
 
     async def known(self) -> dict:
         """For the page Plugins."""
@@ -300,5 +300,5 @@ class Amplifier:
         if self.settings.on:
             text = f"{self._name(s)}, {'OPERATE' if s.operate else 'STANDBY'}." if self.connected and s else f"{self._link()['text']}."
             status = {"ok": self.connected, "text": text}
-        return {"key": self.key, "title": self.title, "about": self.about, "status": status, **asdict(self.settings),
+        return {"key": self.key, "title": self.title, "kind": "amplifier", "about": self.about, "status": status, **asdict(self.settings),
                 "ports": [{"id": p["id"], "name": p["name"]} for p in await asyncio.to_thread(bcd.ports, self._radio_port())], "bauds": BAUDS}  # fmt: skip

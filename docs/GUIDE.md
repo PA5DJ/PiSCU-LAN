@@ -88,23 +88,30 @@ else: the SCU-LAN10 protocol hardly protects it. The eye in a password field sho
 A browser stays logged in for 30 days, also when the Pi restarts or updates. **Log out** ends it at
 once; a new password ends every login of that user, except in the browser that changed it.
 
-### Step 4: Network
+### Step 4: Plugins
 
-![Wizard, step 4: cable and Wi-Fi](images/wizard-network.png)
+![Wizard, step 4: what do you want to use?](images/wizard-plugins.png)
+
+For the remote software alone you need nothing here: choose **Next**. Otherwise switch on what you want, such as Rig control in the browser, the logbook or an antenna switch. What a plugin
+needs to know is beside the list; you can also do that later, under **Configuration**, **[Plugins](#plugins)**.
+
+### Step 5: Network
+
+![Wizard, step 5: cable and Wi-Fi](images/wizard-network.png)
 
 With a cable and a router there is nothing to do: choose **Next**.
 
-### Step 5: Certificate, if you want
+### Step 6: Certificate, if you want
 
-![Wizard, step 5: the certificate](images/wizard-certificate.png)
+![Wizard, step 6: the certificate](images/wizard-certificate.png)
 
 This takes the browser's warning away, and Chrome and Edge can then install PiSCU-LAN as an app. It takes about five minutes: follow
 [the steps with pictures for each device](CERTIFICATE.md). Or choose **Skip**: everything works without it, and you can do it later under
 **Configuration**, **Certificate**. On the hotspot of the Pi, do it later: the certificate is made for the address on your own network.
 
-### Step 6: Finish
+### Step 7: Finish
 
-![Wizard, step 6: the values for the remote software](images/wizard-finish.png)
+![Wizard, step 7: the values for the remote software](images/wizard-finish.png)
 
 If you used the SD card image, open **Update** now, as the image can be older than the newest version.
 
@@ -145,7 +152,7 @@ on an iPhone or iPad choose **Share**, **Add to Home Screen**. Browsers offer th
 [a certificate that you install](#without-the-browsers-warning-and-as-an-app).
 
 On a computer each page fits in the window: lists and maps take the room there is, and in a small window the whole page becomes smaller. On Rig control
-the scope becomes lower first, and in full screen the keys become larger. FT8 / FT4 and Plugins keep their size.
+the scope becomes lower first, and in full screen the keys become larger. FT8 / FT4, the logbook, the antenna switches and Plugins keep their size, and scroll when they are higher than the window.
 
 ### Home
 
@@ -176,7 +183,7 @@ sideways over it, with the mouse or a finger: in CENTER the picture goes along, 
 line is where the radio is tuned, the grey band is the receive filter. **Span** and **CENTER** (CENTER, CURSOR or FIX)
 set the radio's own scope. Drag the bar under the scope for a higher or lower one; double-click it for the standard
 height. Each browser keeps its own. **⛶ Full screen** shows the panel alone on the whole screen, with the scope and waterfall
-as high as the screen allows; Esc leaves it. The iPhone has no full screen for a web page, so it has no such key.
+as high as the screen allows, or as high as you drag them with the same bar; the keys below take the rest. Esc leaves it. The iPhone has no full screen for a web page, so it has no such key.
 
 **Sound.** **SOUND** plays the radio's sound in the browser, **Volume** sets how loud. **MIC** opens the microphone
 settings: which microphone, its gain and a level meter. **TEST** opens the microphone without transmitting: aim for
@@ -467,6 +474,7 @@ what an SCU-LAN10 does: it gives the radio to the remote software, and this web 
 - **Antenna Meister**, of PA5DJ.
 - **Rotator**, with a Yaesu GS-232 interface or PathFinder over the network, and a map of the propagation that also works without a rotator.
 - **Amplifier**, an SPE Expert 1.3K-FA, 1.5K-FA or 2K-FA on a USB port of the Pi.
+- **Web Dashboard**, which shows your station live on [dashboard.ham4life.com](https://dashboard.ham4life.com). It has no page of its own.
 
 The list has a switch for each plugin; choose its name for what it does now and its settings beside the list. For an antenna switch choose **Search** there, and then the switch it found; or type its address. Tick
 **It asks for a password** if the switch has one, choose the port that this radio is on, and **Save**. A plugin that is on has its own page, in the menu at the top and
@@ -558,7 +566,7 @@ The colours over the map show where you have a chance to be heard: **good**, **f
 measurement of today: it does not know whether the band is open now.
 
 1. Open **Antennas** under **Propagation** and choose **Add an antenna**: the kind, power, height, bands and so on. Tick **It is on the rotator** when it is; otherwise fill in the direction it radiates to. The **beamwidth** of an antenna on the rotator is only for the drawing.
-2. **Band** and **Mode** follow the radio, or choose them yourself. That changes nothing at the radio. There is no forecast for 160 and 6 m.
+2. **Band** and **Mode** are on **Follow Radio**, or choose them yourself. That changes nothing at the radio. There is no forecast for 160 and 6 m.
 3. **Hour** is now, or an hour of the day in UTC. **Path** is the short or the long one.
 
 First a rough map comes, and then a finer one; on a Pi 3 or Zero 2 W that can take a while. With the antenna on the rotator the map follows where it points, and while it turns to a heading it already shows that
@@ -581,8 +589,27 @@ The page shows the power (the highest of the last two seconds), the SWR before a
 - **Next** goes to the next power level, antenna or input, as the key on the amplifier does; the arrows go to another band.
 - **TUNE** is the key of the amplifier. It may then ask for a carrier: do that yourself.
 
+The same meters and keys can be under Rig control: the key **AMPLIFIER** there shows and hides them, also in full screen. On a phone they are on the tab **Amp**.
+
+![The amplifier under Rig control](images/radio-amplifier.png)
+
 Nothing happens by itself: PiSCU-LAN never chooses OPERATE or TUNE, also not after a restart. Each press is sent once; when the amplifier does not change, the page says so. While something transmits only STANDBY works,
 and while the amplifier shows its menu too, because the keys mean something else there. The amplifier's own protections stay as they are. It cannot be switched on or off from the page.
+
+##### Web Dashboard
+
+![The settings of the Web Dashboard](images/plugin-dashboard.png)
+
+Shows your station live on [dashboard.ham4life.com](https://dashboard.ham4life.com), without a PC with the Web Dashboard Feeder. It was tried with a stand-in for the website only.
+
+1. Make an account on the website, with your callsign, a feed and an API key.
+2. Under **Configuration**, **Plugins**, choose **Web Dashboard**. Fill in the **Feed ID** and the **API key**, switch it on, and choose **Save**. The status there says what was sent, and when.
+
+It sends the frequency, band, mode (FT8 or FT4 while those run on the Pi) and model of the radio, and the callsign, operator, locator and location of the [logbook](#logbook) in use. With it goes the last callsign
+you logged, for a day. **Everybody can see that on the website**; the locator with the location, and the last callsign, can be left out. Changes go at most once in the time that you choose, and a new QSO at once.
+
+While the radio is off nothing is sent, and the website shows OFF AIR after about five minutes. The Pi keeps the API key and never shows it again. Use a feed ID for one feeder only: when the Windows feeder sends to the
+same one, they overwrite each other. **Dashboard** can also be the address of a WordPress site with the Station Web Dashboard plugin, over HTTPS.
 
 #### Users
 

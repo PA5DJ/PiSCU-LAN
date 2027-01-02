@@ -26,6 +26,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from importlib.resources import files
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .. import __version__, clock, detect, power, settings, ssh
@@ -36,12 +37,13 @@ from ..network import Network, NetworkError, addresses
 from ..protocol.messages import SCOPE_HIDDEN, SCOPE_LAYOUTS, SCOPE_ROW_LEN, ScopeRange, scope_af, scope_range, scope_vfo
 from ..plugins import KINDS as PLUGINS
 from ..panel import temperatures
-from ..plugins import Amplifier, PluginError, Plugins, Rotator
+from ..plugins import Amplifier, Dashboard, PluginError, Plugins, Rotator
 from ..probe import probe_radio
 from ..quietlog import NoRepeats
 from ..server.udp import ScuLanServer
 from ..rig.control import Refused
 from ..within import within
+from ..plugins.dashboard import mode_name
 from . import digi, dxcc, tls
 from .http import HttpError, Request, Response, Upgrade, WebSocket, serve
 from .audio import AudioHub
@@ -49,7 +51,7 @@ from .audio import Refused as PttRefused
 from .digi import Digi
 from .features import KINDS as FEATURES
 from .features import DIGI, LOGBOOK, RADIO, Features
-from .logbook import FORMATS, Logbook, LogError
+from .logbook import FORMATS, TIME, Logbook, LogError, band_of
 from .logs import LogFiles
 from .qrz import NotThere, Qrz, QrzError
 from .servers import KINDS, Servers
@@ -241,6 +243,7 @@ class WebApp:
         self.voacap = Voacap()
         self.rotator = Rotator(folder / "rotator.json", self.rig.on_air, lambda: self.config.radio.port, lambda: (self.logbook.current or {}).get("locator") or "",
                                self.rig.tuned)  # fmt: skip
+        self.dashboard = Dashboard(folder / "dashboard.json", self._on_dashboard)
         self.amplifier = Amplifier(folder / "amplifier.json", self.rig.on_air, lambda: self.config.radio.port)
 
     @property
@@ -295,6 +298,7 @@ class WebApp:
         self.plugins.start()
         self.rotator.start()
         self.amplifier.start()
+        self.dashboard.start()
         self._watching = asyncio.create_task(self._watch_updates(), name="update-check")
         self._hotspotting = asyncio.create_task(self._watch_network(), name="hotspot")
 
@@ -338,6 +342,7 @@ class WebApp:
         await self.digi.close()
         await self.rotator.stop()
         await self.amplifier.stop()
+        await self.dashboard.stop()
         await self.voacap.stop()
         await self.plugins.stop()
         await asyncio.to_thread(self.logbook.close)
@@ -1013,12 +1018,24 @@ class WebApp:
 
     # --------------------------------------------------------------- plugins
 
+    async def _on_dashboard(self) -> dict | None:
+        """What the plugin Web Dashboard shows of the station."""
+        tuned = self.rig.tuned()
+        if tuned is None:
+            return None
+        book, mode = self.logbook.current or {}, mode_name(tuned["mode"])
+        if self.digi.mode and mode.startswith("DATA"):
+            mode = self.digi.mode
+        day = (datetime.now(timezone.utc) - timedelta(days=1)).strftime(TIME)
+        return {"hz": tuned["hz"], "band": band_of(tuned["hz"]), "mode": mode, "radio": self.rig.model.name, "heard": self.rig.silent,
+                **{k: book.get(k) or "" for k in ("station", "operator", "locator", "location")}, "last": await asyncio.to_thread(self.logbook.last, day)}  # fmt: skip
+
     async def get_plugins(self, request: Request) -> Response:
-        return Response.json({"plugins": [*self.features.known({DIGI: "" if self.digi.supported else self.digi.problem()}), *self.plugins.known(), await self.rotator.known(), await self.amplifier.known()]})
+        return Response.json({"plugins": [*self.features.known({DIGI: "" if self.digi.supported else self.digi.problem()}), *self.plugins.known(), await self.rotator.known(), await self.amplifier.known(), await self.dashboard.known()]})
 
     async def set_plugin(self, request: Request) -> Response:
         form = request.json()
-        if form.get("password") and self.https is not None and not request.secure:
+        if (form.get("password") or form.get("api_key")) and self.https is not None and not request.secure:
             raise HttpError(403, "over HTTPS only")
         try:
             if (key := form.get("plugin")) in FEATURES:
@@ -1028,7 +1045,7 @@ class WebApp:
                     await asyncio.to_thread(self.features.change, key, form.get("on"))
                     await self._take_features()
             else:
-                own = {one.key: one for one in (self.rotator, self.amplifier)}.get(key)
+                own = {one.key: one for one in (self.rotator, self.amplifier, self.dashboard)}.get(key)
                 await (own.change(form) if own else self.plugins.change(key, form))
         except PluginError as exc:
             raise HttpError(400, str(exc)) from None
@@ -1411,6 +1428,7 @@ class WebApp:
             await self.plugins.forget()
             await self.rotator.forget()
             await self.amplifier.forget()
+            await self.dashboard.forget()
             await asyncio.to_thread(self.logs.clear)
         log.warning("settings reset to the defaults by %s: the wizard is open, setup code %s", user or "the wizard", code)
         return Response.json({"code": code})

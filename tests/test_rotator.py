@@ -408,11 +408,11 @@ def test_on_the_web(tmp_path, plugged):
         for request in (("/api/rotator", {}), ("/api/rotator/do", {"do": "stop"})):
             assert (await browser(*request))[0] == 401
         await browser("/api/login", {"code": app.code})
-        row = (await browser("/api/plugins"))[1]["plugins"][-2]
+        row = next(p for p in (await browser("/api/plugins"))[1]["plugins"] if p["key"] == "rotator")
         assert row["key"] == "rotator" and not row["on"] and row["ports"][0]["id"] == PORT
         assert (await browser("/api/rotator/do", {"do": "go", "az": 20}))[0] == 409
         status, answer = await browser("/api/plugins", {"plugin": "rotator", "on": True, "port": PORT})
-        assert status == 200 and answer["plugins"][-2]["on"]
+        assert status == 200 and next(p for p in answer["plugins"] if p["key"] == "rotator")["on"]
         assert {"key": "rotator", "title": "Rotator"} in (await browser("/api/state"))[1]["plugins"]
         await until(lambda: app.rotator.connected)
         assert (await browser("/api/rotator/do", {"do": "turn", "way": "cw", "press": "p1"}))[1]["doing"] == "cw"

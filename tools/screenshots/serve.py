@@ -29,7 +29,7 @@ from sql_server import Database, Server  # noqa: E402
 from piscu_lan import clock, detect, settings, ssh
 from piscu_lan.audio import SimulatedAudio, WavFileSink
 from piscu_lan.cat import SimulatedRadio
-from piscu_lan.plugins import bcd, gs232, spe
+from piscu_lan.plugins import bcd, dashboard, gs232, spe
 from piscu_lan.protocol.messages import SCOPE_LAYOUTS
 from piscu_lan.scope import SimulatedScope
 from piscu_lan.server.udp import ScuLanServer
@@ -193,6 +193,8 @@ async def example_rotor(app: WebApp) -> None:
         {"name": "Beam on the tower", "antenna": "beam", "ground": "average", "noise": "residential", "power": 100, "cable": 1, "height": 15, "gain": 5, "back": 20, "width": 50,
          "bands": ["20m", "17m", "15m", "12m", "10m"], "turns": True},
         {"name": "Dipole", "antenna": "dipole", "ground": "average", "noise": "residential", "toward": 90, "bands": ["80m", "40m"], "turns": False}]})
+    dashboard.fetch = lambda url, body, headers: (200, "", '{"success": true}')  # nothing goes out
+    await app.dashboard.change({"on": True, "feed": "portable", "api_key": "example"})
     app.example_amplifier = amplifier = FakeSpe("13K")
     amplifier.operate = amplifier.sending = True
     amplifier.watts = 780

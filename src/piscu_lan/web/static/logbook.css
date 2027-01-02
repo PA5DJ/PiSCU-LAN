@@ -83,7 +83,7 @@ dialog:is(#log-edit-qso, #log-bulk) { width: min(1320px, calc(100vw - 24px)); }
 .log-file { position: relative; }
 .log-file input { position: absolute; inset: 0; width: 100%; min-height: 0 !important; padding: 0 !important; opacity: 0; cursor: pointer; }
 .log-file:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
-.log-table { max-height: max(200px, var(--room, 70vh)); overflow: auto; border: 1px solid var(--line); }
+.log-table { max-height: max(360px, var(--room, 70vh)); overflow: auto; border: 1px solid var(--line); }
 .log table { display: table; width: 100%; max-width: none; margin: 0; border-collapse: collapse; font-size: 14px; }
 .log :is(th, td) { padding: 4px 9px; border: 1px solid var(--line); text-align: center; white-space: nowrap; }
 .log th { position: sticky; top: 0; z-index: 1; background: var(--head); color: #fff; font-weight: 700; }

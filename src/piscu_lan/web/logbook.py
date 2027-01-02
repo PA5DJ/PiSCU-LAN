@@ -1028,6 +1028,14 @@ class Logbook:
             book = self.current["id"] if self.current else None
             return [tuple(r) for r in self._run("SELECT DISTINCT callsign, band, locator, dxcc FROM qso WHERE logbook = ?", (book,))]
 
+    def last(self, since: str) -> str:
+        """The callsign of the latest QSO, when it is not from before ``since``."""
+        with self._lock:
+            if self.current is None:
+                return ""
+            row = self._run("SELECT callsign FROM qso WHERE logbook = ? AND start >= ? ORDER BY start DESC, rowid DESC LIMIT 1", (self.current["id"], since)).fetchone()
+        return row["callsign"] if row else ""
+
     def before(self, call: object) -> list[dict]:
         """The latest QSOs with the stations whose callsign begins like this, also after a prefix (F/PA5DJ), as in
         ShackAssistant. Those with this very station come first and have "same", also when one of the two is portable."""

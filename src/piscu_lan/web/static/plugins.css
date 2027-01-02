@@ -179,6 +179,39 @@
 .w1500 .rot:not(.flat) { grid-template-columns: minmax(0, max(530px, calc(max(var(--map), var(--room, 0px)) + 34px))) minmax(350px, 1fr); }
 .w1500 .rot:not(.flat) .rot-map { max-width: max(var(--map), var(--room, 0px)); }
 
+/* An amplifier under Rig control: one strip, with everything in it in a fixed place. */
+#rc-amp:not([hidden]) { display: grid; gap: 6px; margin-top: 6px; font: 13px/1.3 Arial, system-ui, sans-serif; }
+.amp-strip { display: grid; grid-template-columns: 240px minmax(0, 1fr) minmax(0, 1fr); gap: 4px 18px; align-items: center; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; }
+.amp-who > div:first-child { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.amp-strip .amp-name { font-weight: 700; white-space: nowrap; }
+.amp-strip .rot-link { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.amp-strip .amp-air { font-size: 12px; padding: 0 8px; }
+.amp-strip .amp-mode { gap: 4px; margin: 0; }
+.amp-strip .amp-mode button[aria-pressed="true"] { color: #fff; background: #1b7f46; opacity: 1; }
+.amp-strip .amp-mode button:first-child[aria-pressed="true"] { background: #b26a00; }
+.amp-strip .amp-meters { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px 14px; }
+.amp-strip .amp-meter { gap: 1px 6px; }
+.amp-strip .amp-meter > span { font-size: 11px; white-space: nowrap; }
+.amp-strip .amp-meter output { font-size: 13px; }
+.amp-strip .amp-bar { height: 6px; border-radius: 2px; }
+.amp-strip .amp-power output { font-size: 20px; line-height: 1.1; }
+.amp-strip .amp-power .amp-bar { height: 10px; }
+.amp-rows { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px 12px; }
+.amp-strip .amp-row { grid-template-columns: auto 1fr; gap: 2px 6px; padding: 0; border: 0; }
+.amp-strip .amp-row > span { font-size: 11.5px; }
+.amp-strip .amp-row output { font-size: 13px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.amp-strip .amp-row > div { grid-column: 1 / -1; gap: 4px; }
+.amp-strip .amp-says { display: block; grid-column: 1 / -1; min-height: 1.3em; margin: 0; padding: 0 6px; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.amp-strip.old .amp-meters, .amp-strip.old .amp-row output { opacity: .4; }
+@media (max-width: 1099px) { .amp-strip { grid-template-columns: 250px minmax(0, 1fr); } .amp-rows { grid-column: 1 / -1; } }
+@media (max-width: 760px) {
+  #radio #amp-fold { display: none; } /* there it is a tab */
+  #rc-amp:not([hidden]) { margin: 0; font-size: 14px; }
+  .amp-strip { grid-template-columns: minmax(0, 1fr); }
+  .amp-strip .amp-meters, .amp-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+  .amp-strip .amp-power { grid-column: 1 / -1; }
+}
+
 /* The amplifier. */
 .amp { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: 16px; align-items: stretch; }
 .amp .frame { padding: 0 16px 14px; }

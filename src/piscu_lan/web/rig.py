@@ -66,6 +66,7 @@ class RigLink:
         self._tuned: dict[str, None] = {}  # the VFOs tuned since they were last read back
         self._tuned_at = 0.0
         self._told = -TUNED_EVERY  # when tuned() last asked
+        self.heard = float("-inf")  # when the radio last said a frequency
         self._tuned_read: asyncio.TimerHandle | None = None
 
     @property
@@ -187,10 +188,20 @@ class RigLink:
         if self._attached is not None and self.state.feed in self._attached.cat_listeners:
             self._attached.cat_listeners.remove(self.state.feed)
             self._attached.cat_listeners.remove(self._swr_feed)
+            self._attached.cat_listeners.remove(self._hear)
         self._swr_clear()
-        self._attached = server
+        self._attached, self.heard = server, float("-inf")
         if server is not None:
-            server.cat_listeners += [self.state.feed, self._swr_feed]  # in this order
+            server.cat_listeners += [self.state.feed, self._swr_feed, self._hear]  # in this order
+
+    def _hear(self, frame: str) -> None:
+        if frame[:2] in ("FA", "FB", "IF"):
+            self.heard = time.monotonic()
+
+    @property
+    def silent(self) -> float:
+        """How long ago the radio said what it is tuned to (s)."""
+        return time.monotonic() - self.heard
 
     def open(self, name: str = "") -> None:
         self.panels += 1

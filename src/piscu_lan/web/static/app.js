@@ -194,8 +194,9 @@ async function mayOpen() {
 
 // On a computer a page always fits in the window. What can have any height (a list, a map) gets what is left over, --room;
 // when the rest is still too high the page becomes smaller as a whole. On Rig control the scope gives way first. FT8 / FT4 has a
-// layout of its own, the pages Network and Plugins have their real size, and on a phone or tablet a page scrolls as usual.
+// layout of its own; the pages Network and Plugins, the logbook and the antenna switches have their real size and scroll, and on a phone or tablet a page scrolls as usual.
 const FIT = matchMedia("(min-width: 761px) and (pointer: fine)"), FIT_LEAST = 0.5, FIT_WIDTHS = [1300, 1500, 1600, 2000];
+const FIT_TALL = ["logbook", "genius", "meister"]; // these never become smaller, but their lists still take the height that is left
 // What is drawn because of fit() can change the size of the page, which comes back here: that must never go on for ever.
 const FIT_AGAIN = 6; // times in a second
 const fitTimes = [];
@@ -244,7 +245,8 @@ function fit() {
   } else {
     let zoom = 1;
     put(1, 0);
-    if (!fits()) {
+    const tall = FIT_TALL.includes(page.id) || (page.id === "wizard" && !$("plugins-both").closest("[hidden]"));
+    if (!tall && !fits()) {
       // What sticks out at the side however small the page is, does not come from the page: then only the height counts.
       put(FIT_LEAST, 0);
       wide = document.documentElement.scrollWidth > innerWidth;
@@ -265,10 +267,22 @@ function fitRadio(page, on, fits, most) {
   const scopes = $("scopes"), keys = $("rc");
   const scope = (part) => scopes.style.setProperty("--scope-fit", scopeFit = part);
   scope(1);
+  scopes.classList.remove("sized");
   keys.style.zoom = "";
   if (!on) return;
   if (document.fullscreenElement === page) { // the scope takes what the keys leave: make those larger
     const larger = (n) => { keys.style.zoom = 1 + n / 50; };
+    scopes.classList.toggle("sized", Boolean(scopeFull));
+    if (scopeFull) { // as high as it was dragged; the keys take the rest, and when that is not enough the page scrolls
+      scopes.style.setProperty("--scope-full", `${scopeFull * 100}vh`);
+      let low = -15, high = 26;
+      while (high - low > 1) {
+        const middle = (low + high) >> 1;
+        larger(middle);
+        if (page.scrollHeight > page.clientHeight || page.scrollWidth > page.clientWidth) high = middle; else low = middle;
+      }
+      return larger(low);
+    }
     let low = 0;
     for (let n = 1; n <= 25; n++) { // up to half as large again
       larger(n);
@@ -460,19 +474,24 @@ onSubmit(steps[2], async () => {
   $("w-pass").value = $("w-pass2").value = "";
   settings = await api("settings");
   connection();
+  $("plugins-wizard").append($("plugins-both"));
   $("network-wizard").append($("network-panel"));
   goTo(3);
-  await network();
+  await pluginsShow();
 });
+$("plugins-next").addEventListener("click", () => run($("plugins-next"), async () => {
+  goTo(4);
+  await network();
+}));
 // The certificate comes after the network: it is made for the address that the Pi has there.
 $("network-next").addEventListener("click", () => {
   showError(null);
   const hotspot = Boolean(net?.hotspot?.active);
   $("w-cert-hotspot").hidden = !hotspot;
   $("cert-wizard").hidden = hotspot;
-  goTo(certNow.possible ? 4 : 5);
+  goTo(certNow.possible ? 5 : 6);
 });
-$("w-cert-next").addEventListener("click", () => { showError(null); goTo(5); });
+$("w-cert-next").addEventListener("click", () => { showError(null); goTo(6); });
 for (const button of document.querySelectorAll("[data-back]")) button.addEventListener("click", () => goTo(step - 1));
 
 // ----------------------------------------------------------------- pages
@@ -1599,8 +1618,8 @@ function rcPtt() {
   return rcEl("div", { className: "rc-ptt" }, rcEl("div", { className: "rc-rxtx" }, rx, tx), ptt);
 }
 
-const RC_TABS = { scope: "Scope", band: "Band", rx: "RX", filter: "Filter", tx: "TX", meters: "Meters", log: "Log" };
-const RC_TAB_FRAMES = { scope: [], band: ["VFO keys", "Band", "Mode"], rx: ["RF", "Receive"], filter: ["Filter", "RIT/XIT"], tx: ["Transmit", "Duplex / Tone"], meters: ["Meters"], log: [] };
+const RC_TABS = { scope: "Scope", band: "Band", rx: "RX", filter: "Filter", tx: "TX", meters: "Meters", amp: "Amp", log: "Log" };
+const RC_TAB_FRAMES = { scope: [], band: ["VFO keys", "Band", "Mode"], rx: ["RF", "Receive"], filter: ["Filter", "RIT/XIT"], tx: ["Transmit", "Duplex / Tone"], meters: ["Meters"], amp: [], log: [] };
 const RC_PHONE = matchMedia("(max-width: 760px)"); // as in the CSS: here everything but the VFO is a tab
 let rcTabNow = "scope", rcVfoFrame = null;
 
@@ -1608,6 +1627,7 @@ function rcTab(tab) {
   rcTabNow = tab;
   $("rc").dataset.tab = $("radio").dataset.tab = tab;
   for (const b of $("rc").querySelectorAll(".rc-tabs button")) b.setAttribute("aria-selected", b.dataset.tab === tab);
+  if (RC_PHONE.matches) ampRoomOpen();
 }
 
 // On a phone the log panel is open when its tab is chosen; elsewhere LOG QSO opens it.
@@ -1626,6 +1646,7 @@ const rcVolume = $("rc-volume").parentElement;
 function rcPhone() {
   if (RC_PHONE.matches) $("rc-volume-phone").append(rcVolume);
   else $("rc-sound").after(rcVolume);
+  ampRoomOpen();
   if (!rig?.model) return;
   rcKeysPlace();
   rcTabLog();
@@ -1641,6 +1662,14 @@ addEventListener("DOMContentLoaded", rcPhone);
 // height. Kept in this browser, as a part of the standard height, which differs between a phone and a computer.
 const SCOPE_LOW = 0.5, SCOPE_HIGH = 4;
 let scopeSize = 1;
+let scopeFull = 0; // in full screen: its part of the height; 0 is what the keys leave
+const scopeIsFull = () => document.fullscreenElement === $("radio");
+function scopeFullSet(part, keep = true) {
+  scopeFull = part ? Math.min(0.85, Math.max(0.2, part)) : 0;
+  fit();
+  $("scope-grip").setAttribute("aria-valuenow", Math.round($("scopes").offsetHeight / innerHeight * 100));
+  if (keep) try { localStorage.setItem("rc-scope-full", scopeFull); } catch { /* not kept */ }
+}
 function scopeSizeSet(size, keep = true) {
   scopeSize = Math.min(SCOPE_HIGH, Math.max(SCOPE_LOW, Number(size) || 1));
   $("scopes").style.setProperty("--scope", scopeSize);
@@ -1652,8 +1681,13 @@ addEventListener("DOMContentLoaded", () => {
   const grip = $("scope-grip");
   let from = null; // { y, size, height }: where the drag began, and the height that goes with a size of 1
   try { scopeSizeSet(localStorage.getItem("rc-scope-size"), false); } catch { /* no storage: the standard height */ }
+  try { scopeFull = Number(localStorage.getItem("rc-scope-full")) || 0; } catch { /* what the keys leave */ }
   grip.onpointerdown = (event) => {
     if (event.button) return;
+    if (scopeIsFull()) {
+      from = { y: event.clientY, part: $("scopes").offsetHeight / innerHeight };
+      return grip.setPointerCapture(event.pointerId);
+    }
     const seen = scopeSize * scopeFit; // begin at the height that it has now
     $("scopes").style.setProperty("--scope-fit", scopeFit = 1);
     scopeSizeSet(seen, false);
@@ -1663,14 +1697,21 @@ addEventListener("DOMContentLoaded", () => {
     from = { y: event.pageY, size: scopeSize, height: rows * height / scopeSize };
     grip.setPointerCapture(event.pointerId);
   };
-  grip.onpointermove = (event) => { if (from) scopeSizeSet(from.size + (event.pageY - from.y) / from.height, false); };
-  grip.onpointerup = grip.onpointercancel = () => { if (from) scopeSizeSet(scopeSize); from = null; };
-  grip.ondblclick = () => scopeSizeSet(1);
+  grip.onpointermove = (event) => {
+    if (from?.part) scopeFullSet(from.part + (event.clientY - from.y) / innerHeight, false);
+    else if (from) scopeSizeSet(from.size + (event.pageY - from.y) / from.height, false);
+  };
+  grip.onpointerup = grip.onpointercancel = () => {
+    if (from?.part) { if (scopeFull) scopeFullSet(scopeFull); } else if (from) scopeSizeSet(scopeSize);
+    from = null;
+  };
+  grip.ondblclick = () => (scopeIsFull() ? scopeFullSet(0) : scopeSizeSet(1));
   grip.onkeydown = (event) => {
     const step = { ArrowDown: 0.1, ArrowUp: -0.1 }[event.key];
     if (!step) return;
     event.preventDefault();
-    scopeSizeSet(scopeSize + step);
+    if (scopeIsFull()) scopeFullSet($("scopes").offsetHeight / innerHeight + step / 3);
+    else scopeSizeSet(scopeSize + step);
   };
 });
 
@@ -2630,6 +2671,7 @@ async function openPage() {
     fill($("bt-form"));
     await bluetooth();
   } else if (page === "plugins") {
+    $("plugins").append($("plugins-both"));
     await pluginsShow();
   } else if (page === "users") {
     await users();

@@ -216,7 +216,7 @@ def test_on_the_web(tmp_path, plugged):
         known = (await browser("/api/plugins", {"plugin": "amplifier", "on": True, "port": PORT}))[1]["plugins"]
         assert next(p for p in known if p["key"] == "amplifier")["on"]
         await until(lambda: app.amplifier.connected)
-        assert {"key": "amplifier", "title": "Amplifier"} in (await browser("/api/state"))[1]["plugins"]
+        assert {"key": "amplifier", "title": "Amplifier", "kind": "amplifier"} in (await browser("/api/state"))[1]["plugins"]
         assert (await browser("/api/amplifier/do", {"do": "power"}))[1]["status"]["level"] == "MID"
         assert (await browser("/api/amplifier", {}))[1]["log"]
 
