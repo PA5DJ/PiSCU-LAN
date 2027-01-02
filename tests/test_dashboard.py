@@ -112,8 +112,8 @@ def test_what_is_left_out(tmp_path, site):
 
 
 @pytest.mark.parametrize("answer, why", [
-    ((403, "", '{"success":false}'), "refuses"), ((429, "", ""), "too many"), ((302, "", ""), "address"), ((200, "", "<html>"), "address"),
-    ((200, "", "[]"), "address"), (OSError(KEY), "cannot be reached")])  # fmt: skip
+    ((403, "", '{"success":false}'), "refuses"), ((429, "", ""), "too many"), ((302, "", ""), "no good answer"), ((200, "", "<html>"), "no good answer"),
+    ((200, "", "[]"), "no good answer"), (OSError(KEY), "cannot be reached")])  # fmt: skip
 def test_refused(tmp_path, site, answer, why, caplog):
     site.answer = answer
 
@@ -131,23 +131,27 @@ def test_refused(tmp_path, site, answer, why, caplog):
     with_dashboard(tmp_path, test)
 
 
-def test_the_key_goes_to_no_other_address(tmp_path, site):
+def test_the_address_is_fixed(tmp_path, site):
     async def test(d, seen):
+        await d.change({"url": "https://example.com", "interval": 10})
         await until(lambda: d.sent)
-        with pytest.raises(PluginError, match="API key"):
-            await d.change({"url": "https://example.com"})
-        await d.change({"on": False, "url": "https://example.com/blog/"})
-        assert d.settings.url == "https://example.com/blog" and d.settings.api_key == "" and d._task is None
-        assert all("ham4life" in url for url in site.urls)
+        assert all(url.startswith("https://dashboard.ham4life.com/?") for url in site.urls)
 
     with_dashboard(tmp_path, test)
+    path = tmp_path / "dashboard.json"
+    kept = json.loads(path.read_text())
+    assert "url" not in kept
+    for url, key in (("https://dashboard.ham4life.com", KEY), ("https://example.com", "")):  # from when it could be changed
+        path.write_text(json.dumps(kept | {"url": url}))
+        old = Dashboard(path, None).settings
+        assert (old.api_key, old.on, old.feed) == (key, bool(key), "portable")
 
 
 def test_wrong_settings(tmp_path, site):
     async def main():
         d = Dashboard(tmp_path / "dashboard.json", None)
-        for form in ({"on": True}, {"on": 1}, {"on": True, "feed": "a"}, {"feed": "a b"}, {"feed": "a&b=c"}, {"url": "http://dashboard.ham4life.com"}, {"url": "https://a.nl/?x"},
-                     {"url": "https://u:p@a.nl"}, {"url": 5}, {"api_key": "a b"}, {"interval": 1}, {"interval": True}, {"place": "yes"}):  # fmt: skip
+        for form in ({"on": True}, {"on": 1}, {"on": True, "feed": "a"}, {"feed": "a b"}, {"feed": "a&b=c"}, {"feed": 5},
+                     {"api_key": "a b"}, {"interval": 1}, {"interval": True}, {"place": "yes"}):  # fmt: skip
             with pytest.raises(PluginError):
                 await d.change(form)
         await d.forget()

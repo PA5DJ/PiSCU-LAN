@@ -171,6 +171,7 @@ function pluginRow(p) {
     said.textContent = text;
     said.classList.toggle("bad", bad);
   };
+  const off = () => (p.on ? "" : ` ${p.title} is still off: switch it on in the list.`);
   form.oninput = () => say("");
   form.onsubmit = (event) => {
     event.preventDefault();
@@ -182,7 +183,7 @@ function pluginRow(p) {
         } catch (error) {
           return say(`Not saved: ${error.message}.`, true);
         }
-        return say("Saved.");
+        return say(`Saved.${off()}`, !p.on);
       }
       const asked = auth.checked;
       try {
@@ -191,7 +192,7 @@ function pluginRow(p) {
       } catch (error) { // next to the button: the top of the page can be out of sight
         return say(`Not saved: ${error.message}.`, true);
       }
-      say(asked && !p.has_password ? "Saved, without a password: the one before was for the other address. If this switch asks for one, type it again." : "Saved.");
+      say(asked && !p.has_password ? "Saved, without a password: the one before was for the other address. If this switch asks for one, type it again." : `Saved.${off()}`, !p.on);
     });
   };
   on.onchange = () => {
@@ -214,7 +215,6 @@ function pluginRow(p) {
 }
 
 function dashboardForm(p) {
-  const url = rcEl("input", { name: "url", value: p.url, maxLength: 300, autocomplete: "off", spellcheck: false, required: true });
   const feed = rcEl("input", { name: "feed", value: p.feed, maxLength: 64, autocomplete: "off", spellcheck: false, placeholder: "portable" });
   const key = rcEl("input", { name: "api_key", type: "password", maxLength: 200, autocomplete: "new-password", placeholder: p.has_key ? "saved" : "" });
   const interval = plChoice("interval", p.intervals.map((n) => [n, `${n} seconds`]), p.interval);
@@ -226,16 +226,15 @@ function dashboardForm(p) {
     taken: () => {
       key.value = "";
       key.placeholder = p.has_key ? "saved" : "";
-      url.value = p.url;
     },
     parts: [
-      rcEl("div", { className: "fields four" }, rcEl("label", { className: "plugin-address" }, "Dashboard", url), rcEl("label", {}, "Feed ID", feed),
+      rcEl("div", { className: "fields four" }, rcEl("label", {}, "Feed ID", feed),
         rcEl("label", {}, "API key", passwordField(key)), rcEl("label", {}, "Update at most every", interval)),
       rcEl("div", { className: "row" }, rcEl("label", { className: "check" }, place, "Show my locator and location"), rcEl("label", { className: "check" }, last, "Show the last callsign I worked")),
       plHint("The feed ID and the API key are on the website, at your callsign. Your callsign and locator come from the logbook in use. Everybody can see what is sent."),
-      plHint("The Pi keeps the API key and never shows it again. It does not go to another address: there you type it again. Use a feed ID for one feeder only: with the Windows feeder on the same one, they overwrite each other."),
+      plHint("The Pi keeps the API key and never shows it again. Use a feed ID for one feeder only: with the Windows feeder on the same one, they overwrite each other."),
     ],
-    values: () => ({ url: url.value, feed: feed.value, api_key: key.value, interval: Number(interval.value), place: place.checked, last: last.checked }),
+    values: () => ({ feed: feed.value, api_key: key.value, interval: Number(interval.value), place: place.checked, last: last.checked }),
   };
 }
 

@@ -1,10 +1,10 @@
 """The plugin that feeds a live card on the HAM4LIFE dashboard, as the Web Dashboard Feeder does on Windows.
 
-It posts ``<address>/?station_update=<feed id>`` with the API key of the callsign and what the radio and the logbook say. The website shows
+It posts ``https://dashboard.ham4life.com/?station_update=<feed id>`` with the API key of the callsign and what the radio and the logbook say. The website shows
 a station that was silent for five minutes as OFF AIR, so nothing is sent while the radio does not answer.
 
-Everything that goes out is public there, so the locator and the last callsign can be left out. The API key goes to no other address than
-the one it was typed for, not back to the browser, and not into a log.
+Everything that goes out is public there, so the locator and the last callsign can be left out. The API key goes only to that
+website, not back to the browser, and not into a log.
 """
 
 from __future__ import annotations
@@ -29,7 +29,6 @@ from .base import PluginError
 log = logging.getLogger(__name__)
 
 URL = "https://dashboard.ham4life.com"
-ADDRESS = re.compile(r"https://[a-z0-9]([a-z0-9.-]{0,250}[a-z0-9])?(:\d{1,5})?(/[A-Za-z0-9._~-]+)*")
 FEED, KEY = re.compile(r"[A-Za-z0-9_-]{1,64}"), re.compile(r"[!-~]{1,200}")
 #: At most so often (s), as in the Windows feeder; the website refuses more than 120 a minute.
 INTERVALS = (10, 15, 30, 60, 120)
@@ -46,7 +45,6 @@ RETRY, REFUSED = 30.0, 300.0
 @dataclass(frozen=True, slots=True)
 class Settings:
     on: bool = False
-    url: str = URL
     feed: str = ""
     api_key: str = field(default="", repr=False)
     interval: int = 30
@@ -61,21 +59,16 @@ def checked(form: dict) -> Settings:
     """Settings as they were typed, or read from the file."""
     if not all(isinstance(form[k], bool) for k in ("on", "place", "last")):
         raise PluginError("say on or off")
-    if not all(isinstance(form[k], str) for k in ("url", "feed", "api_key")):
+    if not all(isinstance(form[k], str) for k in ("feed", "api_key")):
         raise PluginError("fill in text")
-    url, feed, key = form["url"].strip().rstrip("/"), form["feed"].strip(), form["api_key"].strip()
-    scheme, sep, rest = url.partition("://")
-    host, slash, path = rest.partition("/")
-    url = f"{scheme.lower()}{sep}{host.lower()}{slash}{path}" or URL
-    if not ADDRESS.fullmatch(url):
-        raise PluginError(f"the address of the dashboard is like {URL}")
+    feed, key = form["feed"].strip(), form["api_key"].strip()
     if (feed or form["on"]) and not FEED.fullmatch(feed):
         raise PluginError("fill in the feed ID of the website: letters, digits, - and _")
     if key and not KEY.fullmatch(key):
         raise PluginError("the API key has no spaces")
     if type(form["interval"]) is not int or form["interval"] not in INTERVALS:
         raise PluginError("choose the interval from the list")
-    return Settings(form["on"], url, feed, key, form["interval"], form["place"], form["last"])
+    return Settings(form["on"], feed, key, form["interval"], form["place"], form["last"])
 
 
 def mode_name(code: str) -> str:
@@ -86,8 +79,8 @@ def mode_name(code: str) -> str:
 
 class Dashboard:
     key = "dashboard"
-    title = "Web Dashboard"
-    about = "Shows your station live on dashboard.ham4life.com: frequency, band, mode, callsign and the last QSO. It needs no PC with the Web Dashboard Feeder."
+    title = "HAM4LIFE Dashboard"
+    about = "The web feeder for HAM4LIFE: shows your station live on dashboard.ham4life.com, with frequency, band, mode, callsign and the last QSO. It needs no PC with the Web Dashboard Feeder."
 
     def __init__(self, path: Path, look: Callable[[], Awaitable[dict | None]]) -> None:
         """``look`` gives the radio ("hz", "mode", "radio", "heard": seconds since it last said something), None when that is not known,
@@ -102,8 +95,11 @@ class Dashboard:
 
     def _load(self) -> Settings:
         try:
-            return checked(asdict(Settings()) | json.loads(self._path.read_text("utf-8")))
-        except (OSError, PluginError, TypeError, ValueError):
+            kept = json.loads(self._path.read_text("utf-8"))
+            if kept.pop("url", URL) != URL:  # the address could be changed once: that key was for another website
+                kept |= {"on": False, "api_key": ""}
+            return checked(asdict(Settings()) | kept)
+        except (AttributeError, OSError, PluginError, TypeError, ValueError):
             return Settings()
 
     # ------------------------------------------------------------- lifecycle
@@ -120,12 +116,12 @@ class Dashboard:
             await asyncio.gather(task, return_exceptions=True)
 
     async def change(self, form: dict) -> None:
-        """Takes new settings; what is not in ``form`` stays. Without an API key the one there was stays, but only for the same address."""
+        """Takes new settings; what is not in ``form`` stays. Without an API key the one there was stays."""
         async with self._changing:
             old = self.settings
             new = checked(asdict(old) | {k: form[k] for k in NAMES if k in form})
             if not form.get("api_key"):
-                new = replace(new, api_key=old.api_key if new.url == old.url else "")
+                new = replace(new, api_key=old.api_key)
             if new.on and not new.api_key:
                 raise PluginError("fill in the API key of your callsign; the website shows it")
             if new == old:
@@ -188,7 +184,7 @@ class Dashboard:
         body = urllib.parse.urlencode({**now, "api_key": s.api_key}).encode()
         headers = {"User-Agent": f"PiSCU-LAN/{__version__}", "Content-Type": "application/x-www-form-urlencoded"}
         try:
-            status, _, text = await asyncio.to_thread(fetch, f"{s.url}/?station_update={s.feed}", body, headers)
+            status, _, text = await asyncio.to_thread(fetch, f"{URL}/?station_update={s.feed}", body, headers)
         except (OSError, ValueError) as exc:
             log.info("web dashboard: %s", type(exc).__name__)
             self._say("the dashboard cannot be reached; it keeps trying")
@@ -206,7 +202,7 @@ class Dashboard:
         if status == 403:
             self._say("the dashboard refuses this feed ID or API key")
             return REFUSED
-        self._say("the dashboard gets too many updates" if status == 429 else f"the dashboard gives no good answer ({status}); is the address right?")
+        self._say("the dashboard gets too many updates" if status == 429 else f"the dashboard gives no good answer ({status})")
         return RETRY * 2
 
     # -------------------------------------------------------------- the page
@@ -216,7 +212,7 @@ class Dashboard:
         kept, status = asdict(self.settings), None
         if self.settings.on:
             if self.problem:
-                status = {"ok": False, "text": f"{self.problem[0].upper()}{self.problem[1:]}{'' if self.problem.endswith('?') else '.'}"}
+                status = {"ok": False, "text": f"{self.problem[0].upper()}{self.problem[1:]}."}
             elif self.sent:
                 what = ", ".join(filter(None, (f"{self.sent['freq']} MHz", self.sent["band"], self.sent["mode"], self.sent["mycall"] or "no callsign: make a logbook")))
                 status = {"ok": True, "text": f"ON AIR: {what}. Sent {round(time.monotonic() - self._at)} s ago."}

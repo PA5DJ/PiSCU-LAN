@@ -1019,7 +1019,7 @@ class WebApp:
     # --------------------------------------------------------------- plugins
 
     async def _on_dashboard(self) -> dict | None:
-        """What the plugin Web Dashboard shows of the station."""
+        """What the plugin HAM4LIFE Dashboard shows of the station."""
         tuned = self.rig.tuned()
         if tuned is None:
             return None

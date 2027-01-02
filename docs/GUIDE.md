@@ -474,7 +474,7 @@ what an SCU-LAN10 does: it gives the radio to the remote software, and this web 
 - **Antenna Meister**, of PA5DJ.
 - **Rotator**, with a Yaesu GS-232 interface or PathFinder over the network, and a map of the propagation that also works without a rotator.
 - **Amplifier**, an SPE Expert 1.3K-FA, 1.5K-FA or 2K-FA on a USB port of the Pi.
-- **Web Dashboard**, which shows your station live on [dashboard.ham4life.com](https://dashboard.ham4life.com). It has no page of its own.
+- **HAM4LIFE Dashboard**, which shows your station live on [dashboard.ham4life.com](https://dashboard.ham4life.com). It has no page of its own.
 
 The list has a switch for each plugin; choose its name for what it does now and its settings beside the list. For an antenna switch choose **Search** there, and then the switch it found; or type its address. Tick
 **It asks for a password** if the switch has one, choose the port that this radio is on, and **Save**. A plugin that is on has its own page, in the menu at the top and
@@ -596,20 +596,20 @@ The same meters and keys can be under Rig control: the key **AMPLIFIER** there s
 Nothing happens by itself: PiSCU-LAN never chooses OPERATE or TUNE, also not after a restart. Each press is sent once; when the amplifier does not change, the page says so. While something transmits only STANDBY works,
 and while the amplifier shows its menu too, because the keys mean something else there. The amplifier's own protections stay as they are. It cannot be switched on or off from the page.
 
-##### Web Dashboard
+##### HAM4LIFE Dashboard
 
-![The settings of the Web Dashboard](images/plugin-dashboard.png)
+![The settings of the HAM4LIFE Dashboard](images/plugin-dashboard.png)
 
-Shows your station live on [dashboard.ham4life.com](https://dashboard.ham4life.com), without a PC with the Web Dashboard Feeder. It was tried with a stand-in for the website only.
+Shows your station live on [dashboard.ham4life.com](https://dashboard.ham4life.com), without a PC with the Web Dashboard Feeder.
 
-1. Make an account on the website, with your callsign, a feed and an API key.
-2. Under **Configuration**, **Plugins**, choose **Web Dashboard**. Fill in the **Feed ID** and the **API key**, switch it on, and choose **Save**. The status there says what was sent, and when.
+1. Make an account on the website, with your callsign, a feed and an API key, and activate the feed there: until then the status here says ON AIR, but nobody sees it.
+2. Under **Configuration**, **Plugins**, choose **HAM4LIFE Dashboard**. Fill in the **Feed ID** and the **API key**, switch it on, and choose **Save**. The status there says what was sent, and when.
 
 It sends the frequency, band, mode (FT8 or FT4 while those run on the Pi) and model of the radio, and the callsign, operator, locator and location of the [logbook](#logbook) in use. With it goes the last callsign
 you logged, for a day. **Everybody can see that on the website**; the locator with the location, and the last callsign, can be left out. Changes go at most once in the time that you choose, and a new QSO at once.
 
 While the radio is off nothing is sent, and the website shows OFF AIR after about five minutes. The Pi keeps the API key and never shows it again. Use a feed ID for one feeder only: when the Windows feeder sends to the
-same one, they overwrite each other. **Dashboard** can also be the address of a WordPress site with the Station Web Dashboard plugin, over HTTPS.
+same one, they overwrite each other.
 
 #### Users
 
