@@ -7849,7 +7849,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "220"
+		(property "Value" "470"
 			(at 3.1 0 270)
 			(layer "B.Fab")
 			(uuid "7f35a7ae-7e95-4ec5-9ee7-7d59a4d42165")

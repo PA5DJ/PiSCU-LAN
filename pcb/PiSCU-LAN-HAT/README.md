@@ -25,7 +25,7 @@ v1.2 is gemaakt met scripts en daarna met de hand verder bewerkt in KiCad 10. He
   | | LED | Kleur | Aangesloten op | Weerstand |
   |---|---|---|---|---|
   | 1 | D4 PWR | groen | +5V | R9, 220 Ω |
-  | 2 | D8 SCOPE | oranje | GPIO22 (pin 15) | R12, 220 Ω |
+  | 2 | D8 SCOPE | oranje | GPIO22 (pin 15) | R12, 470 Ω |
   | 3 | D9 LAN/WIFI | groen | GPIO27 (pin 13) | R13, 150 Ω |
   | 4 | D10 BT | blauw | GPIO17 (pin 11) | R14, 68 Ω |
 
