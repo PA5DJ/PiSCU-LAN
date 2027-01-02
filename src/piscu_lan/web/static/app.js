@@ -2714,6 +2714,63 @@ $("start-update").addEventListener("click", () => run($("start-update"), async (
   await api("update", {});
   await followUpdate();
 }));
+// Shutting down and restarting. The page cannot see the Pi any more once its network is down: the light on the Pi is the last word.
+const POWER_LIGHT = "the green light on the Pi has stopped flashing (on a Pi 5 it turns red)";
+const powerWait = (s) => new Promise((done) => setTimeout(done, s * 1000));
+async function powerAnswers() {
+  try {
+    return (await fetch("/api/state", { signal: AbortSignal.timeout(3000), cache: "no-store" })).ok;
+  } catch {
+    return false;
+  }
+}
+function powerSays(title, text, busy) {
+  $("power-title").textContent = title;
+  $("power-text").textContent = text;
+  $("power-bar").hidden = !busy;
+}
+$("power").addEventListener("click", () => {
+  openGear(false);
+  openMenu(false);
+  $("power-keys").hidden = false;
+  powerSays("Shut down or restart the Pi?", "Shut down before you take the power off: otherwise the SD card can be damaged, and the Pi may not start any more. " +
+    "Everyone who is connected is disconnected.", false);
+  $("power-box").showModal();
+});
+$("power-no").onclick = () => $("power-box").close();
+// Once asked there is no way back, so no Escape either.
+$("power-box").addEventListener("cancel", (event) => { if ($("power-keys").hidden) event.preventDefault(); });
+async function powerDo(way) {
+  const off = way === "off";
+  $("power-keys").hidden = true;
+  powerSays(off ? "The Pi is shutting down" : "The Pi is restarting", off ? "Leave the power on." : "This takes about a minute.", true);
+  try {
+    await api("power", { do: way });
+  } catch (error) {
+    $("power-keys").hidden = false;
+    return powerSays("Not done", `${error.message[0].toUpperCase()}${error.message.slice(1)}.`.replace("..", "."), false);
+  }
+  clearTimeout(timer);
+  const asked = Date.now();
+  while (await powerAnswers()) {
+    if (Date.now() - asked > 90000) {
+      $("power-keys").hidden = false;
+      return powerSays("The Pi is still on", "It did not do what was asked. Try again; Status, Log may say why.", false);
+    }
+    await powerWait(1);
+  }
+  if (off) {
+    await powerWait(15); // what it still writes after its network is down
+    return powerSays("The Pi does not answer any more", `Take the power off when ${POWER_LIGHT}. To start again, give it power again; a Pi 5 that kept its power starts with its own button.`, false);
+  }
+  while (!(await powerAnswers())) {
+    if (Date.now() - asked > 180000) powerSays("The Pi is not back yet", "Look whether it has power and network. This page goes on by itself when the Pi answers.", true);
+    await powerWait(2);
+  }
+  location.reload();
+}
+$("power-off").onclick = () => powerDo("off");
+$("power-restart").onclick = () => powerDo("restart");
 $("logout").addEventListener("click", () => run($("logout"), async () => {
   if (hasControl() && (await askLeave("Logging out", "Stop control and log out", false)) !== "go") return;
   await api("logout", {});

@@ -25,12 +25,13 @@
     <a href="#digi">FT8 / FT4</a>
     <a href="#logbook">Logbook</a>
     <div class="gear">
-      <button id="gear" type="button" aria-label="Status, configuration and log out" title="Status, configuration and log out" aria-expanded="false" aria-controls="gear-menu">&#9881;&#65038;</button>
+      <button id="gear" type="button" aria-label="Status, configuration, shut down and log out" title="Status, configuration, shut down and log out" aria-expanded="false" aria-controls="gear-menu">&#9881;&#65038;</button>
       <div id="gear-menu" hidden>
         <a href="#status">Status</a>
         <a href="#logs">Logs</a>
         <a href="#servers">Logbook settings</a>
         <a href="#settings" id="config-link" data-group="config">Configuration</a>
+        <button id="power" type="button">Shut down or restart</button>
         <button id="logout" type="button">Log out</button>
       </div>
     </div>
@@ -780,7 +781,17 @@
     </div>
   </section>
 </main>
-    <dialog id="leave" aria-labelledby="leave-title">
+    <dialog id="power-box" class="ask" aria-labelledby="power-title">
+      <h2 id="power-title" tabindex="-1" autofocus></h2>
+      <p id="power-text" role="status"></p>
+      <progress id="power-bar" hidden></progress>
+      <div class="rc-warn-keys" id="power-keys">
+        <button type="button" id="power-no" class="plain">Cancel</button>
+        <button type="button" id="power-restart">Restart</button>
+        <button type="button" id="power-off" class="rc-warn-go">Shut down</button>
+      </div>
+    </dialog>
+    <dialog id="leave" class="ask" aria-labelledby="leave-title">
       <form method="dialog">
         <h2 id="leave-title">You are controlling the radio</h2>
         <p id="leave-text"></p>

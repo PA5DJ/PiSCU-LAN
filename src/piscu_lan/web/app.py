@@ -28,7 +28,7 @@ from dataclasses import replace
 from importlib.resources import files
 from pathlib import Path
 
-from .. import __version__, clock, detect, settings, ssh
+from .. import __version__, clock, detect, power, settings, ssh
 from ..bluetooth import BluetoothError
 from ..config import Config, ConfigError, parse
 from ..hotspot import ADDRESS, INTERVAL, Hotspot
@@ -1239,6 +1239,17 @@ class WebApp:
         log.warning("SSH switched %s from the web interface", "on" if on else "off")
         return Response.json({"ok": True})
 
+    async def set_power(self, request: Request) -> Response:
+        way = request.json().get("do")
+        if self.server and self.server.sessions.ptt.keyed:
+            raise HttpError(409, "the radio is transmitting")
+        try:
+            await asyncio.to_thread(power.request, way)
+        except power.PowerError as exc:
+            raise HttpError(409, str(exc)) from None
+        log.warning("the Pi %s, asked by %s", "shuts down" if way == "off" else "restarts", self._user(request) or "the wizard")
+        return Response.json({})
+
     # ------------------------------------------------------------- Bluetooth
 
     async def get_bluetooth(self, request: Request) -> Response:
@@ -1401,6 +1412,7 @@ class WebApp:
         ("POST", "/api/time"): ("set_time", False),
         ("GET", "/api/ssh"): ("get_ssh", False),
         ("POST", "/api/ssh"): ("set_ssh", False),
+        ("POST", "/api/power"): ("set_power", False),
         ("GET", "/api/bluetooth"): ("get_bluetooth", False),
         ("POST", "/api/bluetooth/pair"): ("bluetooth_pair", False),
         ("POST", "/api/bluetooth/answer"): ("bluetooth_answer", False),

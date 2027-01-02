@@ -762,6 +762,41 @@ def test_update_page_tells_what_the_update_brings(tmp_path, monkeypatch):
     with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n')
 
 
+def test_shutting_down_and_restarting(tmp_path, monkeypatch):
+    from piscu_lan import power
+
+    request, updating = tmp_path / "power", []
+    monkeypatch.setattr(power, "REQUEST", request)
+    monkeypatch.setattr(power.request, "__defaults__", (lambda: bool(updating),))
+
+    async def test(app, browser, path):
+        assert (await browser("/api/power", {"do": "off"}))[0] == 401
+        assert (await browser("/api/login", {"code": "123456"}))[0] == 200
+        for wrong in ({}, {"do": "halt"}, {"do": ["off"]}):
+            assert (await browser("/api/power", wrong))[0] == 409
+        updating.append(1)
+        status, answer = await browser("/api/power", {"do": "off"})
+        assert status == 409 and "update" in answer["error"]
+        updating.clear()
+        server, app.server = app.server, SimpleNamespace(sessions=SimpleNamespace(ptt=SimpleNamespace(keyed=True)))
+        status, answer = await browser("/api/power", {"do": "off"})
+        app.server = server
+        assert status == 409 and "transmitting" in answer["error"] and not request.exists()
+        for way in ("off", "restart"):
+            assert (await browser("/api/power", {"do": way}))[0] == 200
+            assert request.read_text() == way + "\n"
+
+    with_app(tmp_path, test, '[web]\nsetup_code = "123456"\n[network]\nbase_port = %d\n' % free_udp_base())
+
+
+def test_the_units_of_shutting_down():
+    deploy = ROOT / "deploy"
+    service, path = ((deploy / f"piscu-lan-power.{x}").read_text("utf-8") for x in ("service", "path"))
+    assert "PathExists=/run/piscu-lan/power\n" in path and service.index("rm -f /run/piscu-lan/power;") < service.index("poweroff") and "reboot" in service
+    install = (deploy / "install.sh").read_text("utf-8")
+    assert install.count("piscu-lan-power.path") == 2 and "hotspot,power}" in install
+
+
 def test_ssh_is_switched_through_a_request_file(tmp_path, monkeypatch):
     from piscu_lan import ssh
 

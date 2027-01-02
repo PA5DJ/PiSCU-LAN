@@ -131,10 +131,14 @@ The README has a table of [what has been tested](../README.md#status).
 ## 6. The web interface
 
 The menu has **Home**, **Rig control**, **FT8 / FT4** (on a Pi 4 or later), **Logbook**, and each [plugin](#plugins) that is on. The gear **⚙** opens **Status**,
-**Logs**, **Logbook settings**, **Configuration** and **Log out**. On a phone the menu is behind the ☰ key.
+**Logs**, **Logbook settings**, **Configuration**, **Shut down or restart** and **Log out**. On a phone the menu is behind the ☰ key.
 
 **Theme** chooses the colours: as the system, light, light grey, dark, slate, night (red) or high contrast. A
 browser stays logged in for 30 days.
+
+**Switching the Pi off.** Choose **⚙**, **Shut down or restart**, **Shut down** before you take the power off. If the power goes while the Pi writes to its SD card, the card can be damaged and the Pi may not start
+any more. Wait until the green light on the Pi has stopped flashing; on a Pi 5 it turns red. To start again, give the Pi power again; a Pi 5 that kept its power starts with its own button. It is not possible while the radio
+transmits or an update runs.
 
 **On the desktop or home screen.** PiSCU-LAN has an icon for a shortcut: in Chrome or Edge look in the menu for a shortcut or for installing the site,
 on an iPhone or iPad choose **Share**, **Add to Home Screen**. Browsers offer the full installation as an app only with
@@ -365,7 +369,7 @@ and the log since the start; older lines are under [Logs](#logs). **Restart the 
 
 ### Configuration
 
-Under the gear. All settings, each on its own tab: **Radio and ports**, **Network**, **Certificate**, **Time (NTP)**, **Bluetooth**, **Plugins**, **Users** and **Update**.
+Under the gear. All settings, each on its own tab (on a wide window the tabs are on the left): **Radio and ports**, **Network**, **Certificate**, **Time (NTP)**, **Bluetooth**, **Plugins**, **Users** and **Update**.
 
 #### Radio and ports
 

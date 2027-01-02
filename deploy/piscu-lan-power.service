@@ -1,0 +1,7 @@
+[Unit]
+Description=Shut down or restart the Pi for PiSCU-LAN
+
+[Service]
+Type=oneshot
+# The request is removed first. The second of waiting lets the web page get its answer.
+ExecStart=/bin/bash -c 'w=$(head -c 7 /run/piscu-lan/power); rm -f /run/piscu-lan/power; sleep 1; case "$w" in off) systemctl --no-block poweroff ;; restart) systemctl --no-block reboot ;; *) exit 1 ;; esac'

@@ -150,7 +150,7 @@ function rotatorControl(page) {
   const connection = rcEl("div", { className: "frame" }, rcEl("h2", { textContent: "Connection" }), rcEl("div", { className: "row" }, connect, link),
     rcEl("p", {}, rcEl("a", { href: "#plugins", textContent: "Settings of the rotator" })));
   page.body.control.append(rcEl("div", { className: "rot-left" },
-    rcEl("div", { className: "frame rot-compass" }, rcEl("h2", {}, rotView(page)), sheet, legend, mapHint, ...rotSource(page), ...layers), propagation),
+    rcEl("div", { className: "frame rot-compass" }, rcEl("h2", {}, rotView(page)), sheet, legend, mapHint, ...rotSource(page), ...layers)), propagation,
   rcEl("div", { className: "rot-right" },
     rcEl("div", { className: "frame rot-now" }, rcEl("h2", { textContent: "Direction" }), az, el, says, note, stop), turning, connection));
   page.control = { az, el, says, note, stop, go, heights, elLabel, link, connect, map, mapHint, found, presets, change, legend, sheet, sides, form, turnTitle, ...its };
@@ -428,6 +428,7 @@ function rotDrawFlat(page, old) {
   const height = places ? (width * places.h) / places.w : width / 2, w = Math.round(width * scale), h = Math.round(height * scale);
   if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
   canvas.style.aspectRatio = `${w} / ${h}`;
+  canvas.style.setProperty("--ratio", w / h);
   pen.setTransform(scale, 0, 0, scale, 0, 0);
   pen.fillStyle = `rgb(${colours.sea})`;
   pen.fillRect(0, 0, width, height);

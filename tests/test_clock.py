@@ -89,7 +89,7 @@ def test_the_paths_are_the_same_in_deploy():
     for path in ("/run/piscu-lan/clock", "/run/piscu-lan-clock", "/run/systemd/timesync/synchronized", "/etc/systemd/timesyncd.conf.d/piscu-lan.conf"):
         assert f'Path("{path}")' in source and path in script
     install = (DEPLOY / "install.sh").read_text("utf-8")
-    assert install.count("piscu-lan-clock.path") == 2 and "{ssh,clock,bluetooth,hotspot}" in install and "/usr/local/sbin/piscu-lan-clock" in install
+    assert install.count("piscu-lan-clock.path") == 2 and "{ssh,clock,bluetooth,hotspot,power}" in install and "/usr/local/sbin/piscu-lan-clock" in install
 
 
 @pytest.mark.skipif(sys.platform == "win32" or not shutil.which("awk"), reason="needs a Linux shell")

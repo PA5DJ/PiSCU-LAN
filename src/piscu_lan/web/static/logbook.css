@@ -1,7 +1,6 @@
 /* The logbook, laid out as in ShackAssistant: the list of QSOs with its groups of keys; the entry panel is on the page of
    the radio, folded in. */
 .log { --head: light-dark(#444b61, #2c3a4a); --odd: light-dark(#d3dcec, #1b2a33); --pick: #0078d7; --mark: light-dark(#ffcbdb, #5b2438); font-size: 14px; }
-main:has(> #logbook:not([hidden])) { max-width: 1500px; }
 .log h2 { margin: 0 0 8px; font-size: 18px; }
 .log h3 { margin: 10px 0 4px; font-size: 14px; }
 .log fieldset, .log-frame { margin: 0; padding: 6px 12px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
