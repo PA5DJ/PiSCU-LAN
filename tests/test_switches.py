@@ -488,6 +488,11 @@ def test_password(tmp_path, caplog):
             await plugins.change("meister", form(other))
             await until(lambda: one(plugins).connected)
             assert not any("auth" in c for c in other.commands) and not plugins.known()[1]["has_password"]
+            # Also when the page still says that it asks for one: the address can always be changed.
+            await plugins.change("meister", form(am, password="s3cret-one", auth=True))
+            await plugins.change("meister", form(other, auth=True))
+            await until(lambda: one(plugins).connected)
+            assert not any("auth" in c for c in other.commands) and not plugins.known()[1]["has_password"]
         finally:
             await other.stop()
 

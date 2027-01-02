@@ -217,17 +217,18 @@ class Plugins:
 
     async def change(self, key: object, form: dict) -> None:
         """Takes new settings; what is not in ``form`` stays. Without a password the one there was stays, but only for the
-        same address: it must not go to another one. "auth": False drops it."""
+        same address: it must not go to another one, which is taken without a password then. "auth": False drops it."""
         self._kind(key)
         async with self._changing:
             old = self._of(key)
             new = self._checked(asdict(old) | {"password": ""} | {k: form[k] for k in NAMES if k in form})
             if form.get("auth") is False:
                 new = replace(new, password="")
-            elif not new.password and (old.host, old.tcp) == (new.host, new.tcp):
+            same = (old.host, old.tcp) == (new.host, new.tcp)
+            if form.get("auth") is not False and not new.password and same:
                 new = replace(new, password=old.password)
-            if form.get("auth") is True and not new.password:
-                raise PluginError("type the password of the switch")
+            if form.get("auth") is True and not new.password and same:
+                raise PluginError("type the password of the switch, or clear 'It asks for a password'")
             await self._take(key, old, new)
 
     async def _take(self, key: str, old: Settings, new: Settings) -> None:

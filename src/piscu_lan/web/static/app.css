@@ -216,6 +216,7 @@ code { overflow-wrap: anywhere; }
 .set .halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; }
 .set :is(#wifi-list, #user-list, #bt-list) { max-width: none; }
 .set .said { color: var(--good); font-weight: 600; }
+.set .said.bad { color: var(--warn); }
 .set #on-hotspot, .set #joining, .set .ssh, .set #bt-ready, .set form + .frames { margin-top: 0; margin-bottom: 16px; }
 .set .ssh, .set #bt-ready { margin-top: 16px; }
 @media (max-width: 760px) {

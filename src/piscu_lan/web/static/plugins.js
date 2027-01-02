@@ -82,7 +82,7 @@ function pluginRow(p) {
       rcEl("label", {}, "TCP port", tcp), rcEl("label", {}, "This radio is on ", port)), found,
     rcEl("div", { className: "fields four" }, rcEl("label", { className: "check" }, auth, "It asks for a password"), passwordLabel,
       rcEl("label", { className: "check plugin-address" }, autostart, "Connect when PiSCU-LAN starts")),
-    plHint("The Pi keeps the password and never shows it again. With another address, type it again."),
+    plHint("The Pi keeps the password and never shows it again. It does not go to another address: there you type it again, if that switch asks for one."),
     rcEl("footer", {}, save, said));
   const details = rcEl("details", { open: p.on && !p.status?.ok }, rcEl("summary", { textContent: "Settings of the connection" }), form);
 
@@ -95,18 +95,27 @@ function pluginRow(p) {
     pluginMenu(plugins.filter((one) => one.on).map(({ key, title }) => ({ key, title })));
     pluginsSay(plugins);
   };
-  form.oninput = () => { said.textContent = ""; };
+  const say = (text, bad = false) => {
+    said.textContent = text;
+    said.classList.toggle("bad", bad);
+  };
+  form.oninput = () => say("");
   form.onsubmit = (event) => {
     event.preventDefault();
-    said.textContent = "";
+    say("");
     run(save, async () => {
-      take(await api("plugins", { plugin: p.key, on: on.checked, port: Number(port.value), host: host.value, tcp: Number(tcp.value),
-        auth: auth.checked, password: auth.checked ? password.value : "", autostart: autostart.checked }));
-      said.textContent = "Saved.";
+      const asked = auth.checked;
+      try {
+        take(await api("plugins", { plugin: p.key, on: on.checked, port: Number(port.value), host: host.value, tcp: Number(tcp.value),
+          auth: auth.checked, password: auth.checked ? password.value : "", autostart: autostart.checked }));
+      } catch (error) { // next to the button: the top of the page can be out of sight
+        return say(`Not saved: ${error.message}.`, true);
+      }
+      say(asked && !p.has_password ? "Saved, without a password: the one before was for the other address. If this switch asks for one, type it again." : "Saved.");
     });
   };
   on.onchange = () => {
-    said.textContent = "";
+    say("");
     if (on.checked && !p.host) { // nothing to connect to yet
       details.open = true;
       status.textContent = "Search for the switch or type its address, and choose Save.";
