@@ -83,7 +83,7 @@ dialog:is(#log-edit-qso, #log-bulk) { width: min(1320px, calc(100vw - 24px)); }
 .log-file { position: relative; }
 .log-file input { position: absolute; inset: 0; width: 100%; min-height: 0 !important; padding: 0 !important; opacity: 0; cursor: pointer; }
 .log-file:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
-.log-table { max-height: 70vh; overflow: auto; border: 1px solid var(--line); }
+.log-table { max-height: max(200px, var(--room, 70vh)); overflow: auto; border: 1px solid var(--line); }
 .log table { display: table; width: 100%; max-width: none; margin: 0; border-collapse: collapse; font-size: 14px; }
 .log :is(th, td) { padding: 4px 9px; border: 1px solid var(--line); text-align: center; white-space: nowrap; }
 .log th { position: sticky; top: 0; z-index: 1; background: var(--head); color: #fff; font-weight: 700; }
@@ -97,7 +97,7 @@ dialog:is(#log-edit-qso, #log-bulk) { width: min(1320px, calc(100vw - 24px)); }
 #logs-choose { display: flex; flex-wrap: wrap; gap: 4px; }
 .log #logs-choose .on { background: var(--on); }
 .logs-tools input[type="search"] { width: 220px; }
-#logs-table { max-height: calc(100vh - 210px); min-height: 240px; }
+#logs-table { max-height: max(200px, var(--room)); min-height: 200px; }
 #logs-table td { text-align: left; vertical-align: top; font-size: 13px; }
 #logs-table td:last-child { width: 100%; max-width: none; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; }
 @media (max-width: 700px) {

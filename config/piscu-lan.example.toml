@@ -96,7 +96,7 @@ enabled = true
 
 [hat]
 # The PiSCU-LAN HAT (v1.2). Status LEDs: SCOPE (GPIO 22) on with good frames,
-# blinking with bad data; LAN/WIFI (GPIO 27) on with a cable, blinking on Wi-Fi;
+# blinking without; LAN/WIFI (GPIO 27) on with a cable, two pulses on Wi-Fi;
 # BT (GPIO 17) on while a device is connected.
 leds = true
 # 4-wire fan: PWM on GPIO 13 (inverted on the HAT), tacho on GPIO 6. It runs from

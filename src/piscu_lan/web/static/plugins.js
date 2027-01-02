@@ -34,7 +34,45 @@ const pluginOffered = (hash) => pluginsActive.some((p) => p.key === hash);
 
 // ---------------------------------------------------------------- the list under Configuration
 
+// What the menu shows, after a change.
+function pluginsTaken(plugins) {
+  const on = (key) => plugins.some((one) => one.key === key && one.on && !one.problem);
+  featuresShow(on("radio"), on("digi"), on("logbook"));
+  pluginMenu(plugins.filter((one) => one.on && !one.builtin).map(({ key, title }) => ({ key, title })));
+  pluginsSay(plugins);
+}
+
+// Rig control, FT8 / FT4 and the logbook: only a switch, and the settings are on their own page.
+function featureRow(p) {
+  const on = rcEl("input", { type: "checkbox", className: "switch", checked: p.on && !p.problem, disabled: Boolean(p.problem), id: `plugin-on-${p.key}` });
+  on.setAttribute("role", "switch");
+  const status = rcEl("p", { className: "plugin-status", id: `plugin-status-${p.key}` });
+  status.setAttribute("role", "status");
+  on.onchange = () => {
+    const wanted = on.checked;
+    on.dataset.refused = "no";
+    run(on, async () => {
+      try {
+        const answer = (await api("plugins", { plugin: p.key, on: wanted })).plugins;
+        on.disabled = false; // pluginsSay leaves one that is being changed alone
+        for (const key of document.querySelectorAll("#plugin-list [data-refused]")) key.dataset.refused = "no";
+        pluginsTaken(answer);
+      } catch (error) {
+        on.checked = !wanted;
+        on.dataset.refused = "yes";
+        status.textContent = `Not changed: ${error.message}.`;
+        status.classList.add("bad");
+      }
+    });
+  };
+  return rcEl("article", { className: "frame plugin-row" },
+    rcEl("div", { className: "plugin-head" }, on,
+      rcEl("div", {}, rcEl("h2", {}, rcEl("label", { htmlFor: on.id, textContent: p.title })), rcEl("p", { textContent: p.about })),
+      rcEl("a", { className: "button plain", href: `#${p.key}`, textContent: "Open", id: `plugin-open-${p.key}` })), status);
+}
+
 function pluginRow(p) {
+  if (p.builtin) return featureRow(p);
   const on = rcEl("input", { type: "checkbox", className: "switch", checked: p.on, id: `plugin-on-${p.key}` });
   on.setAttribute("role", "switch");
   const open = rcEl("a", { className: "button plain", href: `#${p.key}`, textContent: "Open", id: `plugin-open-${p.key}` });
@@ -95,8 +133,7 @@ function pluginRow(p) {
     auth.checked = now.has_password;
     showPassword(now.has_password);
     rotator?.taken();
-    pluginMenu(plugins.filter((one) => one.on).map(({ key, title }) => ({ key, title })));
-    pluginsSay(plugins);
+    pluginsTaken(plugins);
   };
   const say = (text, bad = false) => {
     said.textContent = text;
@@ -149,10 +186,16 @@ function pluginRow(p) {
 
 function pluginsSay(plugins) {
   for (const p of plugins) {
-    const status = $(`plugin-status-${p.key}`);
-    $(`plugin-open-${p.key}`).hidden = !p.on;
+    const status = $(`plugin-status-${p.key}`), works = p.on && !p.problem;
+    $(`plugin-open-${p.key}`).hidden = !works;
+    if (p.builtin) { // the other one can have switched it
+      const key = $(`plugin-on-${p.key}`);
+      if (key.disabled && !p.problem) continue; // being changed
+      key.checked = works;
+      if (key.dataset.refused === "yes") continue; // why it was refused stays to be read
+    }
     if (!p.on && $(`plugin-on-${p.key}`).checked) continue; // the address is being filled in
-    const text = p.status?.text ?? "Off";
+    const text = p.problem || (p.status?.text ?? "Off");
     if (status.textContent !== text) status.textContent = text;
     status.classList.toggle("bad", p.status?.ok === false);
     status.classList.toggle("good", p.status?.ok === true);

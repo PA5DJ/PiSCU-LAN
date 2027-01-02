@@ -251,7 +251,8 @@ def test_it_stops_when_it_is_stuck(tmp_path, plugged):
     async def test(r):
         await r.go(300)
         await until(lambda: not r.doing)
-        assert "does not turn" in r.note and plugged.rotor.wrote == ["M300", "S"]
+        await until(lambda: plugged.rotor.wrote == ["M300", "S"])  # the note is there a moment earlier
+        assert "does not turn" in r.note
 
     with_rotator(tmp_path, test)
 

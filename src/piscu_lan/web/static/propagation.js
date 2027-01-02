@@ -143,7 +143,7 @@ function propFrame(page) {
   };
   const antenna = pick("antenna", []), band = pick("band", [["", "Radio"], ...Object.keys(PROP_BANDS).map((n) => [n, n])]), mode = pick("mode", [["", "Radio"], ...Object.keys(PROP_MODES).map((n) => [n, n])]);
   const hour = pick("hour", [["", "Now"], ...Array.from({ length: 24 }, (_, h) => [String(h), `${String(h).padStart(2, "0")} UTC`])]), long = pick("long", [["false", "Short"], ["true", "Long"]]);
-  const says = rcEl("p", { className: "rot-prop-says" }), list = rcEl("div", { className: "rot-antennas" }), edit = rcEl("div");
+  const says = rcEl("p", { className: "rot-prop-says" }), list = rcEl("div", { className: "rot-antennas" }), edit = rcEl("dialog", { className: "rot-edit" });
   says.setAttribute("role", "status");
   const more = rcEl("details", {}, rcEl("summary", { textContent: "Antennas" }), list, edit);
   const frame = rcEl("div", { className: "frame rot-prop" }, rcEl("h2", { textContent: "Propagation" }), says,
@@ -176,8 +176,11 @@ function propAntennas(page) {
     b.setAttribute("aria-label", label);
     return b;
   };
-  const open = (i) => c.antennaEdit.replaceChildren(propForm(page, i));
-  c.antennaEdit.replaceChildren();
+  const open = (i) => {
+    c.antennaEdit.replaceChildren(rcEl("h2", { textContent: all[i] ? "Change the antenna" : "Add an antenna" }), propForm(page, i));
+    c.antennaEdit.showModal();
+  };
+  c.antennaEdit.close(); // saved
   c.antennas.replaceChildren(...all.map((a, i) => {
     const remove = key("Remove", `Remove ${a.name}`, () => {
       if (confirm(`Remove the antenna ${a.name}?`)) run(remove, () => save(all.filter((_, n) => n !== i)));
@@ -212,7 +215,7 @@ function propForm(page, i) {
   };
   kind.onchange = turns.onchange = shown;
   shown();
-  cancel.onclick = () => form.remove();
+  cancel.onclick = () => form.parentElement.close();
   const form = rcEl("form", { className: "rot-antenna" }, rcEl("div", { className: "rot-picks" }, rcEl("label", {}, "Name", name), rcEl("label", {}, "Kind", kind), ...Object.values(box), rcEl("label", {}, "Ground", ground), rcEl("label", {}, "Noise around you", noise)), onRotator,
     rcEl("div", { className: "rot-checks" }, ...bands), plHint("A dipole and a standing loop radiate to two sides: fill in one of them, not how the wire lies. The gain of a beam is that over a dipole (dBd): take 2.15 off a number in dBi."),
     rcEl("div", { className: "row" }, save, cancel, said));

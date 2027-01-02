@@ -32,7 +32,19 @@ const PAD_COLOURS = { "3V3": "#e08a00", "5V": "#c62828", GND: "#263238" };
 // These pages share the link with the radio: going from one to the other keeps control, the sound and FT8 going.
 const RIG_PAGES = ["radio", "digi", "logbook", "logs", "servers"];
 const rigShown = () => RIG_PAGES.some((id) => !$(id).hidden);
-let hasDigi = false; // this Pi can do FT8 and FT4
+let hasDigi = false; // FT8 / FT4 is switched on, and this Pi can do it
+let hasLog = false; // the logbook is switched on
+let hasRig = false; // rig control is switched on
+const offeredHere = (id) => id === "radio" ? hasRig : id === "digi" ? hasDigi : id === "logbook" || id === "servers" ? hasLog : true;
+// Shows what belongs to rig control, FT8 / FT4 and the logbook only when they are on. The menu itself is done by show().
+function featuresShow(radio, digi, log) {
+  [hasRig, hasDigi, hasLog] = [radio, digi, log];
+  for (const tile of document.querySelectorAll(".tile")) tile.hidden = !offeredHere(tile.hash.slice(1));
+  document.querySelector('#gear-menu a[href="#servers"]').hidden = $("log-fold").hidden = !log;
+  for (const link of document.querySelectorAll("#nav > a")) link.hidden = !$("home").hidden || !offeredHere(link.hash.slice(1));
+  $("rc").classList.toggle("no-log", !log); // its tab on a phone
+  if (!log) $("log-panel").hidden = true;
+}
 let settings = {};
 let step = 0;
 let timer = 0;
@@ -180,6 +192,52 @@ async function mayOpen() {
   return false;
 }
 
+// On a computer a page always fits in the window. What can have any height (a list, a map) gets what is left over, --room;
+// when the rest is still too high the page becomes smaller as a whole. Rig control and FT8 / FT4 have a layout of their own,
+// and on a phone or tablet a page scrolls as usual.
+const FIT = matchMedia("(min-width: 761px) and (pointer: fine)"), FIT_LEAST = 0.5, FIT_WIDTHS = [1300, 1500, 1600, 2000];
+const fitWatch = new ResizeObserver(() => fit());
+let fitPage = null;
+function fit() {
+  const page = document.querySelector("main > section:not([hidden])"), main = document.querySelector("main");
+  if (page !== fitPage) {
+    fitWatch.disconnect();
+    if (page) fitWatch.observe(page);
+    fitPage = page;
+  }
+  if (!page) return;
+  const own = ["radio", "digi"].includes(page.id), on = FIT.matches && !own;
+  main.classList.toggle("fit", on);
+  const put = (zoom, room) => {
+    page.style.zoom = zoom === 1 ? "" : zoom;
+    page.style.setProperty("--room", `${room}px`);
+    page.style.setProperty("--own-size", 1 / zoom); // for a dialog in it
+    for (const width of FIT_WIDTHS) page.classList.toggle(`w${width}`, innerWidth / zoom >= width);
+  };
+  const fits = () => document.body.getBoundingClientRect().height <= innerHeight + 0.5 && document.documentElement.scrollWidth <= innerWidth;
+  // The largest of 0 to steps with which it fits; 0 when none does.
+  const most = (steps, set) => {
+    let low = 0, high = steps + 1;
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      set(middle);
+      if (fits()) low = middle; else high = middle;
+    }
+    set(low);
+    return low;
+  };
+  if (!on) {
+    put(1, innerHeight * 0.55);
+  } else {
+    let zoom = 1;
+    put(1, 0);
+    if (!fits()) zoom = FIT_LEAST + most(49, (n) => put(FIT_LEAST + n / 100, 0)) / 100;
+    most(Math.ceil(innerHeight / zoom / 4), (n) => put(zoom, n * 4));
+  }
+  dispatchEvent(new Event("fitted"));
+}
+addEventListener("resize", fit);
+
 function show(id) {
   passwordsHide();
   openMenu(false);
@@ -199,11 +257,12 @@ function show(id) {
   for (const section of document.querySelectorAll("main > section")) section.hidden = section.id !== id;
   $("nav").hidden = !PAGES.includes(id);
   // On the home page you first choose with a tile: the bar shows only Log out there.
-  for (const link of document.querySelectorAll("#nav > a")) link.hidden = id === "home" || (link.hash === "#digi" && !hasDigi);
+  for (const link of document.querySelectorAll("#nav > a")) link.hidden = id === "home" || !offeredHere(link.hash.slice(1));
   $("subnav").hidden = !CONFIG.includes(id);
   $("gear").toggleAttribute("aria-current", ["status", "logs", "servers"].includes(id) || CONFIG.includes(id));
   for (const link of document.querySelectorAll("nav a"))
     link.toggleAttribute("aria-current", link.dataset.group === "config" ? CONFIG.includes(id) : link.hash === "#" + id);
+  fit();
 }
 
 function list(dl, rows) {
@@ -2479,7 +2538,7 @@ async function openPage() {
   const hash = hashPage(); // the scope is part of rig control
   settings = await api("settings");
   document.querySelector('nav a[href="#bluetooth"]').hidden = !settings.has_bluetooth;
-  const offered = PAGES.includes(hash) && (hash !== "bluetooth" || settings.has_bluetooth) && (hash !== "digi" || hasDigi) &&
+  const offered = PAGES.includes(hash) && (hash !== "bluetooth" || settings.has_bluetooth) && offeredHere(hash) &&
     (!$(hash)?.classList.contains("pl") || pluginOffered(hash));
   const page = offered ? hash : "home";
   show(page);
@@ -2490,7 +2549,7 @@ async function openPage() {
     connection();
     await refresh();
   } else if (RIG_PAGES.includes(page)) {
-    if (!rigSocket) {
+    if (!rigSocket && hasRig) {
       scopeBlank(); // until rcShow sees control
       rigConnect();
     }
@@ -2828,8 +2887,7 @@ async function start() {
   showError(null);
   const state = await api("state");
   homeVersion = state.version;
-  hasDigi = Boolean(state.digi);
-  for (const tile of document.querySelectorAll('.tile[href="#digi"]')) tile.hidden = !hasDigi;
+  featuresShow(Boolean(state.radio), Boolean(state.digi), Boolean(state.logbook));
   pluginMenu(state.plugins ?? []);
   showUpdateWaits(Boolean(state.update));
   if (!state.login) {

@@ -192,6 +192,7 @@ class Digi:
         """``rig`` gives {"hz": the dial, "mode": its MD code, "why": "" or why the web may not key it now};
         ``kept`` is the file for the settings; ``look_up`` gives what QRZ.com knows of a callsign."""
         self._look_up = look_up
+        self.on = True  # switched on by the operator, see web/features.py
         self._server = server
         self._hub, self._rig, self._log, self._file = hub, rig or (lambda: {"hz": 0, "mode": "", "why": ""}), log_, kept
         self._tx = digi_tx.Transmitter(hub) if hub is not None else None
@@ -232,6 +233,10 @@ class Digi:
         self._work: Path | None = None  # jt9 keeps its preparations here, which saves up to 2 s a round
 
     @property
+    def offered(self) -> bool:
+        return self.on and self.supported
+
+    @property
     def supported(self) -> bool:
         return fast_enough(self._model())
 
@@ -243,6 +248,8 @@ class Digi:
         """Why it cannot run on this Pi; "" when it can."""
         if not self.supported:
             return "FT8 and FT4 need a Raspberry Pi 4 or later."
+        if not self.on:
+            return "FT8 / FT4 is switched off under Configuration, Plugins."
         return "" if self.jt9.exists() else "The decoder is not installed: run the installer again."
 
     def state(self) -> dict:

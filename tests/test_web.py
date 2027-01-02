@@ -86,7 +86,10 @@ class Browser:
         return status, json.loads(answer) if "application/json" in head else answer
 
 
-def with_app(tmp_path, test, config):
+def with_app(tmp_path, test, config, features=True):
+    """``features``: FT8 / FT4 and the logbook are on; None is a Pi that has no file about them yet."""
+    if features is not None:
+        (tmp_path / "features.json").write_text(json.dumps({"radio": features, "digi": features, "logbook": features}))
     path = tmp_path / "piscu-lan.toml"
     path.write_text(config)
 
@@ -546,7 +549,7 @@ def test_reset_to_defaults_starts_the_wizard_again(tmp_path):
         assert {k: saved[k] for k in settings.DEFAULTS} == settings.DEFAULTS
         assert app.server is None  # the radio is free, nobody can connect
         # This browser goes on with the wizard; every other login has ended.
-        assert await browser("/api/state") == (200, {"new": True, "login": True, "version": __version__, "update": False, "hotspot": False, "digi": False,
+        assert await browser("/api/state") == (200, {"new": True, "login": True, "version": __version__, "update": False, "hotspot": False, "radio": False, "digi": False, "logbook": False,
                                                    "plugins": [], "setup": "code"})
         assert (await other("/api/status"))[0] == 401
         assert (await other("/api/login", {"username": "oper", "password": "long enough"}))[0] == 403

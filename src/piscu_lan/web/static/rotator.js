@@ -588,7 +588,7 @@ function rotDraw(page, old = page.now.old) {
   canvas.setAttribute("aria-label", p.az === null ? "Compass, no direction yet" : `Compass: the antenna points to ${p.az % 360} degrees`);
 }
 
-addEventListener("resize", () => { if (plPages.rotator?.now && !$("rotator").hidden) rotDraw(plPages.rotator); });
+addEventListener("fitted", () => { if (plPages.rotator?.now && !$("rotator").hidden) rotDraw(plPages.rotator); });
 
 let rotTimer = 0;
 

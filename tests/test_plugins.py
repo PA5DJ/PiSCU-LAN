@@ -177,7 +177,7 @@ def test_from_the_radio_to_the_switch(tmp_path, monkeypatch):
         await browser("/api/login", {"code": app.code})
         assert (await browser("/api/plugins", form | {"port": 5}))[0] == 400
         status, answer = await browser("/api/plugins", form)
-        assert status == 200 and answer["plugins"][1]["on"] and "password" not in answer["plugins"][1]
+        assert status == 200 and answer["plugins"][4]["on"] and "password" not in answer["plugins"][4]
         plugin = app.plugins.running["meister"]
         await until(lambda: "Waiting for the frequency" in plugin.status)  # PiSCU-LAN itself does not run yet
 

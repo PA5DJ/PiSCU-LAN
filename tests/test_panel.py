@@ -67,7 +67,10 @@ def test_leds():
     assert panel.led_values(modes, 0) == {panel.LED_SCOPE: 0, panel.LED_NET: 0, panel.LED_BT: 0}
     modes = panel.led_modes("good", "lan", True)
     assert set(panel.led_values(modes, 0).values()) == {1}
-    assert panel.led_modes("good", "wifi", True) == modes
+    wifi = panel.led_modes("good", "wifi", True)
+    assert wifi == modes | {panel.LED_NET: "pulse"}
+    # Two short pulses and a pause, again and again.
+    assert [panel.led_values(wifi, tick)[panel.LED_NET] for tick in range(1, 17)] == [1, 0, 1, 0, 0, 0, 0, 0] * 2
     assert set(panel.led_modes("off", "none", False).values()) == {"off"}
 
 

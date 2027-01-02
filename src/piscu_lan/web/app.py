@@ -47,6 +47,8 @@ from .http import HttpError, Request, Response, Upgrade, WebSocket, serve
 from .audio import AudioHub
 from .audio import Refused as PttRefused
 from .digi import Digi
+from .features import KINDS as FEATURES
+from .features import DIGI, LOGBOOK, RADIO, Features
 from .logbook import FORMATS, Logbook, LogError
 from .logs import LogFiles
 from .qrz import NotThere, Qrz, QrzError
@@ -233,6 +235,7 @@ class WebApp:
         self._syncing: asyncio.Task | None = None
         self.digi = Digi(lambda: self.server, hub=self.audio, rig=self._dial, log_=self.logbook, kept=folder / "digi.json", look_up=self.qrz.look_up)
         self.rig.on_yield = self.digi.give_way
+        self.features = Features(folder / "features.json")
         self.plugins = Plugins(folder / "plugins.json", PLUGINS, self.rig.on_air, self.rig.frequency, lambda: self.config.radio.port)
         self.voacap = Voacap()
         self.rotator = Rotator(folder / "rotator.json", self.rig.on_air, lambda: self.config.radio.port, lambda: (self.logbook.current or {}).get("locator") or "",
@@ -271,8 +274,11 @@ class WebApp:
             self.uploads.wake()
 
         self.logbook.changed = changed
-        self._syncing = asyncio.create_task(self._sync_logbook(), name="logbook-server")
-        self._uploading = asyncio.create_task(self.uploads.run(), name="uploads")
+        try:
+            await asyncio.to_thread(self.features.load, not self.new)
+        except OSError as exc:
+            log.error("cannot save which plugins are on: %s", exc)
+        await self._take_features()
         web = self.config.web
         self.https = await self._start_https(web)
         self._http = await serve(self.handle if self.https is None else self._to_https, web.bind, web.port)
@@ -319,10 +325,7 @@ class WebApp:
         return Response(b"", 307, "text/plain", {"Location": target})
 
     async def stop(self) -> None:
-        for task in (self._watching, self._hotspotting, self._syncing, self._uploading):
-            if task is not None:
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
+        await self._end(self._watching, self._hotspotting, self._syncing, self._uploading)
         if self.https is not None:
             self.https.close()
         if self._http is not None:
@@ -338,6 +341,33 @@ class WebApp:
         logging.getLogger().removeHandler(self.log)
         logging.getLogger().removeHandler(self.logs)
         await asyncio.to_thread(self.logs.write)
+
+    @staticmethod
+    async def _end(*tasks: asyncio.Task | None) -> None:
+        for task in tasks:
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+    def _must_be_on(self, key: str) -> None:
+        if not self.features[key]:
+            raise HttpError(409, f"{FEATURES[key][0]} is switched off under Configuration, Plugins")
+
+    async def _take_features(self) -> None:
+        """Starts and stops what belongs to rig control, FT8 / FT4 and the logbook. The logbook stays open: the rotator reads the own locator from it."""
+        if not self.features[RADIO]:
+            self.rig.stop()
+            for ws in list(self.sockets):
+                await ws.close(1001)
+        self.digi.on = self.features[DIGI]
+        if not self.digi.on:
+            await self.digi.stop()
+        if self.features[LOGBOOK] and self._syncing is None:
+            self._syncing = asyncio.create_task(self._sync_logbook(), name="logbook-server")
+            self._uploading = asyncio.create_task(self.uploads.run(), name="uploads")
+        elif not self.features[LOGBOOK]:
+            tasks, self._syncing, self._uploading = (self._syncing, self._uploading), None, None
+            await self._end(*tasks)
 
     async def _start_server(self) -> None:
         self.problem = ""
@@ -427,7 +457,7 @@ class WebApp:
         state = {"new": self.new, "login": login, "version": __version__, "update": login and self.update_waits()}
         state["hotspot"] = self.hotspot.active
         if login:
-            state["digi"] = self.digi.supported
+            state |= {"radio": self.features[RADIO], "digi": self.digi.offered, "logbook": self.features[LOGBOOK]}
             state["plugins"] = self.plugins.active() + self.rotator.active()
         return Response.json(state | ({"setup": self.setup} if self.new else {}))
 
@@ -555,6 +585,7 @@ class WebApp:
         An FTDX101 gives two messages a frame, one for each receiver."""
         if not request.same_origin():
             raise HttpError(403, "another site")
+        self._must_be_on(RADIO)
         if len(self.sockets) >= MAX_SOCKETS:
             raise HttpError(503, "too many open pages")
 
@@ -604,6 +635,7 @@ class WebApp:
         messages of 16 kHz S16LE mono. Refusals come back as {"type": "error", "text": ...}."""
         if not request.same_origin():
             raise HttpError(403, "another site")
+        self._must_be_on(RADIO)
         if len(self.sockets) >= MAX_SOCKETS:
             raise HttpError(503, "too many open pages")
 
@@ -659,6 +691,7 @@ class WebApp:
         Takes {"set": name, "value": v, "rx": 0/1}; a refused one is answered {"type": "error", "text": ...}."""
         if not request.same_origin():
             raise HttpError(403, "another site")
+        self._must_be_on(RADIO)
         if len(self.sockets) >= MAX_SOCKETS:
             raise HttpError(503, "too many open pages")
 
@@ -685,7 +718,7 @@ class WebApp:
                 user, control, swr, asking = self.rig.user, self.rig.controller, self.rig.swr, self.rig.asking
                 await ws.send(json.dumps({"type": "hello", "model": self.rig.model.info(), "values": sent,
                                           "user": user, "control": control, "swr": swr, "asking": asking,
-                                          "digi": self.digi.supported}))
+                                          "digi": self.digi.offered}))
                 while self._logged_in(request) and not listening.done():
                     try:
                         await within(ws.closed.wait(), RIG_PUSH)
@@ -723,6 +756,7 @@ class WebApp:
         when the page closes, but does not keep transmitting."""
         if not request.same_origin():
             raise HttpError(403, "another site")
+        self._must_be_on(DIGI)
         if len(self.sockets) >= MAX_SOCKETS:
             raise HttpError(503, "too many open pages")
 
@@ -818,6 +852,8 @@ class WebApp:
     async def log_request(self, request: Request) -> Response:
         """The logbooks (web/logbook.py): {"do": ...} with what it needs; most answer with the new state."""
         data, book = request.json(), self.logbook
+        if data.get("do") != "qrz":  # that one is for the rotator too
+            self._must_be_on(LOGBOOK)
         fields = data.get("fields") if isinstance(data.get("fields"), dict) else {}
         jobs = {
             "books": lambda: None,
@@ -974,14 +1010,21 @@ class WebApp:
     # --------------------------------------------------------------- plugins
 
     async def get_plugins(self, request: Request) -> Response:
-        return Response.json({"plugins": [*self.plugins.known(), await self.rotator.known()]})
+        return Response.json({"plugins": [*self.features.known({DIGI: "" if self.digi.supported else self.digi.problem()}), *self.plugins.known(), await self.rotator.known()]})
 
     async def set_plugin(self, request: Request) -> Response:
         form = request.json()
         if form.get("password") and self.https is not None and not request.secure:
             raise HttpError(403, "over HTTPS only")
         try:
-            await (self.rotator.change(form) if form.get("plugin") == self.rotator.key else self.plugins.change(form.get("plugin"), form))
+            if (key := form.get("plugin")) in FEATURES:
+                if key == DIGI and form.get("on") is True and not self.digi.supported:
+                    raise PluginError("FT8 and FT4 need a Raspberry Pi 4 or later")
+                async with self._changing:
+                    await asyncio.to_thread(self.features.change, key, form.get("on"))
+                    await self._take_features()
+            else:
+                await (self.rotator.change(form) if key == self.rotator.key else self.plugins.change(key, form))
         except PluginError as exc:
             raise HttpError(400, str(exc)) from None
         except OSError as exc:
@@ -1350,6 +1393,8 @@ class WebApp:
             await asyncio.to_thread(self.qrz.set_login, "", "")
             await asyncio.to_thread(self.servers.forget)
             await asyncio.to_thread(self.uploads.forget)
+            await asyncio.to_thread(self.features.forget)
+            await self._take_features()
             await self.plugins.forget()
             await self.rotator.forget()
             await asyncio.to_thread(self.logs.clear)

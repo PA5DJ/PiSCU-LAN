@@ -4,7 +4,7 @@ LEDs (the fourth, PWR, is on the 5 V and needs no software):
 
 * SCOPE (GPIO 22): on while good frames come in, blinks while there is no signal or the frames
   go wrong (see :class:`~piscu_lan.scope.sources.ScopeHealth`), off with the scope switched off.
-* LAN/WIFI (GPIO 27): on with a network, over a cable or Wi-Fi, off without.
+* LAN/WIFI (GPIO 27): on with a cable, two short pulses every two seconds with Wi-Fi only, off without a network.
 * BT (GPIO 17): on while a device is connected over Bluetooth.
 
 The fan (4-wire, on the break-off part) follows the CPU temperature. Its PWM line is
@@ -32,6 +32,7 @@ log = logging.getLogger(__name__)
 LED_SCOPE, LED_NET, LED_BT = 22, 27, 17
 FAN_PWM, FAN_TACH = 13, 6
 TICK = 0.25  # LED update; blinking at 2 Hz
+PULSE_TICKS = 8  # two pulses, then a pause: 2 s together
 FAN_EVERY = 2.0  # seconds between temperature readings
 HYSTERESIS = 3.0  # degrees
 PERIOD_NS = 40_000  # 25 kHz, as fans want it
@@ -69,16 +70,18 @@ def network_state(root: Path = SYS_NET) -> str:
 
 
 def led_modes(scope: str, network: str, bluetooth: bool) -> dict[int, str]:
-    """Per LED: "on", "off" or "blink"."""
+    """Per LED: "on", "off", "blink" or "pulse"."""
     return {
         LED_SCOPE: {"good": "on", "off": "off"}.get(scope, "blink"),
-        LED_NET: "off" if network == "none" else "on",
+        LED_NET: {"lan": "on", "wifi": "pulse"}.get(network, "off"),
         LED_BT: "on" if bluetooth else "off",
     }
 
 
-def led_values(modes: dict[int, str], phase: int) -> dict[int, int]:
-    return {gpio: 1 if mode == "on" else phase if mode == "blink" else 0 for gpio, mode in modes.items()}
+def led_values(modes: dict[int, str], tick: int) -> dict[int, int]:
+    """What each LED is now; ``tick`` goes up by one every TICK."""
+    now = {"on": 1, "blink": tick % 2, "pulse": int(tick % PULSE_TICKS in (1, 3))}
+    return {gpio: now.get(mode, 0) for gpio, mode in modes.items()}
 
 
 class FanCurve:
@@ -263,13 +266,13 @@ class Panel:
         self._pulses += self.tacho.read_events()
 
     async def _run(self) -> None:
-        phase, next_fan = 0, 0.0
+        tick, next_fan = 0, 0.0
         while True:
-            phase ^= 1
+            tick += 1
             if self.leds is not None:
                 self.modes = led_modes(self._scope(), network_state(), self._bluetooth())
                 try:
-                    self.leds.set(led_values(self.modes, phase))
+                    self.leds.set(led_values(self.modes, tick))
                 except OSError as exc:
                     log.warning("HAT LEDs: %s", exc)
             now = time.monotonic()

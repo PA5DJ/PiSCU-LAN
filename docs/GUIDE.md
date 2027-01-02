@@ -130,7 +130,7 @@ The README has a table of [what has been tested](../README.md#status).
 
 ## 6. The web interface
 
-The menu has **Home**, **Rig control**, **FT8 / FT4** (on a Pi 4 or later), **Logbook**, and each [plugin](#plugins) that is on. The gear **⚙** opens **Status**,
+The menu has **Home** and each [plugin](#plugins) that is on, such as **Rig control**, **FT8 / FT4** and **Logbook**. The gear **⚙** opens **Status**,
 **Logs**, **Logbook settings**, **Configuration**, **Shut down or restart** and **Log out**. On a phone the menu is behind the ☰ key.
 
 **Theme** chooses the colours: as the system, light, light grey, dark, slate, night (red) or high contrast. A
@@ -144,6 +144,8 @@ transmits or an update runs.
 on an iPhone or iPad choose **Share**, **Add to Home Screen**. Browsers offer the full installation as an app only with
 [a certificate that you install](#without-the-browsers-warning-and-as-an-app).
 
+On a computer each page fits in the window: lists and maps take the room there is, and in a small window the whole page becomes smaller. Rig control and FT8 / FT4 keep their size.
+
 ### Home
 
 ![Home page: radio, connection, IP address, transmitter and version, and a tile for each part](images/home.png)
@@ -153,6 +155,8 @@ The radio, who has it, the Pi's own IP address (two with both a cable and Wi-Fi)
 ### Rig control
 
 ![Rig control: scope and waterfall, and below them the radio's controls](images/radio.png)
+
+Switch it on under **Configuration**, [**Plugins**](#plugins).
 
 The radio in the browser: the scope, the VFO, bands, modes, filters, meters, sound and PTT. The page shows the radio
 as soon as it opens, but you only operate it, and only see the scope, after **Start control**.
@@ -247,7 +251,7 @@ The panel needs a [logbook](#logbook).
 
 ![FT8: waterfall, band activity, the QSO going on and the messages to send](images/digi.png)
 
-A trial, for a Pi 4 or later. The Pi decodes and makes the signals itself, so you need no WSJT-X and the sound need not be good
+Switch it on under **Configuration**, [**Plugins**](#plugins). A trial, for a Pi 4 or later. The Pi decodes and makes the signals itself, so you need no WSJT-X and the sound need not be good
 enough to reach your browser. It looks and works much like WSJT-X.
 
 **Before you start:**
@@ -285,6 +289,8 @@ decodes to that public website, with your callsign and locator. It is off until 
 ### Logbook
 
 ![The logbook page](images/logbook.png)
+
+Switch it on under **Configuration**, [**Plugins**](#plugins).
 
 The QSOs in the logbook in use. Click a heading to sort, and a QSO to choose it. The boxes in front, or Ctrl or Shift with a click, choose more. The first time the
 page asks for a name, callsign and locator to make a logbook.
@@ -450,8 +456,12 @@ new device** and compare the codes.
 
 ![The plugins, each with its switch](images/plugins.png)
 
-Extras that come with PiSCU-LAN, off until you switch them on. Plugins of others cannot be loaded. Two are for an antenna switch, and one is for a [rotator](#rotator):
+Extras that come with PiSCU-LAN, off until you switch them on. Plugins of others cannot be loaded. Without any of them PiSCU-LAN does
+what an SCU-LAN10 does: it gives the radio to the remote software, and this web interface is only for the status and the settings.
 
+- **Rig control**, the radio in the browser: see [Rig control](#rig-control).
+- **Logbook**, for your QSOs: see [Logbook](#logbook). Off, it uploads nothing and takes no QSOs; what is in it stays.
+- **FT8 / FT4**, on a Pi 4 or later: see [FT8 / FT4](#ft8--ft4). It needs Rig control and the logbook, which go on with it and cannot go off before it.
 - **Antenna Genius**, of 4O3A.
 - **Antenna Meister**, of PA5DJ.
 - **Rotator**, with a Yaesu GS-232 interface or PathFinder over the network, and a map of the propagation that also works without a rotator.
@@ -459,6 +469,9 @@ Extras that come with PiSCU-LAN, off until you switch them on. Plugins of others
 An antenna switch has a row with a switch, what it does now, and the **Settings of the connection**. Choose **Search** there, and then the switch it found; or type its address. Tick
 **It asks for a password** if the switch has one, choose the port that this radio is on, and **Save**. A plugin that is on has its own page, in the menu at the top and
 on the home page. Going there does not end rig control.
+
+A Pi that was in use before Rig control, the logbook and FT8 / FT4 were plugins keeps them on after the update. The antenna switches and the
+rotator work without Rig control too.
 
 ![The page of the Antenna Meister](images/plugin-meister.png)
 

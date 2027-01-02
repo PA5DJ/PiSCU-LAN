@@ -468,6 +468,11 @@ certificates and only passes on trust that Windows has. Trust in the browser's o
 transmitter and read the saved logins. `manager.py` keeps one task per plugin that is on, starts it again after a failure, and is the only way to
 a plugin. Settings are in `plugins.json` in the state folder, so an update keeps them and a change does not restart the radio server.
 
+Rig control, FT8 / FT4 and the logbook are on the same page, but are no `Plugin`: `web/features.py` keeps which are on in `features.json`. FT8 / FT4
+brings the other two with it. Without that file they are on when PiSCU-LAN was set up already, off on a new Pi. Without rig control the web sockets for the radio, the sound and the scope are
+refused, so the web never takes the radio. Off, FT8 / FT4 does not decode, and the logbook
+answers no requests and neither syncs nor uploads; its file stays open, because the rotator takes the own locator from it.
+
 - A plugin gets its own settings and no access to the radio. It tells what the switch knows, says with `look(hz)` what the switch should be told, and carries out commands.
 - Everything that can switch something goes through `Plugins._guarded`: following, the keys on the page, SWAP, AUTOMATIC, each setting written into the switch, and the BCD number. It waits
   for `RigLink.on_air()`: the radio's own answer to `TX;` and `AC;`, at most 1 s old. No answer means no switching. With another client in control PiSCU-LAN asks nothing and only

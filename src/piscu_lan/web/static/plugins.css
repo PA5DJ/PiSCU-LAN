@@ -52,7 +52,7 @@
 .pl .pl-grid .on.failsafe { background: #c62828; border-color: #c62828; }
 .pl-grid > span { display: flex; align-items: center; justify-content: center; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
 .pl-grid > .pl-outputs { background: var(--title); font-size: 14px; }
-.pl-log { height: 55vh; margin-top: 12px; }
+.pl-log { height: max(200px, var(--room)); margin-top: 12px; }
 .pl-tx { color: light-dark(#0b5f9e, #7cc0ff); }
 .pl-error { color: var(--warn); }
 .pl-info { color: var(--soft); }
@@ -113,6 +113,9 @@
 .rot-antenna .rot-picks { grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); }
 .rot-antenna :is(input:not([type="checkbox"]), select) { max-width: none; }
 .rot-antenna { padding-top: 6px; }
+.rot-edit { zoom: var(--own-size, 1); box-sizing: border-box; width: min(860px, calc(100vw - 24px)); max-height: 94vh; overflow: auto; padding: 18px 22px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.rot-edit::backdrop { background: #0008; }
+.rot-edit h2 { margin: 0 0 12px; font-size: 20px; }
 .rot-checks .check { margin: 0; }
 .rot-antenna .rot-checks { margin: 14px 0; }
 .rot-picks label { margin: 0; }
@@ -164,19 +167,21 @@
   .rot-compass { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 24px; }
   .rot-compass > :not(.rot-layer) { grid-column: 1 / -1; }
   .rot-compass .rot-layer { max-width: none; width: 100%; margin: 12px 0 0; }
-  .pl .rot-map { max-width: max(420px, calc(100vh - 350px)); }
-  .pl .flat .rot-map { max-width: max(900px, calc((100vh - 440px) * var(--ratio, 2))); }
+  .pl .rot-map { max-width: max(380px, var(--room)); }
+  .pl .flat .rot-map { max-width: calc(max(240px, var(--room)) * var(--ratio, 2)); }
 }
-@media (min-width: 1500px) {
-  .rot { grid-template-columns: max(600px, min(46vw, calc(100vh - 318px))) minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .rot-left { grid-row: 1 / span 2; }
-  .rot-right { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rot-prop { grid-column: 2; }
-  .rot-turning { grid-column: 2; grid-row: 1 / span 2; }
-  .rot.flat { grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: auto auto 1fr auto; }
-  .flat .rot-turning { grid-row: 2; }
-  .flat .rot-compass { grid-column: 1; grid-row: 2 / span 2; }
-  .flat .rot-right > :nth-child(n+2) { grid-column: 2; }
-  .flat .rot-prop { grid-row: 4; }
-  .pl-control { grid-template-columns: 460px minmax(0, 1fr); }
-}
+/* See fit() in app.js. */
+.w1500 .rot { grid-template-columns: minmax(420px, max(412px, min(46%, calc(var(--room) + 32px)))) minmax(0, 1fr); grid-template-rows: auto 1fr; }
+.w1500 .rot-left { grid-row: 1 / span 2; }
+.w1500 .rot-right { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.w1500 .rot-prop { grid-column: 2; }
+.w1500 .rot-turning { grid-column: 2; grid-row: 1 / span 2; }
+.w1500 .rot.flat { grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: auto; }
+.w1500 .flat .rot-turning { grid-row: 2; }
+.w1500 .flat .rot-compass { grid-column: 1; grid-row: 2; }
+.w1500 .flat .rot-right > :nth-child(n+2) { grid-column: 2; }
+/* Under the map: the propagation in one row, with the connection beside it. */
+.w1500 .rot.flat .rot-prop { grid-column: 1; grid-row: 3; }
+.w1500 .flat .rot-right > :last-child { grid-row: 3; }
+.w1500 .flat .rot-turning .hint { display: none; }
+.w1500 .pl-control { grid-template-columns: 460px minmax(0, 1fr); }

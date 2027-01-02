@@ -175,7 +175,8 @@
         <p>Enter this in the Yaesu software, FT-Control or ShackAssistant:</p>
         <dl class="connection"></dl>
       </div>
-      <footer><a class="button" href="#status">Show status</a></footer>
+      <p>PiSCU-LAN now works as an SCU-LAN10. Do you also want the radio in the browser, FT8 / FT4, a logbook, an antenna switch or a rotator? Switch them on under <b>Configuration</b>, <b>Plugins</b>.</p>
+      <footer><a class="button" href="#status">Show status</a><a class="button plain" href="#plugins">Plugins</a></footer>
     </div>
   </section>
 
@@ -552,17 +553,15 @@
           </div>
           <p class="hint">Enter the same ports in the remote software. Standard: 50000 to 50003. Yaesu's software accepts 49990 to 50009.</p>
         </div>
+        <div class="frame wide">
+          <h2>Start over</h2>
+          <p>Back to the standard settings, and through the wizard again. All users and their passwords are removed.
+            The network settings, the time server and Bluetooth pairings stay.</p>
+          <footer><button type="button" id="reset" class="plain">Reset to defaults</button></footer>
+        </div>
       </div>
       <footer><button>Save</button><p id="saved" role="status"></p><p class="hint">Saving ends a running connection and starts again with the new settings.</p></footer>
     </form>
-    <div class="frames">
-      <div class="frame wide">
-        <h2>Start over</h2>
-        <p>Back to the standard settings, and through the wizard again. All users and their passwords are removed.
-          The network settings, the time server and Bluetooth pairings stay.</p>
-        <footer><button type="button" id="reset" class="plain">Reset to defaults</button></footer>
-      </div>
-    </div>
   </section>
 
   <section id="network" class="set" hidden>

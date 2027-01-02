@@ -232,8 +232,8 @@ let FT8 do it.
 
 ![The page of the Antenna Meister: AUTOMATIC, SWAP and the antennas of both ports](docs/images/plugin-meister.png)
 
-Extras that come with PiSCU-LAN, switched on under **Configuration**, **Plugins**. Two are for an antenna switch on your
-network: the **Antenna Genius** of 4O3A and the **Antenna Meister** of PA5DJ. The third turns a **rotator** with a Yaesu GS-232 interface on a USB port of the Pi, or PathFinder
+Extras that come with PiSCU-LAN, switched on under **Configuration**, **Plugins**. Without any of them it does what an
+SCU-LAN10 does. **Rig control**, the **Logbook** and **FT8 / FT4** are plugins too; FT8 / FT4 switches the other two on with it. Two are for an antenna switch on your network: the **Antenna Genius** of 4O3A and the **Antenna Meister** of PA5DJ. Another turns a **rotator** with a Yaesu GS-232 interface on a USB port of the Pi, or PathFinder
 over the network, and shows where you can be heard: see the [guide](docs/GUIDE.md#rotator).
 
 - In **AUTOMATIC** the antenna follows the radio's band, also without a web page open. In **MANUAL** you choose it on the page.
@@ -309,7 +309,7 @@ pin that is high switches its LED on. The PiSCU-LAN HAT has these LEDs on board.
 | Pi pin | GPIO | LED | Shows |
 |---|---|---|---|
 | 15 | 22 | SCOPE | on: the scope signal comes in well; blinks: no signal, or frames that go wrong; off: the scope is switched off |
-| 13 | 27 | LAN/WIFI | on: connected, over a cable or Wi-Fi (also with the hotspot); off: no network |
+| 13 | 27 | LAN/WIFI | on: connected with a cable; two short pulses every two seconds: Wi-Fi only (also with the hotspot); off: no network |
 | 11 | 17 | BT | on: a device is connected over Bluetooth |
 | 9 | | GND | the cathodes of all three LEDs |
 
