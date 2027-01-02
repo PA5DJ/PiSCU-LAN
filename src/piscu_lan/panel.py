@@ -2,9 +2,9 @@
 
 LEDs (the fourth, PWR, is on the 5 V and needs no software):
 
-* SCOPE (GPIO 22): off without a scope, on while good frames come in, blinks when
-  bits come in but the frames go wrong (see :class:`~piscu_lan.scope.sources.ScopeHealth`).
-* LAN/WIFI (GPIO 27): off without a network, on with a cable, blinks on Wi-Fi only.
+* SCOPE (GPIO 22): on while good frames come in, blinks while there is no signal or the frames
+  go wrong (see :class:`~piscu_lan.scope.sources.ScopeHealth`), off with the scope switched off.
+* LAN/WIFI (GPIO 27): on with a network, over a cable or Wi-Fi, off without.
 * BT (GPIO 17): on while a device is connected over Bluetooth.
 
 The fan (4-wire, on the break-off part) follows the CPU temperature. Its PWM line is
@@ -68,8 +68,8 @@ def network_state(root: Path = SYS_NET) -> str:
 def led_modes(scope: str, network: str, bluetooth: bool) -> dict[int, str]:
     """Per LED: "on", "off" or "blink"."""
     return {
-        LED_SCOPE: {"good": "on", "bad": "blink"}.get(scope, "off"),
-        LED_NET: {"lan": "on", "wifi": "blink"}.get(network, "off"),
+        LED_SCOPE: {"good": "on", "off": "off"}.get(scope, "blink"),
+        LED_NET: "off" if network == "none" else "on",
         LED_BT: "on" if bluetooth else "off",
     }
 
@@ -264,7 +264,9 @@ class Panel:
             self._pulses, self._counted_at = 0, now
 
     def _scope(self) -> str:
-        return HEALTH.state() if self.server() is not None and self.scope_on() else "none"
+        if not self.scope_on():
+            return "off"
+        return HEALTH.state() if self.server() is not None else "none"
 
     def _bluetooth(self) -> bool:
         server = self.server()

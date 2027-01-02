@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from piscu_lan import panel
-from piscu_lan.config import ConfigError, parse
+from piscu_lan.config import ConfigError, HatConfig, parse
 from piscu_lan.scope.sources import ScopeHealth
 
 
@@ -61,13 +61,27 @@ def test_network_state(tmp_path):
 
 
 def test_leds():
-    modes = panel.led_modes("bad", "wifi", False)
-    assert modes == {panel.LED_SCOPE: "blink", panel.LED_NET: "blink", panel.LED_BT: "off"}
-    assert panel.led_values(modes, 1) == {panel.LED_SCOPE: 1, panel.LED_NET: 1, panel.LED_BT: 0}
+    modes = panel.led_modes("bad", "none", False)
+    assert modes == {panel.LED_SCOPE: "blink", panel.LED_NET: "off", panel.LED_BT: "off"} == panel.led_modes("none", "none", False)
+    assert panel.led_values(modes, 1) == {panel.LED_SCOPE: 1, panel.LED_NET: 0, panel.LED_BT: 0}
     assert panel.led_values(modes, 0) == {panel.LED_SCOPE: 0, panel.LED_NET: 0, panel.LED_BT: 0}
     modes = panel.led_modes("good", "lan", True)
     assert set(panel.led_values(modes, 0).values()) == {1}
-    assert set(panel.led_modes("none", "none", False).values()) == {"off"}
+    assert panel.led_modes("good", "wifi", True) == modes
+    assert set(panel.led_modes("off", "none", False).values()) == {"off"}
+
+
+def test_the_scope_led_is_off_only_when_the_scope_is_switched_off(monkeypatch):
+    monkeypatch.setattr(panel, "HEALTH", ScopeHealth())
+    on, server = [True], [object()]
+    p = panel.Panel(HatConfig(), lambda: server[0], lambda: on[0])
+    assert p._scope() == "none"
+    panel.HEALTH.good()
+    assert p._scope() == "good"
+    server[0] = None
+    assert p._scope() == "none"
+    on[0] = False
+    assert p._scope() == "off"
 
 
 def test_fan_curve():

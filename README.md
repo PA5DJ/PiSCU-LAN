@@ -308,8 +308,8 @@ pin that is high switches its LED on. The PiSCU-LAN HAT has these LEDs on board.
 
 | Pi pin | GPIO | LED | Shows |
 |---|---|---|---|
-| 15 | 22 | SCOPE | on: scope frames come in well; blinks: bits come in but the frames go wrong |
-| 13 | 27 | LAN/WIFI | on: network cable; blinks: Wi-Fi only, or the hotspot; off: no network |
+| 15 | 22 | SCOPE | on: the scope signal comes in well; blinks: no signal, or frames that go wrong; off: the scope is switched off |
+| 13 | 27 | LAN/WIFI | on: connected, over a cable or Wi-Fi (also with the hotspot); off: no network |
 | 11 | 17 | BT | on: a device is connected over Bluetooth |
 | 9 | | GND | the cathodes of all three LEDs |
 

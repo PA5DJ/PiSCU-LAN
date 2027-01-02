@@ -139,8 +139,8 @@ De waarden zijn berekend volgens de datasheet, niet afgelezen van het voorbeeldb
 - **De PWM is omgekeerd:** GPIO 13 hoog trekt de PWM-lijn laag. R17 (100k) houdt de gate laag zolang de Pi uit staat of opstart, en dan draait de fan op vol toeren. De 5 V-pull-up in de fan komt zo nooit op de GPIO.
 - **De software regelt de fan** op de CPU-temperatuur: uit tot 55 °C, dan 30 % en oplopend tot vol toeren bij 70 °C, met 3 °C hysterese. Op een Pi 3, 4 en Zero 2 W gaat dat met hardware-PWM op 25 kHz: de installer zet `dtoverlay=pwm,pin=13,func=4` in `config.txt`. Een Pi 5 schakelt de fan voorlopig alleen aan en uit, tot de PWM daar getest is. Het toerental (tacho) en de temperatuur staan in `/api/status` onder `hat`. Instellen kan in `[hat]` in `piscu-lan.toml`.
 - **Status-LED's:**
-  - SCOPE (GPIO 22): uit zonder scope, aan met goede scope-data, knippert bij slechte data.
-  - LAN/WIFI (GPIO 27): uit zonder netwerk, aan met een kabel, knippert op Wi-Fi.
+  - SCOPE (GPIO 22): aan met een goed scopesignaal, knippert zonder signaal of bij slechte data, uit als de scope is uitgeschakeld.
+  - LAN/WIFI (GPIO 27): aan met netwerk, via een kabel of Wi-Fi, uit zonder netwerk.
   - BT (GPIO 17): aan zolang er een apparaat via Bluetooth verbonden is.
   - PWR zit direct op de 5 V.
 

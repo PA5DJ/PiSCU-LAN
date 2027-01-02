@@ -138,7 +138,7 @@
 <text x="235" y="870" font-size="13" font-weight="700" fill="#2e7d32" text-anchor="middle">SCOPE</text>
 <path d="M248 838 H278" stroke="#222222" stroke-width="4" stroke-linecap="round"/>
 <text x="286" y="843" font-size="13" font-weight="600" fill="#222222" text-anchor="start">GND, pin 9</text>
-<text x="50" y="890" font-size="12" font-weight="400" fill="#3c5a48" text-anchor="start">on: good frames · blinks: errors</text>
+<text x="50" y="890" font-size="12" font-weight="400" fill="#3c5a48" text-anchor="start">on: signal · blinks: no signal</text>
 <circle cx="402" cy="838" r="16" fill="#00838f"/>
 <text x="402" y="843" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">13</text>
 <text x="402" y="814" font-size="12" font-weight="600" fill="#00838f" text-anchor="middle">Pi pin</text>
@@ -153,7 +153,7 @@
 <text x="565" y="870" font-size="13" font-weight="700" fill="#00838f" text-anchor="middle">LAN/WIFI</text>
 <path d="M578 838 H608" stroke="#222222" stroke-width="4" stroke-linecap="round"/>
 <text x="616" y="843" font-size="13" font-weight="600" fill="#222222" text-anchor="start">GND, pin 9</text>
-<text x="380" y="890" font-size="12" font-weight="400" fill="#3c5a48" text-anchor="start">on: cable · blinks: Wi-Fi only</text>
+<text x="380" y="890" font-size="12" font-weight="400" fill="#3c5a48" text-anchor="start">on: cable or Wi-Fi · off: none</text>
 <circle cx="732" cy="838" r="16" fill="#ad1457"/>
 <text x="732" y="843" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">11</text>
 <text x="732" y="814" font-size="12" font-weight="600" fill="#ad1457" text-anchor="middle">Pi pin</text>
