@@ -186,6 +186,15 @@ def shoot_log(page) -> None:
     page.wait_for_timeout(8000)  # our report is on the air
     page.evaluate("document.activeElement.blur()")
     shot(page, "digi.png")
+    page.set_viewport_size({"width": 1600, "height": 950})
+    page.locator("#digi-names").check()
+    page.locator("#digi-tall").click()
+    page.wait_for_timeout(500)
+    page.evaluate("scrollTo(0, 0)")
+    shot(page, "digi-vertical.png", full=False)
+    page.locator("#digi-tall").click()
+    page.locator("#digi-names").uncheck()
+    page.set_viewport_size({"width": 1280, "height": 800})
     page.locator("#digi-halt").click()
 
     page.goto(URL + "#logbook")

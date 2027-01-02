@@ -24,13 +24,36 @@
 #digi-status.sending { background: #c62828; color: #fff; font-weight: 700; }
 .digi-slot { height: 4px; background: var(--line); }
 .digi-slot i { display: block; height: 100%; width: 0; background: var(--accent); }
-.digi-fall { position: relative; margin-top: 6px; border: 1px solid var(--line); overflow: hidden; cursor: crosshair; background: #04141a; touch-action: pan-y; user-select: none; }
+.digi-fall { position: relative; box-sizing: border-box; height: calc(36px + var(--fall, 220px)); margin-top: 6px; border: 1px solid var(--line); overflow: hidden; cursor: crosshair; background: #04141a; touch-action: pan-y; user-select: none; }
 .digi-fall canvas { display: block; width: 100%; }
 #digi-scale { height: 34px; }
-#digi-water { height: 220px; }
+#digi-water { height: 640px; } /* all there can be seen; the frame shows the part that is chosen with the bar below it */
 .digi-fall > i { position: absolute; top: 34px; bottom: 0; pointer-events: none; border: solid; border-width: 0 1px; }
 .digi-fall > .rx { border-color: #35d06a90; }
 .digi-fall > .tx { border-color: #ff5a4d90; }
+/* The times of the slots, and the callsigns along their signals. */
+.digi-marks { position: absolute; inset: 34px 0 0; overflow: hidden; pointer-events: none; }
+#digi-marks { width: 100%; height: 0; position: relative; }
+#digi-marks span { position: absolute; bottom: var(--row); font: 12px/13px ui-monospace, Consolas, monospace; white-space: nowrap; color: #fff; background: #000a; }
+#digi-marks .time { left: 0; padding: 0 3px; }
+#digi-marks .who { left: var(--hz); padding: 3px 0; font-weight: 700; writing-mode: vertical-rl; transform: translateX(-50%); }
+.digi-fall:not(.named) .who { display: none; }
+/* On a desktop it can stand at the left. */
+@media (max-width: 1180px) { #digi-tall { display: none; } }
+#digi.tall:not([hidden]) { display: grid; grid-template-columns: auto 16px minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; }
+#digi.tall > * { grid-column: 3; }
+#digi.tall > .rc-control { grid-column: 1 / -1; }
+#digi.tall > .digi-fall { grid-area: 2 / 1 / span 3; position: sticky; top: 8px; align-self: start; display: flex; width: calc(50px + var(--fall-wide, 300px)); height: max(460px, calc(100vh - 170px)); }
+#digi.tall > .scope-grip { grid-area: 2 / 2 / span 3; position: sticky; top: 8px; align-self: start; width: 16px; height: max(460px, calc(100vh - 170px)); cursor: ew-resize; }
+.tall > .scope-grip::before { width: 4px; height: 56px; }
+.tall #digi-scale { flex: none; width: 48px; height: 100%; }
+.tall #digi-water { flex: none; width: 640px; height: 100%; }
+.tall .digi-fall > i { top: auto; bottom: auto; left: 48px; right: 0; border-width: 1px 0; }
+.tall .digi-marks { inset: 0 0 0 48px; }
+.tall #digi-marks { width: 0; height: 100%; }
+.tall #digi-marks span { bottom: auto; right: var(--row); }
+.tall #digi-marks .time { left: auto; top: 0; }
+.tall #digi-marks .who { left: auto; top: var(--hz); padding: 0 3px; writing-mode: horizontal-tb; transform: translateY(-50%); }
 /* The band activity runs down the whole height; what else there is stands beside it. */
 .digi-work { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; gap: 10px 14px; }
 .digi-acts { grid-column: 1 / -1; margin: 4px 0 0; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; gap: 6px 8px; }
@@ -71,11 +94,11 @@
 #digi-runaway.warn { background: #ffb020; border-color: #a86a00; color: #1a1200; }
 .digi-with { display: grid; gap: 6px; align-content: start; }
 .digi-with label { display: grid; grid-template-columns: 88px minmax(0, 1fr); }
-.digi .digi-with :is(input, select) { width: 100%; }
+.digi .digi-with :is(input, select) { width: 100%; max-width: none; }
 .digi-messages { display: grid; gap: 4px; align-content: start; }
 .digi-messages > div { display: grid; grid-template-columns: auto minmax(0, 1fr) 68px; gap: 4px; }
 .digi-messages .rc-key { padding-inline: 8px; }
-.digi .digi-messages input { width: 100%; margin: 0; font-family: ui-monospace, Consolas, monospace; text-transform: uppercase; }
+.digi .digi-messages input { width: 100%; max-width: none; margin: 0; font-family: ui-monospace, Consolas, monospace; text-transform: uppercase; }
 .digi-messages .on > .rc-key:first-child { background: var(--on); }
 .digi-messages .air > :is(.rc-key:first-child, input) { background: #d22828; border-color: #8a1010; color: #fff; }
 .digi-messages .typed > input { border-color: var(--warn); background: var(--panel); color: inherit; }
@@ -104,7 +127,13 @@
   .digi-list :is(th, td) { padding: 1px 5px; }
   .digi-list :is(th, td):nth-child(3) { display: none; }
   .digi .rc-key { min-height: 40px; }
-  #digi-water { height: 150px; }
+  .digi-fall { height: calc(36px + var(--fall, 150px)); }
   #digi-clock { margin-left: 0; }
 }
-
+/* Beside the standing waterfall there is less room. */
+@media (max-width: 1750px) {
+  .tall .digi-work { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }
+  .tall .digi-all { grid-row: 3 / span 4; }
+  .tall .digi-rx .digi-list { height: 220px; }
+  .tall .digi-power { order: 1; }
+}

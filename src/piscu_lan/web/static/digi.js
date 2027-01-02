@@ -103,6 +103,119 @@ function digiTick() {
 
 // ------------------------------------------------------------- the waterfall
 
+// It lies above everything with the newest row at the top, or on a desktop it stands at the left with the newest at the left: then the
+// frequency goes from top to bottom. All is drawn as if it lies; standing, x and y are swapped.
+const FALL_WIDE = matchMedia("(min-width: 1181px)"); // as in the CSS
+const FALL_DEEP = 640, FALL_LONG = 1152, FALL_LOW = 80; // px: what there is to see, the frequencies, and the least that is shown
+let fallTall = false;
+const fallKept = (name, value) => {
+  try {
+    if (value === undefined) return localStorage.getItem(name);
+    if (value === null) localStorage.removeItem(name); else localStorage.setItem(name, value);
+  } catch { /* not kept */ }
+  return null;
+};
+
+// The bar beside it: drag it, or use the arrow keys; twice on it is the standard size. Kept in this browser, for each way apart.
+const fallSizes = () => (fallTall ? ["--fall-wide", "digi-fall-wide"] : ["--fall", "digi-fall"]);
+const fallSeen = () => $("digi-fall")[fallTall ? "offsetWidth" : "offsetHeight"] - (fallTall ? 50 : 36); // without the scale
+function fallSet(size, keep = true) {
+  const [css, kept] = fallSizes(), px = size ? Math.round(Math.min(FALL_DEEP, Math.max(FALL_LOW, size))) : null;
+  if (px) $("digi-fall").style.setProperty(css, `${px}px`); else $("digi-fall").style.removeProperty(css);
+  $("digi-grip").setAttribute("aria-valuenow", px ?? fallSeen());
+  if (keep) fallKept(kept, px);
+}
+
+function fallWay() {
+  const tall = FALL_WIDE.matches && fallKept("digi-tall") === "1", key = $("digi-tall"), canvas = $("digi-water");
+  key.classList.toggle("on", tall);
+  key.setAttribute("aria-pressed", tall);
+  if (tall !== fallTall) {
+    fallTall = tall;
+    const old = Object.assign(document.createElement("canvas"), { width: canvas.width, height: canvas.height });
+    old.getContext("2d").drawImage(canvas, 0, 0);
+    [canvas.width, canvas.height] = tall ? [FALL_DEEP, FALL_LONG] : [FALL_LONG, FALL_DEEP];
+    const c = canvas.getContext("2d", { alpha: false });
+    c.setTransform(0, 1, 1, 0, 0, 0);
+    c.drawImage(old, 0, 0);
+    c.resetTransform();
+  }
+  $("digi").classList.toggle("tall", tall);
+  $("digi-grip").setAttribute("aria-orientation", tall ? "vertical" : "horizontal");
+  fallSet(Number(fallKept(fallSizes()[1])), false);
+  digiScale();
+  fallMarks();
+}
+
+addEventListener("DOMContentLoaded", () => {
+  const grip = $("digi-grip"), at = (event) => (fallTall ? event.pageX : event.pageY);
+  let from = null; // { at, size }: where the drag began
+  grip.onpointerdown = (event) => {
+    if (event.button) return;
+    from = { at: at(event), size: fallSeen() };
+    grip.setPointerCapture(event.pointerId);
+  };
+  grip.onpointermove = (event) => { if (from) fallSet(Math.max(1, from.size + at(event) - from.at), false); };
+  grip.onpointerup = grip.onpointercancel = () => { if (from) fallSet(fallSeen()); from = null; };
+  grip.ondblclick = () => fallSet(null);
+  grip.onkeydown = (event) => {
+    const step = { ArrowDown: 20, ArrowUp: -20, ArrowRight: 20, ArrowLeft: -20 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    fallSet(fallSeen() + step);
+  };
+  $("digi-tall").onclick = () => { fallKept("digi-tall", fallTall ? "" : "1"); fallWay(); };
+  FALL_WIDE.addEventListener("change", fallWay);
+  const names = $("digi-names"), show = () => $("digi-fall").classList.toggle("named", names.checked);
+  names.checked = fallKept("digi-names") === "1";
+  names.onchange = () => { fallKept("digi-names", names.checked ? "1" : ""); show(); };
+  show();
+  fallWay();
+  new ResizeObserver(digiScale).observe($("digi-fall")); // the scale is as long as the window lets it
+});
+
+// The times and the callsigns lie over the waterfall, in an element that moves along with the rows.
+let fallRows = 0; // since this page was opened
+const fallSlots = new Map(); // "FT8 number of the slot": at which row it began
+const fallNames = new Map(); // the callsigns shown: one element each
+function fallMarks() {
+  $("digi-marks").style.transform = fallTall ? `translateX(${fallRows}px)` : `translateY(${fallRows}px)`;
+}
+// ``row``: where it ends; ``hz``: null for a time, which stands at the edge.
+function fallMark(className, text, row, hz = null) {
+  const mark = rcEl("span", { className, textContent: text });
+  mark.row = row;
+  mark.style.setProperty("--row", `${row}px`);
+  if (hz !== null) mark.style.setProperty("--hz", `${hz / DIGI_TOP * 100}%`);
+  $("digi-marks").append(mark);
+  return mark;
+}
+function fallSlot(mode, number, at) {
+  fallSlots.set(`${mode} ${number}`, fallRows);
+  fallMark("time", digiTime(at), fallRows);
+  for (const mark of [...$("digi-marks").children]) if (fallRows - mark.row > FALL_DEEP + 200) mark.remove();
+  for (const [key, row] of fallSlots) if (fallRows - row > FALL_DEEP) fallSlots.delete(key);
+  for (const [key, mark] of fallNames) if (!mark.isConnected) fallNames.delete(key);
+}
+
+// Who sends this message; "" when it does not say so.
+const digiIsCall = (word) => /^(?=.*[A-Z])(?=.*\d)[A-Z0-9/]{3,}$/.test(word) && !/^(RR73|[A-R]{2}\d\d|R?\d+)$/.test(word);
+function digiFrom(text) {
+  const words = text.split(" "), bare = words.map((word) => word.replace(/[<>]/g, ""));
+  if (words[0] === "CQ") return bare.slice(1).find(digiIsCall) ?? "";
+  if (text.includes(";")) return bare[words.findIndex((word) => /^<.*\d.*>$/.test(word))] ?? ""; // one that answers two stations at once
+  return digiIsCall(bare[1] ?? "") ? bare[1] : "";
+}
+function fallName(m, row) {
+  const began = fallSlots.get(`${m.mode} ${Math.round(m.at / DIGI_SLOT[m.mode])}`), call = m.tx ? "" : digiFrom(m.text), key = `${m.at} ${m.hz} ${call}`;
+  if (!call || began === undefined || fallNames.has(key)) return;
+  const mark = fallMark("who", call, began + 3, m.hz + DIGI_WIDE[m.mode] / 2);
+  mark.style.background = row.style.background;
+  mark.style.color = row.style.color;
+  fallNames.set(key, mark);
+}
+
+
 const digiContrast = () => Number($("digi-contrast").value);
 
 const DIGI_POWER = Float32Array.from({ length: 256 }, (_, level) => 10 ** (level / 20));
@@ -131,47 +244,49 @@ function digiRow(data) {
   }
   digi.strip ??= Object.assign(document.createElement("canvas"), { width: bins, height: 1 });
   digi.strip.getContext("2d").putImageData(digi.line, 0, 0);
-  c.drawImage(canvas, 0, 0, canvas.width, canvas.height - 1, 0, 1, canvas.width, canvas.height - 1);
-  c.drawImage(digi.strip, 0, 0, bins, 1, 0, 0, canvas.width, 1);
-  // A line where a slot begins, with its time under it a little later: there is room for it then.
+  if (fallTall) c.drawImage(canvas, 0, 0, FALL_DEEP - 1, FALL_LONG, 1, 0, FALL_DEEP - 1, FALL_LONG);
+  else c.drawImage(canvas, 0, 0, FALL_LONG, FALL_DEEP - 1, 0, 1, FALL_LONG, FALL_DEEP - 1);
+  if (fallTall) c.setTransform(0, 1, 1, 0, 0, 0);
+  c.drawImage(digi.strip, 0, 0, bins, 1, 0, 0, FALL_LONG, 1);
+  // A line where a slot begins, with its time.
   const now = digiNow(), number = slot ? Math.floor(now / slot) : 0;
   if (slot && number !== digiSlotSeen) {
     digiSlotSeen = number;
     c.fillStyle = "#ffffffb0";
-    c.fillRect(0, 0, canvas.width, 1);
-    digi.label = { rows: 0, text: digiTime(number * slot) };
-  } else if (digi.label && ++digi.label.rows === 14) {
-    c.font = "12px ui-monospace, Consolas, monospace";
-    c.fillStyle = "#000a";
-    c.fillRect(0, 1, 62, 13);
-    c.fillStyle = "#fff";
-    c.fillText(digi.label.text, 3, 12);
-    digi.label = null;
+    c.fillRect(0, 0, FALL_LONG, 1);
+    fallSlot(digi.mode, number, number * slot);
   }
+  c.resetTransform();
+  fallRows += 1;
+  fallMarks();
 }
 
 // The scale, with a bracket as wide as a signal at the RX (green) and TX (red) frequency.
 function digiScale() {
-  const canvas = $("digi-scale"), c = canvas.getContext("2d"), w = canvas.width, h = canvas.height, x = (hz) => hz / DIGI_TOP * w;
+  const canvas = $("digi-scale"), c = canvas.getContext("2d"), long = canvas[fallTall ? "clientHeight" : "clientWidth"] || FALL_LONG, deep = fallTall ? 48 : 34;
+  const x = (hz) => hz / DIGI_TOP * long, [w, h] = fallTall ? [deep, long] : [long, deep];
+  if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+  const fill = (along, down, size, high) => (fallTall ? c.fillRect(down, along, high, size) : c.fillRect(along, down, size, high));
   c.fillStyle = "#10181b";
   c.fillRect(0, 0, w, h);
-  c.fillStyle = c.strokeStyle = "#cfd8dc";
+  c.fillStyle = "#cfd8dc";
   c.font = "12px system-ui, sans-serif";
-  c.textAlign = "center";
+  c.textAlign = fallTall ? "right" : "center";
+  c.textBaseline = fallTall ? "middle" : "alphabetic";
   for (let hz = 100; hz < DIGI_TOP; hz += 100) {
-    c.fillRect(x(hz), h - (hz % 500 ? 4 : 8), 1, 8);
-    if (hz % 500 === 0) c.fillText(hz, x(hz), h - 11);
+    fill(x(hz), deep - (hz % 500 ? 4 : 8), 1, 8);
+    if (hz % 500 === 0) c.fillText(hz, fallTall ? deep - 11 : x(hz), fallTall ? x(hz) : deep - 11);
   }
   const wide = DIGI_WIDE[digi?.mode] ?? 50;
-  for (const [hz, colour, y, id] of [[digi?.rx_hz, "#35d06a", h - 6, "digi-rx-line"], [digi?.tx_hz, "#ff5a4d", 2, "digi-tx-line"]]) {
+  for (const [hz, colour, y, id] of [[digi?.rx_hz, "#35d06a", deep - 6, "digi-rx-line"], [digi?.tx_hz, "#ff5a4d", 2, "digi-tx-line"]]) {
     $(id).hidden = !hz;
     if (!hz) continue;
     c.fillStyle = colour;
-    c.fillRect(x(hz), y, x(wide), 4);
-    c.fillRect(x(hz) - 1, y, 3, id === "digi-tx-line" ? 12 : -10);
-    c.fillRect(x(hz + wide) - 1, y, 3, id === "digi-tx-line" ? 12 : -10);
-    $(id).style.left = `${hz / DIGI_TOP * 100}%`;
-    $(id).style.width = `${wide / DIGI_TOP * 100}%`;
+    fill(x(hz), y, x(wide), 4);
+    fill(x(hz) - 1, y, 3, id === "digi-tx-line" ? 12 : -10);
+    fill(x(hz + wide) - 1, y, 3, id === "digi-tx-line" ? 12 : -10);
+    const [at, size] = [`${hz / DIGI_TOP * 100}%`, `${wide / DIGI_TOP * 100}%`];
+    Object.assign($(id).style, fallTall ? { top: at, height: size, left: "", width: "" } : { left: at, width: size, top: "", height: "" });
   }
 }
 
@@ -227,6 +342,7 @@ function digiPut(rows, list, m) {
     (top.cycle && next && !next.cycle ? next : top).remove();
   }
   if (atEnd) list.scrollTop = list.scrollHeight;
+  return row;
 }
 
 // The colours: the first kind in the operator's list that is on and that the message is of.
@@ -287,7 +403,7 @@ function digiPsk() {
     s.sent ? `${s.sent} reports sent, last at ${digiTime(s.at)} UTC.` : digi.mode ? `${s.waiting} reports wait: they go together, every five minutes.` : "Starts when decoding starts.";
 }
 
-const digiAdd = (m) => digiPut($("digi-rows"), $("digi-list"), m);
+const digiAdd = (m) => fallName(m, digiPut($("digi-rows"), $("digi-list"), m));
 
 function digiMine() {
   $("digi-mine-rows").replaceChildren();
@@ -492,7 +608,7 @@ addEventListener("DOMContentLoaded", () => {
   let held = null, waits = 0;
   const place = (event) => {
     const box = $("digi-fall").getBoundingClientRect();
-    const hz = Math.round((event.clientX - box.left) / box.width * DIGI_TOP - (DIGI_WIDE[digi?.mode] ?? 50) / 2);
+    const hz = Math.round((fallTall ? (event.clientY - box.top) / box.height : (event.clientX - box.left) / box.width) * DIGI_TOP - (DIGI_WIDE[digi?.mode] ?? 50) / 2);
     const right = event.button === 2 || event.buttons & 2;
     const what = right ? "tx" : event.ctrlKey || event.metaKey ? "both" : event.shiftKey ? "tx" : digiClick;
     digiSet({ ...(what !== "tx" ? { rx_hz: hz } : {}), ...(what !== "rx" ? { tx_hz: hz } : {}) });
@@ -501,7 +617,7 @@ addEventListener("DOMContentLoaded", () => {
   fall.onpointerdown = (event) => { if (event.button === 0 || event.button === 2) { held = event; fall.setPointerCapture(event.pointerId); } };
   fall.onpointermove = (event) => {
     if (!held || !digi) return;
-    if (held.type === "pointerdown" && Math.abs(event.clientX - held.clientX) < 4) return; // a click
+    if (held.type === "pointerdown" && Math.hypot(event.clientX - held.clientX, event.clientY - held.clientY) < 4) return; // a click
     held = event;
     waits ||= setTimeout(() => { waits = 0; if (held) place(held); }, 100);
   };

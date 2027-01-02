@@ -33,7 +33,7 @@
 .pl-tabs { margin: 0 0 18px; }
 .pl-tabs button { padding: 10px 16px; min-height: 44px; color: var(--soft); background: none !important; border: 0; border-bottom: 3px solid transparent; border-radius: 0; margin-bottom: -2px; }
 .pl-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--brand); }
-.pl-control { --blue: #1e78d2; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; }
+.pl-control { --blue: #1e78d2; max-width: 1100px; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; }
 .pl-side { display: grid; gap: 16px; }
 .pl-control .frame { padding: 0 16px 14px; }
 .pl-control .frame > h2 { margin: 0 -16px 12px; padding: 7px 16px; font-size: 16px; }
@@ -174,7 +174,6 @@
   .rot .rot-found { display: flex; align-content: start; min-height: calc(2lh + 54px); }
   .rot-prop-says { min-height: 3lh; } /* so that what is below it stays where it is */
 }
-.w1500 .pl-control { grid-template-columns: 460px minmax(0, 1fr); }
 /* What is under the compass in one row: that leaves more height for it. */
 .w1500 .rot:not(.flat) { grid-template-columns: minmax(0, max(530px, calc(max(var(--map), var(--room, 0px)) + 34px))) minmax(350px, 1fr); }
 .w1500 .rot:not(.flat) .rot-map { max-width: max(var(--map), var(--room, 0px)); }
@@ -196,25 +195,22 @@
 .amp-strip .amp-bar { height: 6px; border-radius: 2px; }
 .amp-strip .amp-power output { font-size: 20px; line-height: 1.1; }
 .amp-strip .amp-power .amp-bar { height: 10px; }
-.amp-side { display: grid; gap: 4px; }
-.amp-rows { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px 6px; }
-.amp-rows > button { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-inline: 8px; }
-.amp-rows > button span { font-size: 11.5px; }
-.amp-rows output { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.amp-rows button:disabled { opacity: 1; color: var(--soft); background: none; } /* the value stays readable */
-.amp-rows button:disabled output { color: var(--ink); }
-.amp-band { display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px; align-items: center; text-align: center; }
-.amp-band button { padding-inline: 0; }
-.amp-strip .amp-says { display: block; min-height: 1.3em; margin: 0; padding: 0 6px; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-/* Wide enough for all the meters beside each other. */
-#radio.w1500 .amp-strip { grid-template-columns: 230px minmax(0, 5fr) minmax(0, 4fr); }
-#radio.w1500 .amp-strip .amp-meters { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px 12px; }
-#radio.w1500 .amp-strip .amp-power { grid-column: auto; }
-#radio.w1500 .amp-strip .amp-power output { font-size: 15px; line-height: inherit; }
-#radio.w1500 .amp-strip .amp-power .amp-bar { height: 6px; }
-#radio.w1500 .amp-rows { grid-template-columns: 1fr .9fr 1.25fr 1fr .9fr; }
-.amp-strip.old .amp-meters, .amp-strip.old .amp-rows output { opacity: .4; }
-@media (max-width: 1099px) { .amp-strip { grid-template-columns: 250px minmax(0, 1fr); } .amp-side { grid-column: 1 / -1; } }
+.amp-rows { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px 12px; }
+.amp-strip .amp-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 0; border: 0; }
+.amp-strip .amp-row > span { font-size: 11.5px; }
+.amp-strip .amp-row > div { display: flex; align-items: center; gap: 4px; }
+.amp-strip .amp-row button { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.amp-strip .amp-row output { flex: 1 0 auto; font-size: 13px; font-weight: 700; text-align: center; white-space: nowrap; }
+.amp-strip .amp-row button:disabled { opacity: 1; color: var(--soft); background: none; } /* the value stays readable */
+.amp-strip .amp-row button:disabled output { color: var(--ink); }
+.amp-strip .amp-row button:is([data-level="LOW"], [data-level="MID"], [data-level="HIGH"]) { border-color: transparent; }
+.amp-strip .amp-row button[data-level="LOW"] { background: #1b7f46; }
+.amp-strip .amp-row button[data-level="MID"] { background: #b26a00; }
+.amp-strip .amp-row button[data-level="HIGH"] { background: #c62828; }
+.amp-strip .amp-row button:is([data-level="LOW"], [data-level="MID"], [data-level="HIGH"]) output { color: #fff; }
+.amp-strip .amp-says { display: block; grid-column: 1 / -1; min-height: 1.3em; margin: 0; padding: 0 6px; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.amp-strip.old .amp-meters, .amp-strip.old .amp-row output { opacity: .4; }
+@media (max-width: 1099px) { .amp-strip { grid-template-columns: 250px minmax(0, 1fr); } .amp-rows { grid-column: 1 / -1; } }
 @media (max-width: 760px) {
   #radio #amp-fold { display: none; } /* there it is a tab */
   #rc-amp:not([hidden]) { margin: 0; font-size: 14px; }

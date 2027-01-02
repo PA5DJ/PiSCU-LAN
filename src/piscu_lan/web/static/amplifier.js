@@ -64,21 +64,23 @@ function ampControl(page, className = "") {
   return c;
 }
 
-// The keys of the strip: each has its value in it, which saves a line.
+// The keys of the strip: the label above, and the value in the key.
 function ampStripKeys(c, key_) {
-  const wide = (name, label, what, title) => {
-    const value = rcEl("output"), b = key_(what, "");
-    b.append(rcEl("span", { textContent: label }), value);
+  const group = (label, ...content) => rcEl("div", { className: "amp-row" }, rcEl("span", { textContent: label }), rcEl("div", {}, ...content));
+  const one = (name, label, what, title, text = "") => {
+    const value = rcEl("output"), b = key_(what, text);
+    b.append(value);
     b.title = title;
+    b.setAttribute("aria-label", title);
     c.keys[name] = { value, keys: [b] };
-    return b;
+    return group(label, b);
   };
   const value = rcEl("output"), down = key_("band-", "◀"), up = key_("band+", "▶");
   down.setAttribute("aria-label", "Band down");
   up.setAttribute("aria-label", "Band up");
   c.keys.band = { value, keys: [down, up] };
-  return rcEl("div", { className: "amp-rows" }, wide("level", "Level", "power", "Next power level"), wide("antenna", "Antenna", "antenna", "Next antenna"), wide("input", "Input", "input", "Next input"),
-    rcEl("div", { className: "amp-band" }, down, rcEl("span", {}, value), up), wide("tuner", "TUNE", "tune", "The key TUNE of the amplifier"));
+  return rcEl("div", { className: "amp-rows" }, one("level", "Power level", "power", "Next power level"), one("antenna", "Antenna", "antenna", "Next antenna"), one("input", "Input", "input", "Next input"),
+    group("Band", down, value, up), one("tuner", "Tuner", "tune", "The key TUNE of the amplifier", "TUNE "));
 }
 
 const ampNew = (key, title) => ({ key, title, lines: [], last: 0, kinds: new Set(["tx", "rx", "info", "error"]), peak: 0, peakAt: 0 });
@@ -104,7 +106,7 @@ function ampRoom(active) {
   if (plugins.map((p) => p.key).join() !== ampStrips.map((page) => page.key).join()) {
     ampStrips = plugins.map(({ key, title }) => {
       const page = ampNew(key, title), c = ampControl(page, "rc-key");
-      page.body = { control: rcEl("div", { className: "amp-strip" }, rcEl("div", { className: "amp-who" }, rcEl("div", {}, c.name, c.link, c.air), c.mode), c.metersBox, rcEl("div", { className: "amp-side" }, c.keysBox, c.says)) };
+      page.body = { control: rcEl("div", { className: "amp-strip" }, rcEl("div", { className: "amp-who" }, rcEl("div", {}, c.name, c.link, c.air), c.mode), c.metersBox, c.keysBox, c.says) };
       return page;
     });
     $("rc-amp").replaceChildren(...ampStrips.map((page) => page.body.control));
@@ -194,6 +196,7 @@ function ampShow(page, now) {
   }
   c.meters.heat.box.title = s.heats.length > 1 ? `Upper ${s.heats[0]}°, lower ${s.heats[1]}°, combiner ${s.heats[2]}°` : "";
   text(c.keys.level.value, s.level);
+  c.keys.level.keys[0].dataset.level = live ? s.level : "";
   text(c.keys.antenna.value, s.antenna ? `${s.antenna}${s.rx_antenna ? `, RX ${s.rx_antenna}` : ""}` : "none");
   text(c.keys.input.value, `${s.input}${s.bank ? `, bank ${s.bank}` : ""}`);
   text(c.keys.band.value, s.band || "–");

@@ -423,9 +423,12 @@
     </div>
     <div class="digi-fall" id="digi-fall">
       <canvas id="digi-scale" width="1152" height="34" role="img" aria-label="Audio frequencies with the RX and TX markers"></canvas>
-      <canvas id="digi-water" width="1152" height="220" role="img" aria-label="Waterfall of the received sound, newest at the top"></canvas>
+      <canvas id="digi-water" width="1152" height="640" role="img" aria-label="Waterfall of the received sound, newest at the top"></canvas>
+      <div class="digi-marks" aria-hidden="true"><div id="digi-marks"></div></div>
       <i id="digi-rx-line" class="rx"></i><i id="digi-tx-line" class="tx"></i>
     </div>
+    <div id="digi-grip" class="scope-grip" role="separator" aria-orientation="horizontal" aria-label="Height of the waterfall" aria-controls="digi-fall"
+      aria-valuemin="80" aria-valuemax="640" aria-valuenow="220" tabindex="0" title="Drag for a higher or lower waterfall; double-click for the standard height"></div>
     <div class="digi-bar">
       <span class="digi-keys" role="group" aria-label="What a click on the waterfall sets" title="The right mouse button always sets TX; Shift and a click too, and Ctrl and a click sets both">Click sets
         <button type="button" class="rc-key" data-click="rx">RX</button><button type="button" class="rc-key" data-click="tx">TX</button><button type="button" class="rc-key" data-click="both">RX+TX</button></span>
@@ -433,6 +436,8 @@
       <label>TX <input type="number" id="digi-tx" min="200" max="2900"> Hz</label>
       <button type="button" id="digi-same" class="rc-key" title="Transmit on the RX frequency">TX = RX</button>
       <label title="Keep the TX frequency when you answer a station"><input type="checkbox" data-kept="hold"> Hold TX frequency</label>
+      <label title="The callsign of each decoded station beside its signal, in the colours of the lists"><input type="checkbox" id="digi-names"> Callsigns in waterfall</label>
+      <button type="button" id="digi-tall" class="rc-key" title="The waterfall upright at the left, or above everything">VERTICAL</button>
       <label class="digi-contrast">Contrast <input type="range" id="digi-contrast" min="1" max="8" step="0.5"></label>
     </div>
     <div class="digi-work">
