@@ -25,6 +25,7 @@ from ..rig.state import RigState
 from ..rig.swr import STOP_AFTER, SwrWatch
 from ..server.session import ASK_TIME
 from ..server.udp import ScuLanServer
+from ..within import within
 
 log = logging.getLogger(__name__)
 
@@ -241,7 +242,7 @@ class RigLink:
         asked = server.cat_from_web("AC;TX;")
         server.cat_listeners.append(listen)
         try:
-            await asyncio.wait_for(known.wait(), ON_AIR_WAIT)
+            await within(known.wait(), ON_AIR_WAIT)
         except TimeoutError:
             return "the radio does not say whether it transmits, so the antenna stays as it is"
         finally:

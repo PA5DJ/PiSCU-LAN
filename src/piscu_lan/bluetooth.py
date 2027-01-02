@@ -17,6 +17,8 @@ import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+from .within import within
+
 log = logging.getLogger(__name__)
 
 SPP_UUID = "00001101-0000-1000-8000-00805f9b34fb"
@@ -257,7 +259,7 @@ class BluetoothSerial:
             destination=to, path=path, interface=interface, member=member, signature=signature, body=list(body)
         )
         try:
-            reply = await asyncio.wait_for(self._bus.call(msg), 10.0)
+            reply = await within(self._bus.call(msg), 10.0)
         except TimeoutError:
             raise BluetoothError(f"the Bluetooth service does not answer ({member})") from None
         if reply.message_type is MessageType.ERROR:

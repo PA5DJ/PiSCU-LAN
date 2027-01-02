@@ -18,6 +18,7 @@ from dataclasses import asdict, fields, replace
 from pathlib import Path
 
 from ..web.qrz import write_private
+from ..within import within
 from . import bcd
 from .base import PORTS, Log, Plugin, PluginError, Settings
 
@@ -331,7 +332,7 @@ class Plugins:
                 raise PluginError("there is no connection with it")
             self.switching.add(key)  # no wait between the radio's answer and this
             try:
-                await asyncio.wait_for(do(), SELECT_TIMEOUT)
+                await within(do(), SELECT_TIMEOUT)
             except TimeoutError:
                 raise PluginError("it does not answer") from None
             except OSError as exc:
@@ -412,7 +413,7 @@ class Plugins:
         switch, problem = None, "There is no connection with the switch."
         if p.connected:
             try:
-                switch, problem = await asyncio.wait_for(p.config(), 4 * SELECT_TIMEOUT), ""
+                switch, problem = await within(p.config(), 4 * SELECT_TIMEOUT), ""
             except TimeoutError:
                 problem = "The switch does not answer."
             except (OSError, PluginError) as exc:

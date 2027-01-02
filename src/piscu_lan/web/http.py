@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 from urllib.parse import urlsplit
 
+from ..within import within
+
 log = logging.getLogger(__name__)
 
 MAX_BODY = 64 * 1024
@@ -163,7 +165,7 @@ class WebSocket:
         async with self._sending:
             self._writer.write(head + payload)
             try:
-                await asyncio.wait_for(self._writer.drain(), TIMEOUT)
+                await within(self._writer.drain(), TIMEOUT)
             except (ConnectionError, TimeoutError):
                 self.closed.set()
                 raise Closed("the browser does not take data") from None
@@ -328,14 +330,14 @@ async def serve(handler: Handler, bind: str, port: int, tls: ssl.SSLContext | No
     async def connection(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
             try:
-                request = await asyncio.wait_for(read_request(reader), TIMEOUT)
+                request = await within(read_request(reader), TIMEOUT)
                 request.secure = tls is not None
                 peer = writer.get_extra_info("peername")
                 request.client = str(peer[0]) if peer else ""
                 response = await handler(request)
                 if isinstance(response, Upgrade):
                     writer.write(upgrade_head(request))
-                    await asyncio.wait_for(writer.drain(), TIMEOUT)
+                    await within(writer.drain(), TIMEOUT)
                     await _serve_websocket(response, reader, writer)
                     return
             except HttpError as exc:
@@ -346,7 +348,7 @@ async def serve(handler: Handler, bind: str, port: int, tls: ssl.SSLContext | No
                 log.exception("web request failed")
                 response = Response.json({"error": "internal error, see the log"}, 500)
             writer.write(response.encode())
-            await asyncio.wait_for(writer.drain(), TIMEOUT)
+            await within(writer.drain(), TIMEOUT)
         except (ConnectionError, TimeoutError):
             pass
         finally:

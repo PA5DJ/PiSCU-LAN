@@ -11,6 +11,8 @@ import logging
 import os
 import socket
 
+from .within import within
+
 log = logging.getLogger(__name__)
 
 
@@ -35,7 +37,7 @@ async def run_until(stop: asyncio.Event) -> None:
     interval = microseconds / 1e6 / 4 if microseconds else None
     while True:
         try:
-            await asyncio.wait_for(stop.wait(), interval)
+            await within(stop.wait(), interval)
             break
         except TimeoutError:
             notify("WATCHDOG=1")

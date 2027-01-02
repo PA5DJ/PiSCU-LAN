@@ -26,6 +26,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .. import clock
+from ..within import within
 from . import services
 from .logbook import Logbook, LogError
 from .qrz import write_private
@@ -317,4 +318,4 @@ class Uploads:
                 await asyncio.sleep(GAP)
             else:
                 with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(event.wait(), 30)
+                    await within(event.wait(), 30)

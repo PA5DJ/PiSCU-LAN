@@ -14,6 +14,7 @@ from ..bluetooth import BluetoothSerial
 from ..cat.transport import CatTransport, FrameSplitter
 from ..scope.sources import ScopeSource
 from ..protocol import Channel, MsgType, ProtocolError, decode
+from ..within import within
 from .gaps import GapMeter
 from .session import (
     Action,
@@ -290,7 +291,7 @@ class ScuLanServer:
             if request is None or request.who != who:
                 return False
             try:
-                if not await asyncio.wait_for(reader.read(1024), 0.2):
+                if not await within(reader.read(1024), 0.2):
                     self.sessions.request = None  # it is gone
                     return False
             except TimeoutError:
@@ -374,7 +375,7 @@ class ScuLanServer:
 
     async def _drain_radio_writes(self, timeout: float = 1.0) -> None:
         try:
-            await asyncio.wait_for(self._radio_writes.join(), timeout)
+            await within(self._radio_writes.join(), timeout)
         except TimeoutError:
             log.warning("CAT queue not drained at shutdown")
 

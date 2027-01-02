@@ -27,6 +27,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ..protocol.constants import SCOPE_BODY_LEN
+from ..within import within
 from .sources import HEALTH, FrameCallback, RateLimiter, usb_to_network
 
 log = logging.getLogger(__name__)
@@ -141,7 +142,7 @@ async def dump(scope: HelperScope, count: int, out: Path | None) -> int:
     try:
         while n < count:
             try:
-                frame = await asyncio.wait_for(frames.get(), 5.0)
+                frame = await within(frames.get(), 5.0)
             except TimeoutError:
                 print("No frames: is the radio on, and is the link between ACC pins 11 and 12 in place?")
                 break

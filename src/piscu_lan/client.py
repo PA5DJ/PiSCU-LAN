@@ -27,6 +27,7 @@ from .protocol.constants import (
     SETUP_ID_AUDIO,
     SETUP_ID_CAT,
 )
+from .within import within
 
 log = logging.getLogger(__name__)
 
@@ -127,7 +128,7 @@ class ScuLanClient:
         self._waiters[(port, expect)] = fut
         self._send(port, channel_id, msg_type, body)
         try:
-            return await asyncio.wait_for(fut, self.timeout)
+            return await within(fut, self.timeout)
         except TimeoutError:
             raise LoginError(f"no {expect.name} on {port.name} port") from None
         finally:
@@ -167,7 +168,7 @@ class ScuLanClient:
         )
         assert self._seq[Channel.CTRL].value == AUTH_SEQ
         try:
-            reply = await asyncio.wait_for(fut, self.timeout)
+            reply = await within(fut, self.timeout)
         except TimeoutError:
             await self.close()
             raise LoginError("no auth response (wrong user/password, or no unit at this address)") from None
@@ -250,7 +251,7 @@ class ScuLanClient:
             remaining = deadline - asyncio.get_running_loop().time()
             if remaining <= 0:
                 raise TimeoutError(f"no reply to {text!r}")
-            reply = await asyncio.wait_for(self.cat_responses.get(), remaining)
+            reply = await within(self.cat_responses.get(), remaining)
             if reply.startswith(prefix) or reply == "?;":
                 return reply
 

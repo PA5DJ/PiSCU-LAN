@@ -15,6 +15,7 @@ import socket
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ..within import within
 from .base import PORTS, Band, Change, Plugin, PluginError, Settings
 
 log = logging.getLogger(__name__)
@@ -152,7 +153,7 @@ class AgSwitch(Plugin):
     async def run(self) -> None:
         s = self.settings
         try:
-            reader, writer = await asyncio.wait_for(asyncio.open_connection(s.host, s.tcp), CONNECT_TIMEOUT)
+            reader, writer = await within(asyncio.open_connection(s.host, s.tcp), CONNECT_TIMEOUT)
         except TimeoutError:
             raise PluginError(f"no answer from {s.host}") from None
         except OSError:
@@ -186,7 +187,7 @@ class AgSwitch(Plugin):
 
     async def _greeting(self, reader: asyncio.StreamReader) -> None:
         try:
-            line = (await asyncio.wait_for(reader.readline(), ANSWER_TIMEOUT)).decode("ascii", "replace").strip()
+            line = (await within(reader.readline(), ANSWER_TIMEOUT)).decode("ascii", "replace").strip()
         except TimeoutError:
             line = "?"
         if not line:
@@ -400,7 +401,7 @@ class AgSwitch(Plugin):
                 self.log.add("tx", f"C{self._seq}|" + ("auth code=***" if command.startswith("auth") else command))
             try:
                 self._writer.write(f"C{self._seq}|{command}\r\n".encode("ascii"))
-                code = await asyncio.wait_for(answered, ANSWER_TIMEOUT)
+                code = await within(answered, ANSWER_TIMEOUT)
                 if command != "ping":
                     self.log.add("rx", f"R{self._seq}|{code}|" + (f"{len(lines)} lines" if many else " ".join(lines)))
                 return code, lines

@@ -40,6 +40,7 @@ from ..probe import probe_radio
 from ..quietlog import NoRepeats
 from ..server.udp import ScuLanServer
 from ..rig.control import Refused
+from ..within import within
 from . import digi, dxcc, tls
 from .http import HttpError, Request, Response, Upgrade, WebSocket, serve
 from .audio import AudioHub
@@ -566,7 +567,7 @@ class WebApp:
                         await ws.send(SCOPE_HEAD.pack(number, vfo, low, high, mode, len(af), rx, middle) + row + af)
                     sent = number
                     try:  # the radio sends about 25 frames a second
-                        await asyncio.wait_for(ws.closed.wait(), SCOPE_PUSH_WAIT)
+                        await within(ws.closed.wait(), SCOPE_PUSH_WAIT)
                         return
                     except TimeoutError:
                         pass
@@ -625,7 +626,7 @@ class WebApp:
             try:
                 while self._logged_in(request) and not listening.done():
                     try:
-                        await ws.send(await asyncio.wait_for(listener.queue.get(), 0.5))
+                        await ws.send(await within(listener.queue.get(), 0.5))
                     except TimeoutError:
                         if ws.closed.is_set():
                             return
@@ -683,7 +684,7 @@ class WebApp:
                                           "digi": self.digi.supported}))
                 while self._logged_in(request) and not listening.done():
                     try:
-                        await asyncio.wait_for(ws.closed.wait(), RIG_PUSH)
+                        await within(ws.closed.wait(), RIG_PUSH)
                         return
                     except TimeoutError:
                         pass
@@ -749,7 +750,7 @@ class WebApp:
                         beat = time.monotonic()
                         await ws.send(json.dumps({"type": "beat", "left": self.digi.left if self.digi.enabled else None}))
                     try:
-                        item = await asyncio.wait_for(page.queue.get(), 0.2)
+                        item = await within(page.queue.get(), 0.2)
                         await ws.send(item if isinstance(item, bytes) else json.dumps(item))
                     except TimeoutError:
                         if ws.closed.is_set():
@@ -788,7 +789,7 @@ class WebApp:
             self._log_news.clear()
             again = await asyncio.to_thread(self.logbook.sync)
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._log_news.wait(), again)
+                await within(self._log_news.wait(), again)
 
     def _save_server(self, data: dict) -> None:
         key = self.servers.save(*(data.get(k) for k in ("server", "name", "host", "port", "user", "password", "kind")))
