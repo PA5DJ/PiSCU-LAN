@@ -94,6 +94,7 @@ function pluginRow(p) {
     on.checked = now.on;
     auth.checked = now.has_password;
     showPassword(now.has_password);
+    rotator?.taken();
     pluginMenu(plugins.filter((one) => one.on).map(({ key, title }) => ({ key, title })));
     pluginsSay(plugins);
   };
@@ -126,7 +127,7 @@ function pluginRow(p) {
   };
   on.onchange = () => {
     say("");
-    if (on.checked && !(rotator ? p.port : p.host)) { // nothing to connect to yet
+    if (on.checked && !(rotator ? rotator.ready() : p.host)) { // nothing to connect to yet
       details.open = true;
       status.textContent = rotator ? rotator.missing : "Search for the switch or type its address, and choose Save.";
       return (rotator ? rotator.first : host).focus();

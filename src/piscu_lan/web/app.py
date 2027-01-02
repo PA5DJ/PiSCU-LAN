@@ -35,6 +35,7 @@ from ..hotspot import ADDRESS, INTERVAL, Hotspot
 from ..network import Network, NetworkError, addresses
 from ..protocol.messages import SCOPE_HIDDEN, SCOPE_LAYOUTS, SCOPE_ROW_LEN, ScopeRange, scope_af, scope_range, scope_vfo
 from ..plugins import KINDS as PLUGINS
+from ..panel import temperatures
 from ..plugins import PluginError, Plugins, Rotator
 from ..probe import probe_radio
 from ..quietlog import NoRepeats
@@ -100,6 +101,7 @@ STATIC = {
     "/rotormap.js": ("rotormap.js", "text/javascript; charset=utf-8"),
     "/worldmap.bin": ("worldmap.bin", "application/octet-stream"),
     "/rotator.js": ("rotator.js", "text/javascript; charset=utf-8"),
+    "/propagation.js": ("propagation.js", "text/javascript; charset=utf-8"),
     "/plugins.css": ("plugins.css", "text/css; charset=utf-8"),
     "/microphone.js": ("microphone.js", "text/javascript; charset=utf-8"),
     "/theme.js": ("theme.js", "text/javascript; charset=utf-8"),
@@ -233,7 +235,8 @@ class WebApp:
         self.rig.on_yield = self.digi.give_way
         self.plugins = Plugins(folder / "plugins.json", PLUGINS, self.rig.on_air, self.rig.frequency, lambda: self.config.radio.port)
         self.voacap = Voacap()
-        self.rotator = Rotator(folder / "rotator.json", self.rig.on_air, lambda: self.config.radio.port, lambda: (self.logbook.current or {}).get("locator") or "")
+        self.rotator = Rotator(folder / "rotator.json", self.rig.on_air, lambda: self.config.radio.port, lambda: (self.logbook.current or {}).get("locator") or "",
+                               self.rig.tuned)  # fmt: skip
 
     @property
     def new(self) -> bool:
@@ -491,6 +494,7 @@ class WebApp:
                 "addresses": addresses(),
                 "https": self.fingerprint,
                 "hat": self.panel.status() if self.panel is not None else None,
+                "pi": await asyncio.to_thread(temperatures),
                 "time": time.monotonic(),
                 "log": list(self.log.lines),
             }
@@ -1033,12 +1037,13 @@ class WebApp:
             raise HttpError(400, str(exc)) from None
 
     async def rotator_panel(self, request: Request) -> Response:
-        return Response.json(self.rotator.panel(request.json().get("after")))
+        form = request.json()
+        return Response.json(self.rotator.panel(form.get("after"), form.get("radio")))
 
     async def rotator_act(self, request: Request) -> Response:
         form = request.json()
         await self._plugin(self.rotator.act(form.get("do"), form))
-        return Response.json(self.rotator.panel(form.get("after")))
+        return Response.json(self.rotator.panel(form.get("after"), form.get("radio")))
 
     # --------------------------------------------------------------- network
 

@@ -16,22 +16,27 @@ import asyncio
 import contextlib
 import json
 import logging
+import sys
 from collections import deque
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 
 from ..web.logbook import LOCATOR
 from ..web.qrz import write_private
-from . import bcd, gs232
+from ..web.voacap import VoacapError, checked_antennas
+from . import bcd, gs232, pathfinder
 from .base import Log, PluginError
+from .manager import HOST, PASSWORD
 
 log = logging.getLogger(__name__)
 
 RETRY, RETRY_MAX = 2.0, 30.0
 #: How often to ask where it is, and the longest an answer may take (s).
 POLL, ANSWER = 0.5, 1.0
+#: PathFinder says so by itself, usually once a second: it gets this much longer (s).
+PUSHED = 1.0
 #: An Arduino starts again when its port opens (s).
 START_WAIT = 6.0
 #: So many questions without an answer end the connection.
@@ -52,6 +57,10 @@ MARGIN = 5
 class Settings:
     on: bool = False
     autostart: bool = True
+    kind: str = "serial"  # one of KINDS
+    host: str = ""  # of PathFinder
+    tcp: int = pathfinder.PORT
+    password: str = field(default="", repr=False)
     port: str = ""  # as bcd.ports() names it
     baud: int = 9600
     elevation: bool = False
@@ -65,13 +74,16 @@ class Settings:
     locator: str = ""  # the middle of the map; without one that of the logbook
     beam: int = 60  # how wide the antenna radiates (degrees)
     presets: tuple[tuple[str, int], ...] = ()
+    antennas: tuple[dict, ...] = ()  # as voacap.checked_antennas gives them
 
 
 NAMES = [f.name for f in fields(Settings)]
 SWITCHES = ("on", "autostart", "elevation", "avoid", "quiet")
 #: With another one of these it stands still first, and connects again.
-CONNECTION = ("on", "port", "baud", "elevation", "range", "end", "avoid", "avoid_from", "avoid_to")
+CONNECTION = ("on", "kind", "host", "tcp", "password", "port", "baud", "elevation", "range", "end", "avoid", "avoid_from", "avoid_to")
 PRESETS_MAX = 12
+#: A GS-232 interface on a USB port, PathFinder over the network, or only the map.
+KINDS = ("serial", "pathfinder", "none")
 
 
 def _whole(value: object, low: int, high: int) -> bool:
@@ -82,8 +94,17 @@ def checked(form: dict) -> Settings:
     """Settings as they were typed, or read from the file."""
     if not all(isinstance(form[k], bool) for k in SWITCHES):
         raise PluginError("say on or off")
-    if not isinstance(form["port"], str) or len(form["port"]) > 200 or (form["on"] and not form["port"]):
+    if form["kind"] not in KINDS:
+        raise PluginError("choose how the rotator is connected")
+    if not isinstance(form["port"], str) or len(form["port"]) > 200 or (form["on"] and form["kind"] == "serial" and not form["port"]):
         raise PluginError("choose the serial port of the rotator")
+    host, password = str(form["host"] or "").strip().lower(), form["password"]
+    if (host or form["on"] and form["kind"] == "pathfinder") and not HOST.fullmatch(host):
+        raise PluginError("fill in the address of PathFinder, such as 192.168.1.50")
+    if not _whole(form["tcp"], 1, 65535):
+        raise PluginError(f"fill in the TCP port of PathFinder, usually {pathfinder.PORT}")
+    if not isinstance(password, str) or not PASSWORD.fullmatch(password):
+        raise PluginError("the password can have 64 letters, digits and signs, and no spaces")
     if form["baud"] not in gs232.BAUDS or form["range"] not in (360, 450) or form["end"] not in (0, 180):
         raise PluginError("choose the speed, the range and the end stop from the lists")
     if not _whole(form["avoid_from"], 0, 359) or not _whole(form["avoid_to"], 0, 359):
@@ -101,7 +122,11 @@ def checked(form: dict) -> Settings:
     for one in presets:
         if not isinstance(one, (list, tuple)) or len(one) != 2 or not isinstance(one[0], str) or not 0 < len(one[0].strip()) <= 20 or not _whole(one[1], 0, 359):
             raise PluginError("a preset has a name of at most 20 letters, and an azimuth from 0 to 359")
-    return Settings(**{k: form[k] for k in NAMES} | {"locator": locator, "presets": tuple((name.strip(), az) for name, az in presets)})
+    try:
+        antennas = checked_antennas(form["antennas"])
+    except VoacapError as exc:
+        raise PluginError(str(exc)) from None
+    return Settings(**{k: form[k] for k in NAMES} | {"host": host, "antennas": antennas, "locator": locator, "presets": tuple((name.strip(), az) for name, az in presets)})
 
 
 def avoided(s: Settings, az: float) -> bool:
@@ -139,13 +164,13 @@ def heading(s: Settings, now: int, wanted: int) -> int:
 class Rotator:
     key = "rotator"
     title = "Rotator"
-    about = "A rotator with a Yaesu GS-232 interface, such as PathFinder, on a USB port of the Pi."
+    about = "A rotator with a Yaesu GS-232 interface on a USB port of the Pi, or PathFinder over the network. With a map of the propagation."
 
     def __init__(self, path: Path, on_air: Callable[[], Awaitable[str]], radio_port: Callable[[], str] = lambda: "",
-                 home: Callable[[], str] = lambda: "") -> None:  # fmt: skip
+                 home: Callable[[], str] = lambda: "", tuned: Callable[[], dict | None] = lambda: None) -> None:  # fmt: skip
         """``on_air`` gives "" when the radio does not transmit; ``radio_port`` is never used for the rotator; ``home`` gives the
-        locator of the logbook in use."""
-        self._path, self._on_air, self._radio_port, self._home = path, on_air, radio_port, home
+        locator of the logbook in use; ``tuned`` the frequency and the mode of the radio."""
+        self._path, self._on_air, self._radio_port, self._home, self._tuned = path, on_air, radio_port, home, tuned
         self.settings = self._load()
         self.log = Log()
         self.connected = False
@@ -163,7 +188,9 @@ class Rotator:
         self._held = 0.0
         self._ended: deque[object] = deque(maxlen=50)  # keys let go: their start can come later than their end
         self._orders = 0
-        self._port: gs232.Port | None = None
+        self._port: gs232.Port | pathfinder.Link | None = None
+        self._up = False  # PathFinder says that it has elevation
+        self._there = ""  # and what its locator is
         self._writer = ThreadPoolExecutor(1, "rotator")  # one: in the order in which they were given
         self._task: asyncio.Task | None = None
         self._changing = asyncio.Lock()
@@ -180,8 +207,12 @@ class Rotator:
         if self.settings.on and self.settings.autostart:
             self._connect()
 
+    @property
+    def elevation(self) -> bool:
+        return {"serial": self.settings.elevation, "pathfinder": self._up}.get(self.settings.kind, False)
+
     def _connect(self) -> None:
-        if self._task is None:
+        if self._task is None and self.settings.kind != "none":
             self.problem = self.note = ""
             self._task = asyncio.create_task(self._keep(), name="rotator")
 
@@ -196,10 +227,15 @@ class Rotator:
         await self._disconnect()
 
     async def change(self, form: dict) -> None:
-        """Takes new settings; what is not in ``form`` stays."""
+        """Takes new settings; what is not in ``form`` stays. Without a password the one there was stays, but only for the same
+        address: it must not go to another one."""
         async with self._changing:
             old = self.settings
             new = checked(asdict(old) | {k: form[k] for k in NAMES if k in form})
+            if (new.host, new.tcp) == (old.host, old.tcp):
+                new = replace(new, password=new.password or old.password)
+            elif not form.get("password"):
+                new = replace(new, password="")
             if new == old:
                 return
             await asyncio.to_thread(write_private, self._path, asdict(new))
@@ -210,7 +246,9 @@ class Rotator:
             going = self._task is not None
             await self._disconnect()
             self.settings = new
-            if new.on and (going or not old.on or (new.port, new.baud) != (old.port, old.baud)):
+            self.az = self.el = None
+            self._up, self._there = False, ""
+            if new.on and (going or not old.on or any(getattr(new, k) != getattr(old, k) for k in CONNECTION[1:7])):
                 self._connect()
 
     async def forget(self) -> None:
@@ -237,7 +275,10 @@ class Rotator:
             await asyncio.sleep(wait)
             wait = min(wait * 2, RETRY_MAX)
 
-    def _open(self) -> gs232.Port:
+    def _open(self) -> gs232.Port | pathfinder.Link:
+        if self.settings.kind == "pathfinder":
+            s = self.settings
+            return pathfinder.Link(s.host, s.tcp, s.password, lambda line: self.log.add("rx", line))
         found = next((p for p in bcd.ports(self._radio_port()) if p["id"] == self.settings.port), None)
         if found is None:
             raise PluginError("the rotator is not plugged in")
@@ -255,6 +296,9 @@ class Rotator:
                 await asyncio.to_thread((await opening).close)
             raise
         self._port, self.az, self.el, self.misses = port, None, None, 0
+        remote = isinstance(port, pathfinder.Link)
+        if remote:
+            self._up, self._there = port.elevation, port.home if LOCATOR.fullmatch(port.home) else ""
         minding: asyncio.Task | None = None
         try:
             now = asyncio.get_running_loop().time
@@ -264,6 +308,8 @@ class Rotator:
                     raise PluginError("the rotator does not answer")
             self.connected, self.problem = True, ""
             self.log.add("info", f"Connected, at {self._where()}")
+            if remote and not self.az:
+                self.log.add("info", "PathFinder also says 0° when its rotator does not answer")
             log.info("rotator: connected, at %s", self._where())
             minding = asyncio.create_task(self._mind(), name="rotator-hold")
             while True:
@@ -278,7 +324,11 @@ class Rotator:
                 minding.cancel()
             try:
                 if self.doing:
+                    lost = remote and sys.exc_info()[0] is not asyncio.CancelledError
                     await self._halt_to_the_end()
+                    if lost:
+                        self.note = "The connection was lost while it turned, so the stop may not have arrived: look at PathFinder itself."
+                        self.log.add("error", self.note)
             finally:
                 self._port = None
                 await asyncio.to_thread(port.close)
@@ -297,9 +347,9 @@ class Rotator:
 
     async def _ask(self, port: gs232.Port) -> bool:
         try:
-            at = await asyncio.to_thread(port.ask, gs232.query(self.settings.elevation), ANSWER)
+            at = await asyncio.to_thread(port.ask, gs232.query(self.elevation), ANSWER + PUSHED * isinstance(port, pathfinder.Link))
         except OSError:
-            raise PluginError("the rotator was unplugged") from None
+            raise PluginError("the connection with PathFinder was lost" if isinstance(port, pathfinder.Link) else "the rotator was unplugged") from None
         if at is None:
             self.misses += 1
             return False
@@ -311,7 +361,7 @@ class Rotator:
         return True
 
     def _where(self) -> str:
-        return "?" if self.az is None else f"{self.az}°" + (f", elevation {self.el}°" if self.settings.elevation and self.el is not None else "")
+        return "?" if self.az is None else f"{self.az}°" + (f", elevation {self.el}°" if self.elevation and self.el is not None else "")
 
     # -------------------------------------------------------------- watching
 
@@ -376,7 +426,9 @@ class Rotator:
         if was:
             log.info("rotator: stop, at %s", self._where())
 
-    def _ready(self) -> gs232.Port:
+    def _ready(self) -> gs232.Port | pathfinder.Link:
+        if self.settings.kind == "none":
+            raise PluginError("there is no rotator: choose how it is connected, at its settings")
         if not self.connected or self._port is None:
             raise PluginError("there is no connection with the rotator")
         if self.misses or self.az is None:
@@ -419,13 +471,16 @@ class Rotator:
         """Turns to a compass heading."""
         if not _whole(az, 0, 360):
             raise PluginError("give the azimuth in whole degrees, from 0 to 360")
-        if el is not None and not (self.settings.elevation and _whole(el, 0, 180)):
+        if el is not None and not (self.elevation and _whole(el, 0, 180)):
             raise PluginError("give the elevation in whole degrees, from 0 to 180")
         self._ready()
         self._orders += 1  # instead of what it was doing
         orders = self._orders
         await self._may()
         to = heading(self.settings, self.az, az)
+        if el is not None and self.settings.kind == "pathfinder" and abs(to - self.az) > NEAR:
+            # Its server gives the interface the old azimuth with a new elevation, so the one would undo the other.
+            raise PluginError("PathFinder turns one at a time: first the azimuth, and the elevation when it is there")
         if orders != self._orders:
             return
         if self._press is not None:
@@ -437,7 +492,7 @@ class Rotator:
         """A key that turns as long as it is held. ``press``: a number of the page for this one press."""
         if way not in gs232.TURN or not isinstance(press, str) or not 0 < len(press) <= 64:
             raise PluginError("there is no such key")
-        if way in ("up", "down") and not self.settings.elevation:
+        if way in ("up", "down") and not self.elevation:
             raise PluginError("this rotator has no elevation")
         if press in self._ended:
             return
@@ -486,8 +541,8 @@ class Rotator:
             await self.turn(form.get("way"), form.get("press"))
         elif what == "go":
             await self.go(form.get("az"), form.get("el"))
-        elif what == "presets":
-            await self.change({"presets": form.get("value")})
+        elif what in ("presets", "antennas"):
+            await self.change({what: form.get("value")})
         elif what == "connect" and isinstance(form.get("value"), bool):
             async with self._changing:
                 if form["value"] and self.settings.on:
@@ -502,15 +557,17 @@ class Rotator:
             text = "Connected" if not self.misses else "No answer"
             return {"connected": True, "trying": True, "text": text}
         if self._task is None:
-            return {"connected": False, "trying": False, "text": "Disconnected"}
+            return {"connected": False, "trying": False, "text": "No rotator" if self.settings.kind == "none" else "Disconnected"}
         return {"connected": False, "trying": True, "text": f"No connection: {self.problem}." if self.problem else "Connecting…"}
 
-    def panel(self, after: object = 0) -> dict:
+    def panel(self, after: object = 0, radio: object = False) -> dict:
+        """``radio``: with what the radio is tuned to."""
         s = self.settings
-        return {"on": s.on, "link": self._link(), "az": self.az, "el": self.el if s.elevation else None, "old": not self.connected or bool(self.misses),
+        return {"on": s.on, "kind": s.kind, "link": self._link(), "az": self.az, "el": self.el if self.elevation else None, "old": not self.connected or bool(self.misses),
                 "doing": self.doing, "target": self.target[0] % 360 if self.target else None, "target_el": self.target[1] if self.target else None,
-                "note": self.note, "elevation": s.elevation, "range": s.range, "avoid": [s.avoid_from, s.avoid_to] if s.avoid else None,
-                "home": s.locator or self._home(), "beam": s.beam, "presets": s.presets,
+                "note": self.note, "elevation": self.elevation, "range": s.range, "avoid": [s.avoid_from, s.avoid_to] if s.avoid else None,
+                "home": s.locator or self._home() or self._there, "beam": s.beam, "presets": s.presets, "antennas": s.antennas,
+                "radio": self._tuned() if radio is True else None,
                 "log": self.log.after(after if type(after) is int else 0)}  # fmt: skip
 
     def active(self) -> list[dict]:
@@ -522,6 +579,7 @@ class Rotator:
         link, status = self._link(), None
         if self.settings.on:
             text = self._where() + (f", turning to {self.target[0] % 360}°" if self.target and self.doing else "") + (f". {self.note}" if self.note else ".")
-            status = {"ok": self.connected and not self.misses, "text": text if self.connected and not self.misses else link["text"]}
-        return {"key": self.key, "title": self.title, "about": self.about, "status": status, **asdict(self.settings),
+            status = {"ok": True, "text": "Only the map."} if self.settings.kind == "none" else {"ok": self.connected and not self.misses, "text": text if self.connected and not self.misses else link["text"]}
+        return {"key": self.key, "title": self.title, "about": self.about, "status": status,
+                **asdict(self.settings) | {"password": "", "has_password": bool(self.settings.password)},
                 "ports": [{"id": p["id"], "name": p["name"]} for p in await asyncio.to_thread(bcd.ports, self._radio_port())], "bauds": gs232.BAUDS}  # fmt: skip

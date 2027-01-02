@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import time
 from collections.abc import Callable
 
 from ..rig import control
@@ -42,6 +43,8 @@ READ_BACK = 0.25
 WAKE_PAUSE = 1.0
 #: Wait this long for the radio to say whether it transmits (s).
 ON_AIR_WAIT = 1.0
+#: The radio is asked no more often what it is tuned to, for the map of the propagation (s).
+TUNED_EVERY = 2.0
 
 
 class RigLink:
@@ -62,6 +65,7 @@ class RigLink:
         self._swr_stopped = False  # the last transmission was stopped for its SWR
         self._tuned: dict[str, None] = {}  # the VFOs tuned since they were last read back
         self._tuned_at = 0.0
+        self._told = -TUNED_EVERY  # when tuned() last asked
         self._tuned_read: asyncio.TimerHandle | None = None
 
     @property
@@ -222,6 +226,20 @@ class RigLink:
         if "vfo" not in v:
             return None
         return v.get("freq_b" if (v["vfo"] == 1) != bool(v.get("split")) else "freq_a")
+
+    def tuned(self) -> dict | None:
+        """The same with the mode (its MD code), for the map of the propagation."""
+        now = time.monotonic()
+        if now - self._told >= TUNED_EVERY:
+            self._told = now
+            self.frequency()
+            self._send(["MD0;"])
+        v = self.state.values
+        if "vfo" not in v or self._attached is None:
+            return None
+        other = (v["vfo"] == 1) != bool(v.get("split"))
+        hz = v.get("freq_b" if other else "freq_a")
+        return None if hz is None else {"hz": hz, "mode": str(v.get("mode0", ""))}
 
     async def on_air(self) -> str:
         """"" when the radio says now that it does not transmit, also not keyed at the radio itself; else why an

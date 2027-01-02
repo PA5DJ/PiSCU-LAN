@@ -401,11 +401,26 @@ async function refresh() {
     ["Scope", ...(s.scope_on ? flow(scope, `${(scope ?? 0).toFixed(0)} frames per second`) : ["off"])],
     ["HTTPS certificate", s.https ? `SHA-256 ${s.https}` : "none: plain HTTP only"],
   ]);
+  list($("heat"), heatLines(s));
   const log = $("log"), atEnd = log.scrollTop + log.clientHeight > log.scrollHeight - 30;
   log.textContent = s.log.join("\n");
   if (atEnd) log.scrollTop = log.scrollHeight;
   clearTimeout(timer);
   if (!$("status").hidden) timer = setTimeout(refresh, 2000);
+}
+
+// The temperatures in the Pi, and the fans: that of the HAT, which PiSCU-LAN drives, and one on the Pi's own connector.
+function heatLines({ pi, hat }) {
+  const lines = pi.temperatures.map(([name, t]) => [name, `${t.toFixed(1)} °C`, name !== "Processor" ? "" : t >= 80 ? "bad" : "good"]); // from 80 on a Pi slows itself down
+  if (!lines.length) lines.push(["Processor", "not known"]);
+  if (hat?.fan) {
+    const turning = hat.fan_speed > 0, speed = hat.fan === "pwm" ? `on, ${Math.round(hat.fan_speed * 100)}%` : "on";
+    lines.push(["Fan of the HAT", !turning ? `off, starts at ${hat.fan_start} °C` : hat.rpm ? `${speed}, ${hat.rpm} turns a minute` : `${speed}, but no turns are measured: is there a fan?`, turning && hat.rpm ? "good" : ""]);
+  } else {
+    lines.push(["Fan of the HAT", "not in use"]);
+  }
+  if (pi.own_fan !== null) lines.push(["Fan of the Pi", pi.own_fan ? `on, ${pi.own_fan} turns a minute` : "off", pi.own_fan ? "good" : ""]);
+  return lines;
 }
 
 // Colours of the waterfall, weak to strong: dark blue, blue, green, yellow, white.

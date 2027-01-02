@@ -507,11 +507,17 @@ on the page Plugins is shared. `gs232.py` is the protocol, and knows nothing of 
 - OpenStreetMap is a choice per browser. The browser asks for the 16 tiles of zoom 2 only when that map is shown, and `rmapOsm` puts them round the station. The Content-Security-Policy allows images
   of `tile.openstreetmap.org` for it. Its tile policy wants the credit in sight, the `Referer` sent, and no tiles fetched beforehand.
 - `.gitattributes` has `*.bin binary`: as text, Git took 27 bytes out of `worldmap.bin`.
-- Tested against `tests/fake_rotor.py`, which behaves as PathFinder's firmware. Not yet with a real interface or rotator.
+- `pathfinder.py` is PathFinder's TCP protocol, with the same methods as `gs232.Port`, so the rest does not know the difference. Its server pushes the position. It says 0 when the interface does not
+  answer, so exactly 0 from more than 20 degrees away counts as no answer. On a GS-232B its `GOTO_EL` sends the old azimuth along, and that of the Windows program the last azimuth it was told: so an
+  elevation goes only when the azimuth is there, after a `GOTO` to that one.
+- A lost network is no stop: `STOP` cannot arrive, and the server does not stop by itself. The page then says so.
+- `static/propagation.js` has the antennas and the colours. Bands, needed signal and colours are those of ShackAssistant. `/api/rotator` tells what the radio is tuned to only when the page asks with `radio`.
+- Both maps are "places" in `rotormap.js`: the latitude and longitude of each pixel. Land, night, propagation and sectors are painted from that, whatever the projection.
+- Tested against `tests/fake_rotor.py` and `tests/fake_pathfinder.py`, which behave as PathFinder's firmware and Linux server. Not yet with a real interface, server or rotator.
 
 #### VOACAP
 
-The chance to be heard, for the whole world at once, worked out on the Pi without internet. Only the server is there: nothing on a page shows it yet (see [PLAN-ROTATOR.md](PLAN-ROTATOR.md)).
+The chance to be heard, for the whole world at once, worked out on the Pi without internet. The page of the rotator shows it.
 
 - `native/piscu-voacap.c` is VOACAP's method 30, translated from the C# of ShackAssistant, with its monthly maps in `piscu-voacap.bin`. Where it comes from and the notices: `native/NOTICE-VOACAP.txt`.
   It is built with `-ffp-contract=off`: an ARM otherwise joins a multiplication and an addition, which rounds differently from the program that it is checked against.

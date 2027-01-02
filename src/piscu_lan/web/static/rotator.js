@@ -1,5 +1,5 @@
 // The rotator: its row under Configuration, Plugins, and its page. Uses app.js, plugins.js (plPages, plLog, plLines, plCheck, plHint, plChoice),
-// logbook.js (logPoint, logPath, logApi) and rotormap.js.
+// logbook.js (logPoint, logPath, logApi), rotormap.js and propagation.js.
 // Everything that keeps it safe is on the Pi; here a key says every ROT_HOLD ms that it is still held, and the Pi stops without that.
 
 const ROT_HOLD = 300;
@@ -10,6 +10,10 @@ const rotWhole = (input) => (/^\d{1,3}$/.test(input.value.trim()) ? Number(input
 
 // The form in the row; pluginRow does the switch, the status and the saving.
 function rotatorForm(p) {
+  const kind = plChoice("kind", [["serial", "USB port, Yaesu GS-232"], ["pathfinder", "PathFinder, over the network (TCP)"], ["none", "No rotator, only the map"]], p.kind);
+  const host = rcEl("input", { name: "host", value: p.host, maxLength: 253, autocomplete: "off", spellcheck: false, placeholder: "192.168.1.50" });
+  const tcp = rcEl("input", { name: "tcp", value: p.tcp, maxLength: 5, inputMode: "numeric", pattern: "[0-9]+", required: true });
+  const password = rcEl("input", { name: "password", type: "password", maxLength: 64, autocomplete: "new-password", placeholder: p.has_password ? "saved" : "" });
   const ports = p.ports.map((one) => [one.id, one.name]);
   if (p.port && !ports.some(([id]) => id === p.port)) ports.unshift([p.port, "The one chosen before (not plugged in)"]);
   if (!p.port) ports.unshift(["", ports.length ? "Choose…" : "No USB serial port found"]);
@@ -22,23 +26,42 @@ function rotatorForm(p) {
   const locator = rcEl("input", { name: "locator", value: p.locator, maxLength: 8, autocomplete: "off", spellcheck: false, placeholder: "that of the logbook" });
   const beam = degrees("beam");
   const from = degrees("avoid_from"), to = degrees("avoid_to"), sector = [rcEl("label", {}, "From (degrees)", from), rcEl("label", {}, "Clockwise to (degrees)", to)];
+  const serial = rcEl("div", { className: "fields four" }, rcEl("label", { className: "plugin-address" }, "Serial port", port), rcEl("label", {}, "Speed", baud));
+  const network = rcEl("div", { className: "fields four" }, rcEl("label", { className: "plugin-address" }, "Address of PathFinder", host), rcEl("label", {}, "TCP port", tcp), rcEl("label", {}, "Password", passwordField(password)));
+  const networkHint = plHint("For PathFinder's server on Linux, or its Windows program with the TCP server on. It says itself whether there is elevation. The password goes over your network unencrypted. Does the network fail while the rotator turns, then PiSCU-LAN cannot stop it: use PathFinder itself then.");
+  const reach = rcEl("div", { className: "fields four" }, rcEl("label", {}, "Range", range), endLabel);
+  const limits = rcEl("div", { className: "fields four" }, avoid, ...sector);
+  const hint = plHint("The speed, the range and the calibration must be the same as in the interface. The port of the radio is not in the list. The sector is for a mast or something else in the way: PiSCU-LAN does not turn into it or through it. That only works for what is turned from here, and when the range and end stop are right.");
   const shown = () => {
+    serial.hidden = elevation.hidden = kind.value !== "serial";
+    network.hidden = networkHint.hidden = kind.value !== "pathfinder";
+    reach.hidden = limits.hidden = hint.hidden = quiet.hidden = autostart.hidden = kind.value === "none";
+    tcp.disabled = network.hidden; // or the browser refuses what nobody can see
+    from.disabled = to.disabled = limits.hidden || !avoid.firstChild.checked;
     endLabel.hidden = range.value !== "360";
     for (const label of sector) label.hidden = !avoid.firstChild.checked;
   };
-  range.onchange = avoid.firstChild.onchange = shown;
+  kind.onchange = range.onchange = avoid.firstChild.onchange = shown;
   shown();
   return {
-    first: port,
-    missing: p.ports.length ? "Choose the serial port of the rotator, and choose Save." : "Plug the rotator into a USB port of the Pi, and open this page again.",
+    get first() { return kind.value === "pathfinder" ? host : kind.value === "serial" ? port : kind; },
+    get missing() {
+      if (kind.value === "none") return "Choose Save.";
+      if (kind.value === "pathfinder") return "Fill in the address of PathFinder, and choose Save.";
+      return p.ports.length ? "Choose the serial port of the rotator, and choose Save. Or choose another connection." : "Plug the rotator into a USB port of the Pi, and open this page again. Or choose another connection.";
+    },
+    ready: () => p.kind === "none" || Boolean(p.kind === "pathfinder" ? p.host : p.port),
+    taken: () => {
+      password.value = "";
+      password.placeholder = p.has_password ? "saved" : "";
+    },
     parts: [
-      rcEl("div", { className: "fields four" }, rcEl("label", { className: "plugin-address" }, "Serial port", port), rcEl("label", {}, "Speed", baud), rcEl("label", {}, "Range", range), endLabel),
-      rcEl("div", { className: "fields four" }, avoid, ...sector),
+      rcEl("div", { className: "fields four" }, rcEl("label", { className: "plugin-address" }, "Connection", kind)), serial, network, networkHint, reach, limits,
       rcEl("div", { className: "fields four" }, rcEl("label", {}, "Locator, for the map", locator), rcEl("label", {}, "Beamwidth (degrees)", beam)),
       rcEl("div", { className: "rot-checks" }, elevation, quiet, autostart),
-      plHint("The speed, the range and the calibration must be the same as in the interface. The port of the radio is not in the list. The sector is for a mast or something else in the way: PiSCU-LAN does not turn into it or through it. That only works for what is turned from here, and when the range and end stop are right."),
+      hint,
     ],
-    values: () => ({ port: port.value, baud: Number(baud.value), range: Number(range.value), end: Number(end.value), elevation: elevation.firstChild.checked,
+    values: () => ({ kind: kind.value, host: host.value, tcp: Number(tcp.value), password: password.value, port: port.value, baud: Number(baud.value), range: Number(range.value), end: Number(end.value), elevation: elevation.firstChild.checked,
       quiet: quiet.firstChild.checked, autostart: autostart.firstChild.checked, avoid: avoid.firstChild.checked, avoid_from: rotWhole(from) ?? 0, avoid_to: rotWhole(to) ?? 0,
       locator: locator.value, beam: rotWhole(beam) ?? 0 }),
   };
@@ -55,7 +78,7 @@ function rotatorPage(key, title) {
   return rcEl("section", { id: key, hidden: true, className: "pl" }, rcEl("h1", { textContent: title }), ...Object.values(page.body));
 }
 
-const rotAsk = async (page, what, more = {}) => rotatorShow(page, await api("rotator/do", { do: what, after: page.last, ...more }));
+const rotAsk = async (page, what, more = {}) => rotatorShow(page, await api("rotator/do", { do: what, after: page.last, radio: propRadio(page), ...more }));
 
 function rotatorControl(page) {
   const az = rcEl("output", { className: "rot-az" }), el = rcEl("output", { className: "rot-el" }), says = rcEl("p", { className: "rot-says" }), note = rcEl("p", { className: "warning" });
@@ -92,13 +115,15 @@ function rotatorControl(page) {
   const map = rcEl("canvas", { className: "rot-map" }), mapHint = rcEl("p", { className: "hint" });
   map.setAttribute("role", "img");
   map.onclick = (event) => {
+    if (page.view === "flat") return rotPick(page, event);
     const box = map.getBoundingClientRect(), r = rotRadius(box.width), x = (event.clientX - box.left - box.width / 2) / r, y = (event.clientY - box.top - box.height / 2) / r;
     const far = Math.hypot(x, y);
-    if (!page.there || far > 1.2 || far < 0.02) return;
+    if (!(page.there || page.now?.kind === "none") || far > 1.2 || far < 0.02) return;
     const home = rotHome(page), az = Math.round((Math.atan2(x, -y) / RMAP_RAD + 360)) % 360;
     rotFound(page, home && far <= 1 ? { name: "On the map", point: rmapFrom(home, x, y) } : null);
     showError(null);
-    rotAsk(page, "go", { az }).catch(showError);
+    if (page.there) rotAsk(page, "go", { az }).catch(showError);
+    else rotDraw(page);
   };
   const where = rcEl("input", { maxLength: 20, autocomplete: "off", autocapitalize: "characters", spellcheck: false, required: true });
   const find = rcEl("button", { className: "plain", textContent: "Find" }), found = rcEl("div", { className: "rot-found" });
@@ -118,13 +143,17 @@ function rotatorControl(page) {
   };
   const link = rcEl("strong", { className: "pl-link" }), connect = rcEl("button", { type: "button", className: "plain" });
   connect.onclick = () => run(connect, () => rotAsk(page, "connect", { value: connect.dataset.on !== "1" }));
-  page.body.control.append(
-    rcEl("div", { className: "frame rot-compass" }, rcEl("h2", { textContent: "Compass" }), map, mapHint, ...rotSource(page), rotLayer(page, "greyline", "Greyline")),
-    rcEl("div", { className: "frame rot-now" }, rcEl("h2", { textContent: "Direction" }), az, el, says, note, stop),
-    rcEl("div", { className: "frame" }, rcEl("h2", { textContent: "Turn" }), form, search, found, presets, sides, heights, rotPresetForm(page, change), plHint("Left and right turn as long as you hold them. They stop too when this page loses its connection.")),
-    rcEl("div", { className: "frame" }, rcEl("h2", { textContent: "Connection" }), rcEl("div", { className: "row" }, connect, link),
-      rcEl("p", {}, rcEl("a", { href: "#plugins", textContent: "Settings of the rotator" }))));
-  page.control = { az, el, says, note, stop, go, heights, elLabel, link, connect, map, mapHint, found, presets, change };
+  const legend = rcEl("div", { className: "rot-legend", hidden: true }), sheet = rcEl("div", { className: "rot-sheet" }, map);
+  const layers = [rotLayer(page, "greyline", "Greyline", 100), rotLayer(page, "propagation", "Propagation", 65)], [propagation, its] = propFrame(page);
+  legend.setAttribute("aria-label", "Chance to be heard");
+  const turnTitle = rcEl("h2", { textContent: "Turn" }), turning = rcEl("div", { className: "frame rot-turning" }, turnTitle, form, search, found, presets, sides, heights, rotPresetForm(page, change), plHint("Left and right turn as long as you hold them. They stop too when this page loses its connection."));
+  const connection = rcEl("div", { className: "frame" }, rcEl("h2", { textContent: "Connection" }), rcEl("div", { className: "row" }, connect, link),
+    rcEl("p", {}, rcEl("a", { href: "#plugins", textContent: "Settings of the rotator" })));
+  page.body.control.append(rcEl("div", { className: "rot-left" },
+    rcEl("div", { className: "frame rot-compass" }, rcEl("h2", {}, rotView(page)), sheet, legend, mapHint, ...rotSource(page), ...layers), propagation),
+  rcEl("div", { className: "rot-right" },
+    rcEl("div", { className: "frame rot-now" }, rcEl("h2", { textContent: "Direction" }), az, el, says, note, stop), turning, connection));
+  page.control = { az, el, says, note, stop, go, heights, elLabel, link, connect, map, mapHint, found, presets, change, legend, sheet, sides, form, turnTitle, ...its };
 }
 
 function rotatorPress(page, key, way) {
@@ -163,6 +192,11 @@ function rotatorShow(page, p) {
   const c = page.control, there = page.there = p.link.connected && !p.old;
   const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
   page.now = p;
+  if (p.radio) page.radio = p.radio;
+  const only = p.kind === "none"; // the map, and nothing that turns
+  page.body.control.classList.toggle("only-map", only);
+  c.sides.hidden = c.form.hidden = only;
+  text(c.turnTitle, only ? "Find a place" : "Turn");
   text(c.az, p.az === null ? "–" : `${p.az % 360}°`);
   c.el.hidden = c.heights.hidden = c.elLabel.hidden = !p.elevation;
   text(c.el, `Elevation ${p.el === null ? "–" : `${p.el}°`}`);
@@ -175,8 +209,10 @@ function rotatorShow(page, p) {
   for (const key of page.body.control.querySelectorAll("[data-az]")) key.disabled = !there;
   rotPresets(page);
   rotDraw(page);
+  propTick(page);
   text(c.link, p.link.text);
-  c.link.className = `pl-link ${there ? "good" : "bad"}`;
+  c.link.className = `pl-link ${there ? "good" : only ? "" : "bad"}`;
+  c.connect.hidden = only;
   text(c.connect, p.link.trying ? "Disconnect" : "Connect");
   c.connect.dataset.on = p.link.trying ? "1" : "";
   for (const line of p.log) if (line[0] > page.last) page.lines.push(line);
@@ -202,8 +238,9 @@ function rotFound(page, place) {
   const home = rotHome(page), box = page.control.found;
   if (!place || !home) return box.replaceChildren();
   const [km, az] = logPath(home, place.point), long = (az + 180) % 360;
-  box.replaceChildren(rcEl("p", {}, rcEl("b", { textContent: place.name }), `, ${km} km`),
-    rcEl("div", { className: "row" }, rotGoKey(page, `Short path ${az}°`, az), rotGoKey(page, `Long path ${long}°`, long)));
+  box.replaceChildren(rcEl("p", {}, rcEl("b", { textContent: place.name }), `, ${km} km, at ${az}°`, rcEl("br"), rcEl("span", { className: "rot-chance" })),
+    page.now.kind === "none" ? "" : rcEl("div", { className: "row" }, rotGoKey(page, `Short path ${az}°`, az), rotGoKey(page, `Long path ${long}°`, long)));
+  propChance(page);
 }
 
 async function rotFind(page, text) {
@@ -254,18 +291,56 @@ function rotPresetForm(page, change) {
 // ---------------------------------------------------------------- the compass
 
 // How well a layer over the map is seen, 0 to 100, per browser. 0: not at all.
-function rotLayer(page, name, title) {
+function rotLayer(page, name, title, usual) {
   const slider = rcEl("input", { type: "range", min: 0, max: 100, step: 5 }), key = `piscu-rotator-${name}`, layers = (page.layers ??= {});
   let kept = null;
   try { kept = localStorage.getItem(key); } catch { /* private mode */ }
-  slider.value = kept ?? 100;
+  slider.value = kept ?? usual;
   layers[name] = slider.value / 100;
   slider.oninput = () => {
     layers[name] = slider.value / 100;
     try { localStorage.setItem(key, slider.value); } catch { /* only for now */ }
-    if (page.now) rotDraw(page);
+    if (!page.now) return;
+    rotDraw(page);
+    propTick(page);
   };
   return rcEl("label", { className: "rot-layer" }, title, slider);
+}
+
+// The world round the station, or all of it flat. Per browser.
+function rotView(page) {
+  const key = "piscu-rotator-view", box = rcEl("div", { className: "rot-view" });
+  const views = [["compass", "Compass"], ["flat", "Full map"]].map(([view, textContent]) => {
+    const b = rcEl("button", { type: "button", className: "plain", textContent });
+    b.onclick = () => {
+      use(view);
+      try { localStorage.setItem(key, view); } catch { /* only for now */ }
+      if (page.now) rotDraw(page);
+    };
+    return [view, b];
+  });
+  const use = (now) => {
+    page.view = now;
+    page.body.control.classList.toggle("flat", now === "flat");
+    for (const [view, b] of views) b.setAttribute("aria-pressed", String(view === now));
+  };
+  box.append(...views.map(([, b]) => b));
+  let kept = null;
+  try { kept = localStorage.getItem(key); } catch { /* private mode */ }
+  use(kept === "flat" ? "flat" : "compass");
+  return box;
+}
+
+// A place on the flat map was pressed.
+function rotPick(page, event) {
+  const { map: m, control: { map } } = page, box = map.getBoundingClientRect(), home = rotHome(page);
+  if (!m?.places?.from || !home || !(page.there || page.now.kind === "none")) return;
+  const point = m.places.from(((event.clientX - box.left) / box.width) * m.places.w, ((event.clientY - box.top) / box.height) * m.places.h), [km, az] = logPath(home, point);
+  if (km < 100) return;
+  rotFound(page, { name: "On the map", point });
+  showError(null);
+  if (page.there) rotAsk(page, "go", { az: az % 360 }).catch(showError);
+  else rotDraw(page);
 }
 
 // Which map it is, per browser. OpenStreetMap comes from the internet, so it is only there when it is chosen.
@@ -297,17 +372,17 @@ function rotColours() {
 
 // Draws the map. When it cannot, it says why and tries again after a minute; without OpenStreetMap there is the world map.
 async function rotLand(page, m, key, size, home) {
-  const here = () => page.map === m && m.key === key, osm = page.source === "osm";
-  const draw = async (load, make) => {
+  const here = () => page.map === m && m.key === key, osm = page.source === "osm", flat = page.view === "flat";
+  const draw = async (load, make, mercator) => {
     const data = await load();
     if (!here()) return;
-    m.places ??= rmapPlaces(size, home);
-    m.land = make(data);
+    m.places = flat ? rmapFlat(size, home, mercator) : rmapPlaces(size, home);
+    Object.assign(m, { minute: 0, night: null, ink: null, beam: null, avoid: null, land: make(data) });
   };
-  const world = () => draw(rmapLoad, (data) => rmapLand(data, m.places, RMAP_COLOURS[m.name]));
+  const world = () => draw(rmapLoad, (data) => rmapLand(data, m.places, RMAP_COLOURS[m.name]), false);
   const failed = (error) => { if (here()) Object.assign(m, { problem: error.message, again: Date.now() + 6e4 }); };
   try {
-    await (osm ? draw(rmapOsmLoad, (data) => rmapOsm(data, m.places, m.name)) : world());
+    await (osm ? draw(() => rmapOsmLoad(flat ? 3 : 2), (data) => rmapOsm(data, m.places, m.name), true) : world());
     if (here()) m.problem = "";
   } catch (error) {
     failed(error);
@@ -318,11 +393,12 @@ async function rotLand(page, m, key, size, home) {
 
 // The map stays as long as the size, the place and the colours do; the night as long as the minute does.
 function rotMap(page, size) {
-  const home = rotHome(page), name = rotColours(), m = (page.map ??= {}), key = `${page.now.home} ${size} ${name} ${page.source}`;
-  page.control.mapHint.textContent = home && m.key === key && m.problem ? m.problem : home ? "Press a place to turn there, over the short path." : "Press a direction to turn there. For the map, fill in your locator at the settings of the rotator.";
+  const home = rotHome(page), name = rotColours(), m = (page.map ??= {}), key = `${page.now.home} ${size} ${name} ${page.source} ${page.view}`, flat = page.view === "flat", only = page.now.kind === "none";
+  page.control.mapHint.textContent = home && m.key === key && m.problem ? m.problem : home ? (only ? "Press a place to see how far it is, and in which direction." : "Press a place to turn there, over the short path.") : flat || only ? "For the map, fill in your locator at the settings of the rotator." : "Press a direction to turn there. For the map, fill in your locator at the settings of the rotator.";
   if (!home) return page.map = { name };
   if (m.key !== key) {
-    Object.assign(m, { key, name, places: null, land: null, night: null, minute: 0, problem: "", again: 0 });
+    if (m.name !== name || !page.control.legend.children.length) page.control.legend.replaceChildren(...propLegend(name));
+    Object.assign(m, { key, name, places: null, land: null, night: null, ink: null, field: null, beam: null, avoid: null, minute: 0, problem: "", again: 0 });
     rotLand(page, m, key, size, home);
   } else if (m.again && Date.now() > m.again) {
     m.again = 0;
@@ -330,14 +406,99 @@ function rotMap(page, size) {
   }
   const minute = Math.floor((Date.now() - timeAhead * 1000) / 6e4);
   if (m.land && m.minute !== minute) Object.assign(m, { minute, night: rmapNight(m.places, minute * 6e4, RMAP_COLOURS[name]) });
+  const field = propOn(page) ? page.prop.field : null;
+  if (m.land && (m.field !== field || (field && !m.ink))) Object.assign(m, { field, ink: field && propLayer(m.places, field, name) });
   return m;
 }
 
+// What lies over the land, on the canvas from x, y on.
+function rotLayers(page, m, pen, x, y, w, h) {
+  for (const [layer, part] of [[m.land, 1], [m.night, page.layers.greyline], [m.ink, page.layers.propagation]]) {
+    pen.globalAlpha = part;
+    if (layer && part) pen.drawImage(layer, x, y, w, h);
+  }
+  pen.globalAlpha = 1;
+}
+
+// The flat map: a heading is a line round the earth there.
+function rotDrawFlat(page, old) {
+  const canvas = page.control.map, width = canvas.clientWidth, scale = Math.min(2, devicePixelRatio || 1), p = page.now;
+  if (!width) return;
+  const m = rotMap(page, Math.min(1600, Math.round(width * scale))), colours = RMAP_COLOURS[m.name], pen = canvas.getContext("2d"), places = m.places, home = rotHome(page);
+  const height = places ? (width * places.h) / places.w : width / 2, w = Math.round(width * scale), h = Math.round(height * scale);
+  if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+  canvas.style.aspectRatio = `${w} / ${h}`;
+  pen.setTransform(scale, 0, 0, scale, 0, 0);
+  pen.fillStyle = `rgb(${colours.sea})`;
+  pen.fillRect(0, 0, width, height);
+  if (!m.land) return;
+  const { sheet } = page.control;
+  if (!m.slid) { // on a phone it is wider than the screen: begin at the own station
+    m.slid = true;
+    sheet.scrollLeft = (places.to(home)[0] / places.w) * width - sheet.clientWidth / 2;
+  }
+  rotLayers(page, m, pen, 0, 0, width, height);
+  const part = width / places.w, at = (point) => places.to(point).map((n) => n * part);
+  const trace = (points) => {
+    let was = null;
+    pen.beginPath();
+    for (const point of points) {
+      const [x, y] = at(point);
+      if (was !== null && Math.abs(x - was) < width / 2) pen.lineTo(x, y);
+      else pen.moveTo(x, y);
+      was = x;
+    }
+    pen.stroke();
+  };
+  const way = (az, far = 0.98) => trace(Array.from({ length: 200 }, (_, i) => rmapFrom(home, Math.sin(az * RMAP_RAD) * (i / 199) * far, -Math.cos(az * RMAP_RAD) * (i / 199) * far)));
+  const dot = (point, size) => {
+    pen.beginPath();
+    pen.arc(...at(point), size, 0, 7);
+    pen.fill();
+    pen.stroke();
+  };
+  pen.strokeStyle = colours.grid;
+  pen.lineWidth = 1;
+  for (let lon = -150; lon < 180; lon += 30) trace([[89, lon], [-89, lon]]);
+  for (let lat = -60; lat <= 60; lat += 30) trace([[lat, -180], [lat, -60], [lat, 60], [lat, 180]]);
+  // Each pixel is asked whether it is in there, so only when something changed.
+  const sector = (name, from, size, colour) => {
+    const key = `${from} ${size}`;
+    if (m[name]?.key !== key) m[name] = { key, layer: rmapSector(places, from, size, colour) };
+    pen.drawImage(m[name].layer, 0, 0, width, height);
+  };
+  if (p.avoid) sector("avoid", p.avoid[0], (p.avoid[1] - p.avoid[0] + 360) % 360, [198, 40, 40, 80]);
+  if (p.target !== null) {
+    pen.strokeStyle = colours.target;
+    pen.lineWidth = 3;
+    pen.setLineDash([8, 6]);
+    way(p.target);
+    pen.setLineDash([]);
+  }
+  if (p.az !== null) {
+    pen.globalAlpha = old ? 0.35 : 1;
+    if (p.beam < 360) sector("beam", p.az - p.beam / 2, p.beam, [...colours.needle.match(/\w\w/g).map((n) => parseInt(n, 16)), 45]);
+    pen.strokeStyle = colours.needle;
+    pen.lineWidth = 3;
+    way(p.az);
+    pen.globalAlpha = 1;
+  }
+  pen.lineWidth = 1.5;
+  pen.strokeStyle = colours.ink;
+  pen.fillStyle = colours.target;
+  if (page.place) dot(page.place.point, 5);
+  pen.fillStyle = colours.needle;
+  dot(home, 5);
+  canvas.setAttribute("aria-label", p.az === null ? "Map of the world" : `Map of the world: the antenna points to ${p.az % 360} degrees`);
+}
+
 function rotDraw(page, old = page.now.old) {
+  if (page.view === "flat") return rotDrawFlat(page, old);
+  page.control.map.style.aspectRatio = "";
   const canvas = page.control.map, width = canvas.clientWidth, scale = Math.min(2, devicePixelRatio || 1), p = page.now;
   if (!width) return;
   const r = rotRadius(width), m = rotMap(page, Math.min(900, Math.round(2 * r * scale))), colours = RMAP_COLOURS[m.name], pen = canvas.getContext("2d");
-  if (canvas.width !== Math.round(width * scale)) canvas.width = canvas.height = Math.round(width * scale);
+  if (canvas.width !== Math.round(width * scale) || canvas.height !== canvas.width) canvas.width = canvas.height = Math.round(width * scale);
   pen.setTransform(scale, 0, 0, scale, (width / 2) * scale, (width / 2) * scale);
   pen.clearRect(-width / 2, -width / 2, width, width);
   const at = (az, far) => [Math.sin(az * RMAP_RAD) * far * r, -Math.cos(az * RMAP_RAD) * far * r];
@@ -355,10 +516,7 @@ function rotDraw(page, old = page.now.old) {
     pen.fill();
   };
   if (m.land) {
-    pen.drawImage(m.land, -r, -r, 2 * r, 2 * r);
-    pen.globalAlpha = page.layers.greyline;
-    if (m.night) pen.drawImage(m.night, -r, -r, 2 * r, 2 * r);
-    pen.globalAlpha = 1;
+    rotLayers(page, m, pen, -r, -r, 2 * r, 2 * r);
   } else {
     pen.fillStyle = `rgb(${colours.sea})`;
     wedge(0, 360);
@@ -434,7 +592,7 @@ addEventListener("resize", () => { if (plPages.rotator?.now && !$("rotator").hid
 let rotTimer = 0;
 
 async function rotatorOpen(page) {
-  const ask = async () => rotatorShow(page, await api("rotator", { after: page.last }));
+  const ask = async () => rotatorShow(page, await api("rotator", { after: page.last, radio: propRadio(page) }));
   clearInterval(rotTimer);
   await ask();
   rotTimer = setInterval(async () => {

@@ -360,7 +360,7 @@ Under the gear: what PiSCU-LAN did, newest first, also from before a restart. Ch
 
 ![Status page](images/status.png)
 
-Shows whether the radio, the sound and the scope work, who is connected, the fingerprint of the HTTPS certificate,
+Shows whether the radio, the sound and the scope work, who is connected, the fingerprint of the HTTPS certificate, the temperatures in the Pi, the fan and its speed,
 and the log since the start; older lines are under [Logs](#logs). **Restart the connection** ends a running connection and starts again.
 
 ### Configuration
@@ -450,7 +450,7 @@ Extras that come with PiSCU-LAN, off until you switch them on. Plugins of others
 
 - **Antenna Genius**, of 4O3A.
 - **Antenna Meister**, of PA5DJ.
-- **Rotator**, with a Yaesu GS-232 interface.
+- **Rotator**, with a Yaesu GS-232 interface or PathFinder over the network, and a map of the propagation that also works without a rotator.
 
 An antenna switch has a row with a switch, what it does now, and the **Settings of the connection**. Choose **Search** there, and then the switch it found; or type its address. Tick
 **It asks for a password** if the switch has one, choose the port that this radio is on, and **Save**. A plugin that is on has its own page, in the menu at the top and
@@ -493,11 +493,15 @@ nothing else: do not use one that you use elsewhere. An Antenna Meister takes fo
 
 ![The page of the rotator, while it turns](images/plugin-rotator.png)
 
-For a rotator interface that speaks Yaesu's **GS-232A or GS-232B**, such as PathFinder. Plug it into a USB port of the Pi. Then, under **Configuration**, **Plugins**:
+Under **Configuration**, **Plugins**, open the settings at **Rotator**:
 
-1. Open the settings at **Rotator** and choose its **serial port**. The port of the radio is not in the list.
-2. Choose the **speed** and **range** that are set in the interface, usually 9600 baud. For a range of 360° also say where the **end stop** is.
-3. Tick **It also has elevation** if it has. **Stay out of a sector** is for a mast or something else in the way.
+1. Choose the **connection**:
+   - **USB port, Yaesu GS-232**: an interface that speaks GS-232A or GS-232B, such as PathFinder, on a USB port of the Pi. Choose its **serial port** (that of the radio is not in the list), and the **speed**
+     that is set in the interface, usually 9600 baud.
+   - **PathFinder, over the network (TCP)**: PathFinder's server on Linux, or its Windows program with the TCP server on. Fill in its **address**, the **TCP port** (7373) and the **password**.
+   - **No rotator, only the map**: for the [propagation](#propagation) with a fixed antenna.
+2. Choose the **range** that is set in the interface. For 360° also say where the **end stop** is.
+3. Tick **It also has elevation** if it has; PathFinder over the network says so itself. **Stay out of a sector** is for a mast or something else in the way.
 4. The **locator** is the middle of the map: without one it is that of your logbook. The **beamwidth** is only for the drawing.
 5. Switch it on, and choose **Save**.
 
@@ -505,7 +509,8 @@ On its page:
 
 - **The compass** has the world around your own station, so every place is in its real direction; the edge is the other side of the earth. Each ring is 5000 km. The red arrow is where the antenna
   points, with its beamwidth, and the dashed line where it turns to. The dark part is the night; the slider **Greyline** under the map makes it lighter, or takes it away. Press a place to turn there, over the short path.
-- **Map** under the compass chooses between the **World map**, which is on the Pi, and **OpenStreetMap**. At this size that one has no borders or names of countries. OpenStreetMap needs internet on the device
+- **Full map** shows the whole world flat, and **Compass** goes back. A direction is a curved line there, as it is over the earth. Press a place to turn there. On a phone, slide the map sideways.
+- **Map** chooses between the **World map**, which is on the Pi, and **OpenStreetMap**. At this size that one has no borders or names of countries. OpenStreetMap needs internet on the device
   you look with: the browser gets the map from openstreetmap.org, which then sees its internet address. Without internet you get the world map. The choice is kept per browser.
 - **Callsign or locator** shows a station on the map, with a key for the short path and one for the long path. For a callsign PiSCU-LAN asks QRZ.com, with the login from your logbook.
 - **Presets** are keys with a name and an azimuth of your own.
@@ -513,11 +518,31 @@ On its page:
 - **Left** and **Right** turn as long as you hold them, with the mouse, a finger, or the space bar. They also stop when the page loses its connection with the Pi, after about a second.
 - **STOP** always works, also while something else is going on. Without a connection with the rotator it cannot: use its own control box then.
 
-PiSCU-LAN stops the rotator by itself when it does not move for 12 seconds though it should, when it comes near the sector to stay out of, and when the connection ends. When the rotator does not
+PiSCU-LAN stops the rotator by itself when it does not move for 12 seconds though it should, when it comes near the sector to stay out of, and when the connection ends.
+
+**Over the network** it cannot do that when the network itself fails: a rotator that turns then goes on. Use PathFinder itself to stop it; the page says so. PathFinder's Windows program takes one
+connection at a time, so PiSCU-LAN and the Android app push each other out. PathFinder's Linux server says 0° when its rotator does not answer; PiSCU-LAN does not believe a sudden jump to 0°, but
+right after connecting it cannot tell. Azimuth and elevation go one after the other. The password goes over your network unencrypted.
+
+When the rotator does not
 say where it is, the last direction turns grey and nothing new starts. The rotator never turns by itself, and it can turn while you transmit, unless you tick **Do not start turning while
 the radio transmits**.
 
 These are no replacement for the end stops of the rotator itself: a command of another program, or the keys on the control box, are not checked. First try it where you can see the antenna.
+
+###### Propagation
+
+![The full map with the propagation](images/plugin-rotator-map.png)
+
+The colours over the map show where you have a chance to be heard: **good**, **fair**, **small** or **none**. The Pi works that out with VOACAP, without internet. It is the average for this month, not a
+measurement of today: it does not know whether the band is open now.
+
+1. Open **Antennas** under the map and choose **Add an antenna**: the kind, power, height, bands and so on. Tick **It is on the rotator** when it is; otherwise fill in the direction it radiates to.
+2. **Band** and **Mode** follow the radio, or choose them yourself. That changes nothing at the radio. There is no forecast for 160 and 6 m.
+3. **Hour** is now, or an hour of the day in UTC. **Path** is the short or the long one.
+
+First a rough map comes, and then a finer one; on a Pi 3 or Zero 2 W that can take a while. With the antenna on the rotator the map follows where it points, and while it turns to a heading it already shows that
+one. The slider **Propagation** makes the colours lighter; all the way to the left the Pi does not work them out. For a place that you press or look up, the chance is told in words.
 
 #### Users
 

@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import ft8  # noqa: E402
 from fake_rotor import FakeRotor  # noqa: E402
 from fake_switch import FakeMeister  # noqa: E402
+from test_voacap_engine import DATA, build as build_voacap  # noqa: E402
 from sql_server import Database, Server  # noqa: E402
 
 from piscu_lan import clock, detect, settings, ssh
@@ -35,6 +36,7 @@ from piscu_lan.web import app as web_app
 from piscu_lan.web.app import WebApp
 from piscu_lan.web.digi import Digi
 from piscu_lan.web.http import Response
+from piscu_lan.web.voacap import Voacap
 
 PORT = 8090
 HOSTNAME = "piscu-lan"
@@ -185,7 +187,10 @@ async def example_rotor(app: WebApp) -> None:
     usb = SimpleNamespace(device="/dev/ttyUSB2", vid=0x1A86, pid=0x7523, serial_number=None, location="1-1.3", description="USB Serial", interface=None, product=None)
     bcd._all = lambda: [usb]
     gs232._open = lambda device, baud: rotor
-    await app.rotator.change({"on": True, "port": bcd.ports("")[0]["id"], "range": 450})
+    await app.rotator.change({"on": True, "port": bcd.ports("")[0]["id"], "range": 450, "antennas": [
+        {"name": "Beam on the tower", "antenna": "beam", "ground": "average", "noise": "residential", "power": 100, "cable": 1, "height": 15, "gain": 5, "back": 20,
+         "bands": ["20m", "17m", "15m", "12m", "10m"], "turns": True},
+        {"name": "Dipole", "antenna": "dipole", "ground": "average", "noise": "residential", "toward": 90, "bands": ["80m", "40m"], "turns": False}]})
 
 
 class ExampleScope(SimulatedScope):
@@ -282,10 +287,13 @@ async def main(workdir: Path, model: str = "", plugins: str = "") -> None:
     if model:
         example_ft8(workdir)
     app = ExampleApp(path, build, probe=lambda: FOUND)
+    web_app.temperatures = lambda: {"temperatures": [("Processor", 57.3), ("I/O chip (RP1)", 49.8)], "own_fan": None}
+    app.panel = SimpleNamespace(status=lambda: {"leds": None, "fan": "pwm", "fan_speed": 0.41, "temperature": 57.3, "rpm": 2310, "fan_start": 55.0})
     await app.start()
     if model:
         example_logbook(app)
     if plugins:
+        app.voacap = Voacap(build_voacap(ROOT / "native" / "piscu-voacap.c", workdir / "piscu-voacap.exe"), DATA)
         await example_switch(app)
         await example_rotor(app)
     try:

@@ -1,6 +1,6 @@
 # Plan: plugin Rotator control, met VOACAP-kaart
 
-Status: plan van 2 januari 2027. **Fase 1, 2 en 3 zijn gebouwd.** De rotor is alleen getest met een nagemaakte interface, nog niet met een echte; VOACAP alleen op de pc, nog niet op een Pi, en er is nog niets van te zien op de kaart. Gelezen: PathFinder (firmware 1.4, Linux-server, Windows- en Android-app) en ShackAssistant (`PLAN-VOACAP.md`
+Status: plan van 2 januari 2027. **Fase 1, 2, 3, 4 en 6 zijn gebouwd**, met daarbij een volledige platte kaart naast het kompas. De rotor en PathFinder via TCP zijn alleen getest met nagemaakte tegenhangers, nog niet met echte. Van fase 4 en 5 staan "Best direction", de koppeling met logboek en FT8 en het ophalen van de zonnevlekken nog open. Gelezen: PathFinder (firmware 1.4, Linux-server, Windows- en Android-app) en ShackAssistant (`PLAN-VOACAP.md`
 en `Helpers/Voacap`). Er is niets uitgevoerd en geen rotor aangestuurd. Wat een schatting is, staat erbij.
 
 ## 1. Kort

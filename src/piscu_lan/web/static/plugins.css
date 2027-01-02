@@ -81,8 +81,39 @@
 .rot { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .rot .frame { padding: 0 16px 14px; }
 .rot .frame > h2 { margin: 0 -16px 12px; padding: 7px 16px; font-size: 16px; }
-.rot-compass { grid-row: span 3; }
+.rot-left, .rot-right { display: grid; gap: 16px; align-items: start; min-width: 0; }
+.flat .rot-left, .flat .rot-right { display: contents; }
+.flat .rot-compass, .flat .rot-prop, .flat .rot-now { grid-column: 1 / -1; }
+/* STOP stays in sight: a press on the map turns the antenna. */
+.flat .rot-now { order: -1; }
+@media (min-width: 761px) {
+  .rot.flat .rot-now { display: grid; grid-template-columns: auto auto 1fr minmax(200px, 300px); align-items: center; gap: 4px 24px; padding-top: 10px; padding-bottom: 10px; }
+  .rot.only-map .rot-now { display: none; }
+  .flat .rot-now h2 { display: none; }
+  .flat .rot-says { margin: 0; text-align: left; grid-column: 3; }
+  .flat .rot-now .warning { grid-column: 1 / 4; grid-row: 2; margin: 0; }
+  .pl .flat .rot-stop { grid-column: 4; grid-row: 1; min-height: 52px; }
+  .flat .rot-az { font-size: 44px; }
+}
+.rot-view { display: flex; gap: 8px; }
+.pl .rot-view button { min-height: 32px; padding: 4px 14px; font-size: 15px; }
+.pl .rot-view button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+.only-map .rot-now, .only-map .rot-turning :is(.rot-presets, details, .hint) { display: none; }
 .pl .rot-map { display: block; background: none; border: 0; border-radius: 0; width: 100%; max-width: 620px; aspect-ratio: 1; margin: 0 auto; cursor: crosshair; touch-action: manipulation; }
+.rot-sheet { overflow-x: auto; }
+.pl .flat .rot-map { max-width: none; aspect-ratio: 2; }
+.rot-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin-top: 10px; font-size: 14px; }
+.rot-legend[hidden] { display: none; }
+.rot-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.rot-legend i { width: 18px; height: 12px; border: 1px solid var(--keyline); border-radius: 3px; }
+.rot-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; align-items: end; }
+.rot-picks label { margin: 0; }
+.rot-picks label[hidden] { display: none; }
+.rot-prop-says { margin: 0 0 10px; color: var(--soft); }
+.rot-antennas { display: grid; gap: 8px; justify-items: start; margin-bottom: 12px; }
+.rot-antennas span { color: var(--soft); }
+.rot-antenna .check, .rot-antenna .row { margin-top: 10px; }
+.rot-chance { color: var(--soft); }
 .rot-compass .hint { text-align: center; margin: 8px 0 0; }
 .rot-az, .rot-el { display: block; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 .rot-az { font-size: 64px; line-height: 1.1; }
@@ -110,7 +141,11 @@
 .rot-log summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 @media (max-width: 760px) {
   .rot { display: flex; flex-direction: column; align-items: stretch; }
+  .rot .rot-left, .rot .rot-right { display: contents; }
   .rot-now { order: -1; }
+  .rot-antennas b { flex-basis: 100%; }
+  /* Wider than the screen: it slides. */
+  .pl .flat .rot-map { width: 680px; max-width: none; }
   .rot .rot-az { font-size: 48px; }
   /* Always in view. */
   .pl .rot-stop { position: fixed; left: 16px; right: 16px; bottom: calc(10px + env(safe-area-inset-bottom)); width: auto; z-index: 5; box-shadow: 0 2px 10px #0006; }

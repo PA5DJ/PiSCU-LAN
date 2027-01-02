@@ -98,6 +98,43 @@ def arguments(question: dict, now: datetime) -> tuple[str, ...]:
     return tuple(f"{name}={value}" for name, value in q.items())
 
 
+#: The bands that an antenna can be for; the page has a frequency for each.
+BANDS = ("80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m")
+ANTENNAS_MAX = 20
+#: What an antenna has in numbers, of NUMBERS, and the value for a new one.
+ANTENNA = {"power": 100, "cable": 1, "height": 10, "toward": 0, "gain": 5, "back": 20, "loss": 3}
+
+
+def checked_antennas(value: object) -> tuple[dict, ...]:
+    """The antennas of a station, as a page or a file has them. Raises VoacapError."""
+    if not isinstance(value, list | tuple) or len(value) > ANTENNAS_MAX:
+        raise VoacapError(f"there can be {ANTENNAS_MAX} antennas")
+    out: list[dict] = []
+    for one in value:
+        name = one.get("name") if isinstance(one, dict) else None
+        if not isinstance(name, str) or not 0 < len(name := name.strip()) <= 30:
+            raise VoacapError("give the antenna a name of at most 30 letters")
+        if any(name.lower() == other["name"].lower() for other in out):
+            raise VoacapError(f"there is an antenna {name} already")
+        for what, known in (("antenna", ANTENNAS), ("ground", GROUNDS), ("noise", NOISES)):
+            if not isinstance(one.get(what), str) or one[what] not in known:
+                raise VoacapError(f"{name}: choose the {'kind of antenna' if what == 'antenna' else what} from the list")
+        numbers = {}
+        for what, usual in ANTENNA.items():
+            (low, high, _), number = NUMBERS[what], one.get(what, usual)
+            if isinstance(number, bool) or not isinstance(number, int | float) or not low <= number <= high:
+                raise VoacapError(f"{name}: {what} is a number from {low} to {high}")
+            numbers[what] = number
+        bands, turns = one.get("bands"), one.get("turns")
+        if not isinstance(bands, list | tuple) or not bands or any(b not in BANDS for b in bands):
+            raise VoacapError(f"{name}: tick the bands that it is for")
+        if not isinstance(turns, bool):
+            raise VoacapError(f"{name}: say whether it is on the rotator")
+        out.append({"name": name, "antenna": one["antenna"], "ground": one["ground"], "noise": one["noise"], **numbers,
+                    "bands": [b for b in BANDS if b in bands], "turns": turns})  # fmt: skip
+    return tuple(out)
+
+
 @dataclass(slots=True)
 class Map:
     step: int = 0  # degrees, 0 = nothing yet

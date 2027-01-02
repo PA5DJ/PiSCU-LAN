@@ -39,6 +39,9 @@ PULSES_PER_TURN = 2
 SYS_NET = Path("/sys/class/net")
 THERMAL = Path("/sys/class/thermal/thermal_zone0/temp")
 SYS_PWM = Path("/sys/class/pwm")
+SYS_HWMON = Path("/sys/class/hwmon")
+#: The sensors of a Pi besides the processor, by the name of their driver.
+SENSORS = {"rp1_adc": "I/O chip (RP1)"}
 #: The PWM block that can drive GPIO 13: Pi 3 / Zero 2 W (3f20c000), Pi 4 (fe20c000), Pi 5's RP1 PWM0.
 PWM_DEVICE = re.compile(r"(20c000|1f00098000)\.pwm$")
 PWM_CHANNEL = 1  # GPIO 13 is channel 1 on all of them
@@ -100,6 +103,29 @@ class FanCurve:
 
 def cpu_temperature(path: Path = THERMAL) -> float:
     return int(path.read_text()) / 1000
+
+
+def _number(path: Path) -> int | None:
+    try:
+        return int(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def temperatures(thermal: Path = THERMAL, hwmon: Path = SYS_HWMON) -> dict:
+    """For the page Status, also without the HAT: what is measured in the Pi itself (degrees C), and the speed of a fan on the Pi 5's
+    own connector, None without one."""
+    found, own = [("Processor", _number(thermal))], None
+    for device in sorted(hwmon.glob("hwmon*")):
+        try:
+            name = (device / "name").read_text().strip()
+        except OSError:
+            continue
+        if name in SENSORS:
+            found.append((SENSORS[name], _number(device / "temp1_input")))
+        elif name == "pwmfan":
+            own = _number(device / "fan1_input")
+    return {"temperatures": [(name, round(value / 1000, 1)) for name, value in found if value is not None], "own_fan": own}
 
 
 def find_pwm(root: Path = SYS_PWM, wait: float = 2.0) -> Path | None:
@@ -281,4 +307,5 @@ class Panel:
             "fan_speed": round(self.curve.speed, 2),
             "temperature": self.temp,
             "rpm": self.rpm,
+            "fan_start": self.cfg.fan_start,
         }

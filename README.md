@@ -80,7 +80,7 @@ These parts do not depend on the radio:
 | Antenna Meister: failsafe and a slave | ❌ tried with a stand-in switch only |
 | Antenna Genius | ❌ tried with a stand-in switch only |
 | BCD controller for the band | ❌ tried with a stand-in only |
-| Rotator with a GS-232 interface | ❌ tried with a stand-in only |
+| Rotator with a GS-232 interface, or PathFinder over the network | ❌ tried with a stand-in only |
 
 Which Raspberry Pi was tested with what is under [Which Raspberry Pi?](#which-raspberry-pi)
 
@@ -99,7 +99,7 @@ architecture and the open questions.
 - **FT8 and FT4:** the Pi decodes and makes the signals itself, with the programs of WSJT-X; the browser only shows
   the page. A trial, for a Pi 4 or later.
 - **Logbook:** for QSOs in every mode, on the Pi or shared with ShackAssistant through a database server.
-- **Plugins:** control of a 4O3A Antenna Genius or a PA5DJ Antenna Meister, which then follows the radio's band, and of a rotator with a Yaesu GS-232 interface.
+- **Plugins:** control of a 4O3A Antenna Genius or a PA5DJ Antenna Meister, which then follows the radio's band, and of a rotator with a Yaesu GS-232 interface or PathFinder, with a map of the propagation (VOACAP).
 - **Software:** Python/asyncio daemon with four UDP channels (CTRL, CAT, AUDIO, SCOPE) and a web
   interface.
 
@@ -233,8 +233,8 @@ let FT8 do it.
 ![The page of the Antenna Meister: AUTOMATIC, SWAP and the antennas of both ports](docs/images/plugin-meister.png)
 
 Extras that come with PiSCU-LAN, switched on under **Configuration**, **Plugins**. Two are for an antenna switch on your
-network: the **Antenna Genius** of 4O3A and the **Antenna Meister** of PA5DJ. The third turns a **rotator** with a Yaesu GS-232 interface, such as PathFinder, on a
-USB port of the Pi: see the [guide](docs/GUIDE.md#rotator).
+network: the **Antenna Genius** of 4O3A and the **Antenna Meister** of PA5DJ. The third turns a **rotator** with a Yaesu GS-232 interface on a USB port of the Pi, or PathFinder
+over the network, and shows where you can be heard: see the [guide](docs/GUIDE.md#rotator).
 
 - In **AUTOMATIC** the antenna follows the radio's band, also without a web page open. In **MANUAL** you choose it on the page.
 - The bands, antennas and failsafe can be set on the page too, and a BCD controller on a USB port of the Pi can switch a filter or amplifier.

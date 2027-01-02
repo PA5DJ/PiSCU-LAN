@@ -233,7 +233,15 @@ def shoot_plugins(page) -> None:
     page.locator("#rotator .rot-to input").first.fill("120")
     page.locator("#rotator .rot-to button").first.click()
     page.wait_for_timeout(2500)
+    for _ in range(100):  # the propagation; "wait_for_function" is against the page's own rules
+        if page.evaluate("plPages.rotator.prop.whole"):
+            break
+        page.wait_for_timeout(100)
     shot(page, "plugin-rotator.png")
+    page.locator("#rotator .rot-view button", has_text="Full map").click()
+    page.wait_for_timeout(1500)
+    shot(page, "plugin-rotator-map.png")
+    page.locator("#rotator .rot-view button", has_text="Compass").click()
     page.locator("#rotator .rot-stop").click()
     page.locator("#rc-start").evaluate("(key) => key.click()")  # leaving the radio's pages asks otherwise
     page.wait_for_timeout(1000)

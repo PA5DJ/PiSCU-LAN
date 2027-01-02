@@ -1,5 +1,5 @@
 // The world around the own station, as PathFinder draws it: azimuthal equidistant, so every direction from the middle is a heading and the edge is the
-// other side of the earth. No page and no Pi in here: points are [latitude, longitude] in degrees.
+// other side of the earth. And the whole world flat. Both are "places": which latitude and longitude each pixel has. No page and no Pi in here: points are [latitude, longitude] in degrees.
 // OpenStreetMap can be the map too: then the browser gets its tiles from the internet.
 // worldmap.bin is made by PathFinder's build_worldmap.py from Natural Earth 1:50m (public domain).
 
@@ -54,43 +54,40 @@ function rmapRead(buffer) {
   return { w, h, land, coast: lines(), borders: lines() };
 }
 
-// OpenStreetMap: the whole world at zoom 2, 4 by 4 tiles, which is as fine as the disc. Only asked for when it is shown; the browser keeps them.
-const RMAP_OSM = { zoom: 2, side: 1024 };
-let rmapTiles = null; // a promise of the pixels
+// OpenStreetMap: the whole world, 4 by 4 tiles at zoom 2, which is as fine as the disc, and 8 by 8 for the flat map. Only asked for when it is shown; the browser keeps them.
+const rmapTiles = {}; // zoom: a promise of {side, pixels}
 
-function rmapOsmLoad() {
-  if (rmapTiles) return rmapTiles;
-  const count = 2 ** RMAP_OSM.zoom, pen = rmapCanvas(RMAP_OSM.side).getContext("2d", { willReadFrequently: true });
+function rmapOsmLoad(zoom) {
+  if (rmapTiles[zoom]) return rmapTiles[zoom];
+  const count = 2 ** zoom, side = count * 256, pen = rmapCanvas(side).getContext("2d", { willReadFrequently: true });
   const tile = (x, y) => new Promise((done, failed) => {
     const image = new Image();
     image.crossOrigin = "anonymous"; // or its pixels cannot be read
     image.onload = () => { pen.drawImage(image, x * 256, y * 256); done(); };
     image.onerror = () => failed(new Error("OpenStreetMap cannot be reached: this is the world map."));
-    image.src = `https://tile.openstreetmap.org/${RMAP_OSM.zoom}/${x}/${y}.png`;
+    image.src = `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`;
   });
-  rmapTiles = Promise.all(Array.from({ length: count * count }, (_, i) => tile(i % count, Math.floor(i / count))))
-    .then(() => pen.getImageData(0, 0, RMAP_OSM.side, RMAP_OSM.side).data).catch((error) => {
-      rmapTiles = null;
+  rmapTiles[zoom] = Promise.all(Array.from({ length: count * count }, (_, i) => tile(i % count, Math.floor(i / count))))
+    .then(() => ({ side, pixels: pen.getImageData(0, 0, side, side).data })).catch((error) => {
+      rmapTiles[zoom] = null;
       throw error;
     });
-  return rmapTiles;
+  return rmapTiles[zoom];
 }
 
 // OpenStreetMap round the own station. Its tiles are in Mercator and end at 85 degrees; nearer to the poles their edge goes on.
-function rmapOsm(from, places, name) {
-  const { size, lat, lon } = places, canvas = rmapCanvas(size), pen = canvas.getContext("2d"), image = pen.createImageData(size, size), side = RMAP_OSM.side, to = image.data;
-  for (let i = 0; i < lat.length; i++) {
-    if (Number.isNaN(lat[i])) continue;
+function rmapOsm({ side, pixels: from }, places, name) {
+  const { lat, lon } = places;
+  return rmapPaint(places, (i, to, n) => {
     const s = Math.sin(lat[i] * RMAP_RAD), fx = ((lon[i] + 180) / 360) * side - 0.5;
     const fy = Math.max(0, Math.min(side - 1.001, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * side - 0.5));
     const x = Math.floor(fx), y = Math.floor(fy), ax = fx - x, ay = fy - y, left = (x + side) % side, right = (x + 1) % side;
-    const at = (column, row, n) => from[(row * side + column) * 4 + n];
-    const [r, g, b] = [0, 1, 2].map((n) => (at(left, y, n) * (1 - ax) + at(right, y, n) * ax) * (1 - ay) + (at(left, y + 1, n) * (1 - ax) + at(right, y + 1, n) * ax) * ay);
+    const at = (column, row, part) => from[(row * side + column) * 4 + part];
+    const mix = (part) => (at(left, y, part) * (1 - ax) + at(right, y, part) * ax) * (1 - ay) + (at(left, y + 1, part) * (1 - ax) + at(right, y + 1, part) * ax) * ay;
+    const r = mix(0), g = mix(1), b = mix(2);
     const grey = r * 0.3 + g * 0.6 + b * 0.1;
-    to.set(name === "red" ? [grey * 0.4, grey * 0.08, grey * 0.06, 255] : name === "dark" ? [r * 0.55, g * 0.55, b * 0.55, 255] : [r, g, b, 255], i * 4);
-  }
-  pen.putImageData(image, 0, 0);
-  return canvas;
+    to.set(name === "red" ? [grey * 0.4, grey * 0.08, grey * 0.06, 255] : name === "dark" ? [r * 0.55, g * 0.55, b * 0.55, 255] : [r, g, b, 255], n);
+  });
 }
 
 // Where a point is, in parts of the radius: right and down.
@@ -117,7 +114,8 @@ function rmapSun(time) {
   return [Math.asin(Math.sin(e) * Math.sin(l)) / RMAP_RAD, ((((lon + 180) % 360) + 360) % 360) - 180];
 }
 
-// Every pixel of a disc of ``size``: its latitude and longitude; NaN outside. Kept, for the night each minute.
+// Every pixel of a disc of ``size``: its latitude and longitude; NaN outside. Kept, for the night each minute. ``to``: the pixel of a point, ``jump``: a longer
+// line between two points goes round the edge.
 function rmapPlaces(size, home) {
   const lat = new Float32Array(size * size).fill(NaN), lon = new Float32Array(size * size), half = size / 2;
   for (let j = 0, i = 0; j < size; j++) {
@@ -126,42 +124,75 @@ function rmapPlaces(size, home) {
       if (x * x + y * y <= 1) [lat[i], lon[i]] = rmapFrom(home, x, y);
     }
   }
-  return { size, home, lat, lon };
+  const to = (point) => rmapTo(home, point).map((part) => half + part * half);
+  return { w: size, h: size, home, lat, lon, to, jump: 0.3 * half, round: true };
 }
 
-function rmapCanvas(size) {
+// The whole world flat, ``w`` wide with 180 degrees at the sides. For OpenStreetMap in its own Mercator, without the poles.
+function rmapFlat(w, home, mercator) {
+  const up = (lat) => (mercator ? Math.log(Math.tan(Math.PI / 4 + (lat * RMAP_RAD) / 2)) : lat * RMAP_RAD), down = (y) => (mercator ? 2 * Math.atan(Math.exp(y)) - Math.PI / 2 : y) / RMAP_RAD;
+  const [top, bottom] = (mercator ? [83, -66] : [90, -90]).map(up), scale = w / (2 * Math.PI), h = Math.round((top - bottom) * scale), lat = new Float32Array(w * h), lon = new Float32Array(w * h);
+  const from = (x, y) => [down(top - y / scale), (x / w) * 360 - 180];
+  for (let j = 0, i = 0; j < h; j++) for (let k = 0; k < w; k++, i++) [lat[i], lon[i]] = [k ? lat[i - 1] : from(0, j + 0.5)[0], ((k + 0.5) / w) * 360 - 180];
+  const to = ([a, o]) => [((o + 180) / 360) * w, (top - up(Math.max(-89.9, Math.min(89.9, a)))) * scale];
+  return { w, h, home, lat, lon, to, from, jump: w / 2 };
+}
+
+function rmapCanvas(w, h = w) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
+  canvas.width = w;
+  canvas.height = h;
   return canvas;
 }
 
+// A layer over these places: ``colour(i, to, n)`` puts red, green, blue and alpha of place i at to[n].
+function rmapPaint(places, colour) {
+  const { w, h, lat } = places, canvas = rmapCanvas(w, h), pen = canvas.getContext("2d"), image = pen.createImageData(w, h);
+  for (let i = 0; i < lat.length; i++) if (!Number.isNaN(lat[i])) colour(i, image.data, i * 4);
+  pen.putImageData(image, 0, 0);
+  return canvas;
+}
+
+// What lies in the directions from ``from`` on, ``size`` degrees clockwise, over the short path.
+function rmapSector(places, from, size, colour) {
+  const { lat, lon, home } = places;
+  if (!places.way) {
+    const way = (places.way = new Float32Array(lat.length)), s = Math.sin(home[0] * RMAP_RAD), c = Math.cos(home[0] * RMAP_RAD);
+    for (let i = 0; i < way.length; i++) {
+      const b = lat[i] * RMAP_RAD, d = (lon[i] - home[1]) * RMAP_RAD;
+      way[i] = Math.atan2(Math.sin(d) * Math.cos(b), c * Math.sin(b) - s * Math.cos(b) * Math.cos(d)) / RMAP_RAD;
+    }
+  }
+  return rmapPaint(places, (i, to, n) => { if ((places.way[i] - from + 720) % 360 <= size) to.set(colour, n); });
+}
+
 function rmapLand(data, places, colours) {
-  const { size, home, lat, lon } = places, canvas = rmapCanvas(size), pen = canvas.getContext("2d"), image = pen.createImageData(size, size), half = size / 2;
+  const { w, h, lat, lon } = places;
   const cell = (x, y) => data.land[Math.max(0, Math.min(data.h - 1, y)) * data.w + ((x + data.w) % data.w)];
-  for (let i = 0; i < lat.length; i++) {
-    if (Number.isNaN(lat[i])) continue;
+  const canvas = rmapPaint(places, (i, to, n) => {
     // Between four cells, so coasts stay smooth.
     const fx = ((lon[i] + 180) * data.w) / 360 - 0.5, fy = ((90 - lat[i]) * data.h) / 180 - 0.5, x = Math.floor(fx), y = Math.floor(fy), ax = fx - x, ay = fy - y;
     const part = (cell(x, y) * (1 - ax) + cell(x + 1, y) * ax) * (1 - ay) + (cell(x, y + 1) * (1 - ax) + cell(x + 1, y + 1) * ax) * ay;
     const colour = part >= 0.5 ? colours.land : colours.sea;
-    for (let n = 0; n < 3; n++) image.data[i * 4 + n] = colour[n];
-    image.data[i * 4 + 3] = 255;
+    for (let part = 0; part < 3; part++) to[n + part] = colour[part];
+    to[n + 3] = 255;
+  }), pen = canvas.getContext("2d");
+  if (places.round) {
+    pen.beginPath();
+    pen.arc(w / 2, w / 2, w / 2, 0, 7);
+    pen.clip();
   }
-  pen.putImageData(image, 0, 0);
-  pen.beginPath();
-  pen.arc(half, half, half, 0, 7);
-  pen.clip();
   for (const [lines, colour, width] of [[data.borders, colours.border, 0.6], [data.coast, colours.coast, 1]]) {
     pen.strokeStyle = colour;
-    pen.lineWidth = (width * size) / 600;
+    pen.lineWidth = (width * Math.max(600, Math.min(w, 1.3 * h))) / 600;
     pen.beginPath();
     for (const points of lines) {
       let was = null;
       for (let i = 0; i < points.length; i += 2) {
-        const [x, y] = rmapTo(home, [points[i], points[i + 1]]);
+        const [x, y] = places.to([points[i], points[i + 1]]);
         // A long jump is on the other side of the earth, where everything is stretched round the edge.
-        if (was && Math.hypot(x - was[0], y - was[1]) < 0.3) pen.lineTo(half + x * half, half + y * half);
-        else pen.moveTo(half + x * half, half + y * half);
+        if (was && Math.hypot(x - was[0], y - was[1]) < places.jump) pen.lineTo(x, y);
+        else pen.moveTo(x, y);
         was = [x, y];
       }
     }
@@ -172,16 +203,13 @@ function rmapLand(data, places, colours) {
 
 // The night over it, with a band where the sun is 0 to 6 degrees down.
 function rmapNight(places, time, colours) {
-  const { size, lat, lon } = places, canvas = rmapCanvas(size), pen = canvas.getContext("2d"), image = pen.createImageData(size, size), sun = rmapSun(time);
+  const { lat, lon } = places, sun = rmapSun(time);
   const s = Math.sin(sun[0] * RMAP_RAD), c = Math.cos(sun[0] * RMAP_RAD);
-  for (let i = 0; i < lat.length; i++) {
-    if (Number.isNaN(lat[i])) continue;
+  return rmapPaint(places, (i, to, n) => {
     const b = lat[i] * RMAP_RAD, high = s * Math.sin(b) + c * Math.cos(b) * Math.cos((lon[i] - sun[1]) * RMAP_RAD);
-    if (high >= 0) continue;
+    if (high >= 0) return;
     const night = Math.min(-high / 0.2079, 1), dusk = Math.max(1 - Math.abs(high + 0.0523) / 0.0523, 0);
-    for (let n = 0; n < 3; n++) image.data[i * 4 + n] = colours.night[n] + (colours.dusk[n] - colours.night[n]) * dusk;
-    image.data[i * 4 + 3] = Math.max(night * 150, dusk * 110);
-  }
-  pen.putImageData(image, 0, 0);
-  return canvas;
+    for (let part = 0; part < 3; part++) to[n + part] = colours.night[part] + (colours.dusk[part] - colours.night[part]) * dusk;
+    to[n + 3] = Math.max(night * 150, dusk * 110);
+  });
 }
