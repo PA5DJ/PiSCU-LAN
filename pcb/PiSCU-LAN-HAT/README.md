@@ -8,7 +8,9 @@ Opsteekprint voor de Raspberry Pi (3B+, 4, 5 en Zero 2 W) voor het project [PiSC
 - **De print zelf loopt tot aan de 2×20-header.** Daarachter loopt de print direct door als **afbreekdeel** met een 40 mm-fan boven de SoC. Een rij muizenbeten over de hele breedte is de breeklijn. Zonder fan breek je dat deel eraf.
 - Beide connectoren zitten **aan de onderkant van een uitstekend deel** en komen naast de USB/LAN-poorten van de Pi uit, met de voorkant ongeveer gelijk aan die poorten
 
-v1.2 is gegenereerd en gecontroleerd met KiCad 9.0.7; KiCad 10 opent het project ook.
+v1.2 is gemaakt met scripts en daarna met de hand verder bewerkt in KiCad 10. Het schema opent alleen nog in KiCad 10 of nieuwer.
+
+**Het schema (`PiSCU-LAN-HAT.kicad_sch`) is leidend.** De onderdelenlijst, de PDF van het schema, de gerbers en `scripts/design.py` zijn nog van vóór 2 januari 2027: daarin staan de oude weerstanden en kleuren van de leds.
 
 ## Wat is er anders dan v1.1
 
@@ -19,12 +21,15 @@ v1.2 is gegenereerd en gecontroleerd met KiCad 9.0.7; KiCad 10 opent het project
 - **Alleen GND is een kopervlak.** VIN, SW en +5V lopen als brede sporen (+5V naar de Pi: 2 mm). Rond elk montagegat is een kopervrije cirkel op beide lagen, ook zonder GND: Ø8 mm bij de M3-gaten H3/H4 (afstandsbussen van 7 mm), Ø6,4 mm bij de Pi-gaten H1/H2. Een afstandsbus aan het chassis raakt dus geen koper.
 - **Ingangsfilter FB1** is een Fair-Rite 2744555577: een smoorspoel van 2½ winding, 11,0 × 5,0 × 5,0 mm. De draadeinden liggen onder het lijf, 2,5 ± 0,5 mm per kant (volgens de catalogustekening van Fair-Rite). Fair-Rite geeft geen landpatroon. De draad loopt in de gleuf in het midden en is alleen bij de uiteinden blank, waar hij om het lijf buigt. De pads zijn daarom 3,8 × 3,0 mm, 8,2 mm hart op hart: van 2,2 mm uit het midden tot 0,5 mm voorbij de draadbochten, zodat ook de bochten gesoldeerd worden. Dat is gecontroleerd met het echte onderdeel op een 1:1-afdruk. **L1** is een afgeschermde PISM-spoel van 12,7 × 10 mm met een metalen lipje van ongeveer 2,3 × 2 mm aan elke korte zijde. De pads zijn 3,0 × 2,8 mm, 10,8 mm hart op hart, en lopen 0,55 mm voorbij het lijf. De maten van L1 heb ik van een foto afgelezen: leg de spoel op een 1:1-afdruk van de footprint (`PiSCU.pretty`) voordat je bestelt.
 - **Vier status-LED's** onder een MENTOR 1296.1004-lichtleider (4 koppen van Ø2 mm boven elkaar, liggend), **aan de achterkant, de kant van de SD-kaart van de Pi**. Een micro-SD-kaart steekt ongeveer 3 mm buiten de Pi uit (tot x = −3), dus een behuizing moet daar ruimte voor hebben. Aan deze kant loopt de print 2 mm voorbij de Pi (tot x = −2; het afbreekdeel blijft binnen de Pi, zodat de breeklijn over de hele breedte loopt). De lichtleider is met de rand meegeschoven: de koppen steken 4 mm voorbij de print (tot x = −6), 3 mm verder dan de kaart, zodat ze door de wand van zo'n behuizing komen. Meet de kaart in je eigen Pi na en pas zo nodig `LP1` in `scripts/placement.py` aan. De LED het verst van de rand hoort bij de kop het verst van de print. De koppen staan, van ver van de print naar dichtbij, in deze volgorde:
-  1. D4 PWR, op +5V met R9 1k;
-  2. D8 SCOPE, GPIO22 (pin 15);
-  3. D9 LAN/WIFI, GPIO27 (pin 13);
-  4. D10 BT, GPIO17 (pin 11).
 
-  De drie GPIO-LED's branden als de pin hoog is, via 470 Ω (R12–R14, vlak bij de header). R9 zit naast de lichtleider. LED's: 0805, maximaal 1,25 mm hoog. De gaten voor de pennen (Ø1,5 mm) komen uit de layout-tekening van de datasheet: controleer met een echte lichtleider dat ze niet gespiegeld zitten.
+  | | LED | Kleur | Aangesloten op | Weerstand |
+  |---|---|---|---|---|
+  | 1 | D4 PWR | groen | +5V | R9, 220 Ω |
+  | 2 | D8 SCOPE | oranje | GPIO22 (pin 15) | R12, 220 Ω |
+  | 3 | D9 LAN/WIFI | groen | GPIO27 (pin 13) | R13, 150 Ω |
+  | 4 | D10 BT | blauw | GPIO17 (pin 11) | R14, 68 Ω |
+
+  De drie GPIO-LED's branden als de pin hoog is; R12–R14 zitten vlak bij de header. R9 zit naast de lichtleider. **De 68 Ω van R14 is alleen voor een blauwe LED van ongeveer 3 V.** Een LED van ongeveer 2 V trekt daarmee te veel stroom uit de GPIO (rond 19 mA): neem dan minstens 150 Ω. Kies een blauwe LED die bij een paar mA hooguit ongeveer 3,0 V nodig heeft, anders brandt hij zwak op de 3,3 V van de GPIO. LED's: 0805, maximaal 1,25 mm hoog. De gaten voor de pennen (Ø1,5 mm) komen uit de layout-tekening van de datasheet: controleer met een echte lichtleider dat ze niet gespiegeld zitten.
 - **Keuze voor de oude Pi 5-bedrading met CS.** Tot december 2026 las een Pi 5 de scope op GPIO 23, 24 en 25, met CS. Die pinnen zijn met soldeerjumpers bovenop de print te kiezen, mocht dat ooit weer nodig zijn:
   - CS (ACC pin 6) krijgt nu hetzelfde RF-filter als CLOCK en DATA (D11, C19, FB4, R15, C20).
   - **JP5 (CLK) en JP6 (DATA) zijn 3-polig: óf de ene pin, óf de andere.** Op 1-2 (zoals geleverd) gaan ze naar pin 12 en 38. Op 2-3 gaan ze naar pin 22 (GPIO 25) en pin 16 (GPIO 23).
@@ -59,9 +64,9 @@ v1.2 is gegenereerd en gecontroleerd met KiCad 9.0.7; KiCad 10 opent het project
 | `3d/` | eigen modellen, gemaakt door `scripts/mk_3d.py`. **Mini-DIN J2 en lichtleider LP1 op maat volgens de datasheets** (Kycon-tekening KMDGX-xS-BS rev C6, Mentor-catalogus blz. 30): buitenmaten, opening, koppen en pennen kloppen; kleine details (sleufjes, afrondingen) zijn vereenvoudigd. FB1, L1, LED, fan en Raspberry Pi zijn ruwe blokken |
 | `PiSCU-LAN-HAT-3d.wrl` | de print met alle onderdelen als mesh (VRML, mm), om een behuizing omheen te tekenen; leest in Rhino en de meeste CAD-pakketten. De STEP-export van KiCad laat de eigen modellen weg, daarom VRML |
 | `PiSCU-LAN-HAT-3d.step` | de print met alle onderdelen als STEP (vaste lichamen, mm), voor de behuizing. Nulpunt: de hoek van de Pi bij gat H1, x langs de header. Onze eigen modellen gaan mee als STEP-versies uit `scripts/mk_step.py` (heeft Python met `cadquery-ocp` nodig: `make.sh` doet het als `OCP_PYTHON` naar zo'n Python wijst). Voor J2 gebruikt die het fabrieksmodel van TE 5749265-1 (`3d/5749265-1, TE mini DIN 6p.stp`): zelfde buitenmaten en pinpatroon als de Kycon, de pinrijen 0,16 mm verder naar voren |
-| `scripts/` | Python-scripts waarmee alles gegenereerd is (`design.py` = onderdelen en netlijst, `placement.py` = plaatsing) |
+| `scripts/` | Python-scripts waarmee v1.2 oorspronkelijk gegenereerd is (`design.py` = onderdelen en netlijst, `placement.py` = plaatsing) |
 
-Alles opnieuw maken en controleren: `sh scripts/make.sh` (in Git Bash), met KiCad 10. Met KiCad 9: eerst `export KICAD_BIN="/c/Program Files/KiCad/9.0/bin" KICAD_SHARE="C:/Program Files/KiCad/9.0/share/kicad"`. Het script maakt schema en print, controleert de netlijst, draait ERC en DRC, en maakt daarna de gerbers, BOM, PDF en renders.
+**Draai `scripts/make.sh` niet zomaar: het maakt schema en print opnieuw uit `design.py` en overschrijft wat met de hand in KiCad is gewijzigd.** Het werkt met KiCad 10, in Git Bash. Het script maakt schema en print, controleert de netlijst, draait ERC en DRC, en maakt daarna de gerbers, BOM, PDF en renders.
 
 ## Mini-DIN-6 aansluiting (J2) en kabel
 
@@ -77,12 +82,30 @@ Pinnummers van de mini-DIN zelf, zoals op de stekker en in het datablad (vooraan
 | 6 | niet aangesloten | – |
 | behuizing | GND | – |
 
-**Let op: de padnummers in schema en print zijn gespiegeld** ten opzichte van de echte pinnen: pad 1 ligt op pin 2, pad 2 op pin 1, pad 3 op pin 4, pad 4 op pin 3, pad 5 op pin 6, pad 6 op pin 5. De footprint komt zo uit ps2x2pico. Aan de print verandert niets: alleen de nummers verschillen. Soldeer de kabel volgens deze tabel.
+**Let op: de nummers in het schema én in de opdruk op de print zijn padnummers, en die zijn gespiegeld** ten opzichte van de echte pinnen. De footprint komt zo uit ps2x2pico. Aan de verbindingen verandert niets: alleen de nummers verschillen. **Soldeer de kabel volgens de tabel hierboven, niet volgens de nummers in de opdruk.**
+
+| Opdruk op de print | Echte pin van de mini-DIN |
+|---|---|
+| 1 - GND | 2 |
+| 2 - DATA2 | 1 |
+| 3 - CLK | 4 |
+| 4 - CS | 3 |
 
 Een kabel van v1.0, met CS erin, past ook. Pin 3 komt alleen bij de Pi als JP7 dicht is.
 
 **ACC-pin 8 (13,8 V) nergens aansluiten.** Meet de kabel door voordat je hem aansluit. De 470 Ω-serieweerstanden zitten op de print.
-De heartbeat-lus (ACC 11↔12) maak je in de ACC-stekker zelf. De print heeft er geen jumper meer voor (JP4 is weg).
+
+**Verbind pin 11 en 12 van de ACC-stekker met elkaar**, met een kort draadje in de stekker zelf (de heartbeat-lus). De print heeft er geen jumper voor. **Zonder dit draadje stuurt de radio geen scopebeelden**, ook als de rest klopt: de SCOPE-LED blijft dan knipperen.
+
+De kabel doormeten, met de Pi uit en de ACC-stekker uit de radio:
+
+| ACC-stekker | Naar | Goed is |
+|---|---|---|
+| 5 (CLOCK) | pin 12 van de header | ongeveer 470 Ω |
+| 4 (DATA 2) | pin 38 van de header | ongeveer 470 Ω |
+| 2 (GND) | pin 14 van de header | bijna 0 Ω |
+| 11 | ACC-pin 12 | bijna 0 Ω |
+| 8 (13,8 V) | alle andere pinnen | geen verbinding |
 
 Op de Pi, met JP5 en JP6 op 1-2 (zoals geleverd): CLOCK op pin 12 (GPIO 18), DATA 2 op pin 38 (GPIO 20), GND via de GND-pinnen van de header. Dat is op elke Pi hetzelfde: een Pi 3, 4 of Zero 2 W leest ze met zijn audiopoort, een Pi 5 met zijn PIO. Pi-pinnen 35 en 40 blijven vrij (audiopoort/PCM).
 
@@ -98,11 +121,11 @@ Per lijn (CLOCK en DATA 2), vanaf de connector:
 | 470 Ω in serie | R2 | R1 | stroombegrenzing, en met de 33 pF een laagdoorlaat |
 | 33 pF C0G naar GND | C14 | C15 | laagdoorlaat van ongeveer 10 MHz aan de kant van de Pi |
 
-Het signaal van de radio is ongeveer 2 MHz. Het filter maakt de flanken iets trager, voor clock en data gelijk, zodat hun onderlinge timing blijft. De ingangen van de Pi hebben hysterese. Dit filter is nog **niet met een radio getest**. Komen er te weinig of geen frames binnen, plaats C14 en C15 dan eerst niet (of kleiner, bijvoorbeeld 15 pF). De mini-DIN-afscherming ligt aan GND; de beide GND-vlakken zijn met veel vias verbonden.
+Het signaal van de radio is ongeveer 2 MHz. Het filter maakt de flanken iets trager, voor clock en data gelijk, zodat hun onderlinge timing blijft. De ingangen van de Pi hebben hysterese. **Getest op 2 januari 2027 met een radio en een Pi 5:** de scope komt goed binnen, met alle onderdelen van het filter geplaatst. Nog niet getest tijdens zenden en op een Pi 3, 4 of Zero 2 W. Komt er geen scope binnen, controleer dan eerst de lus tussen ACC-pin 11 en 12 en de kabel; het filter is de laatste verdachte. Dan kun je C14 en C15 weglaten of kleiner nemen, bijvoorbeeld 15 pF. De mini-DIN-afscherming ligt aan GND; de beide GND-vlakken zijn met veel vias verbonden.
 
 ## Voeding
 
-13,8 V → zekering F1 (3 A traag) → ompoolbeveiliging Q1 → TVS D2 (18 V) → ferriet FB1 → C1 47 µF → TPS54340 → 5,16 V op GPIO-pin 2 en 4. Groene LED D4 = 5 V aanwezig.
+13,8 V → zekering F1 (3 A traag) → ompoolbeveiliging Q1 (DMP3099L of AO3407A) → TVS D2 (18 V) → ferriet FB1 → C1 47 µF → TPS54340 → 5,16 V op GPIO-pin 2 en 4. Groene LED D4 = 5 V aanwezig.
 
 | Onderdeel | Waarde | Waarom |
 |---|---|---|
@@ -155,11 +178,13 @@ De waarden zijn berekend volgens de datasheet, niet afgelezen van het voorbeeldb
 - De mini-DIN en de DC-jack hangen aan de onderkant van het uitstekende deel. De voorkant zit op ongeveer 87,5 mm vanaf de gaten-kant van de Pi (Pi-print 85 mm + ongeveer 2 mm uitsteek van de poorten). De plaats staat in `scripts/placement.py`: J2 op x = 80,55, J3 op x = 73,7. Pas die aan als je poorten anders uitsteken.
 - **DC-bus J3 is een DC-005** (5,5/2,1 mm, drie platte pinnen) met sleufgaten (KiCad-footprint `BarrelJack_Horizontal`). De voorkant ligt 13,8 mm voor de middenpin, gelijk met de voorkant van de mini-DIN. Leg de footprint naast je eigen bus: niet elke DC-005 heeft precies dezelfde pinafstanden.
 - **Afstand tot de poorten:** het midden van de mini-DIN ligt 14,5 mm buiten de rand van de Pi, de rand van zijn behuizing ongeveer 7 mm. Controleer met je eigen stekkers dat de mini-DIN-stekker en een USB- of LAN-stekker naast elkaar passen.
-- De mini-DIN-footprint (Kycon KMDGX-6S-BS) is gebaseerd op een bestaande, geproduceerde print (ps2x2pico, MIT-licentie). De afschermingslipjes zijn hier gemetalliseerd en aan GND gelegd. De gaten kloppen met de Kycon-tekening KMDGX-xS-BS (rev C6); de padnummers zijn gespiegeld, zie de tabel bij J2.
+- De mini-DIN-footprint (Kycon KMDGX-6S-BS) is gebaseerd op een bestaande, geproduceerde print (ps2x2pico, MIT-licentie). De afschermingslipjes zijn hier gemetalliseerd en aan GND gelegd. De gaten kloppen met de Kycon-tekening KMDGX-xS-BS (rev C6); de padnummers zijn gespiegeld, zie de tabellen bij J2.
 
-## Controle (KiCad 9.0.7)
+## Controle (KiCad 10.0.3, 2 januari 2027)
 
-- Netlijst schema ↔ ontwerp (`design.py`): 0 verschillen.
-- ERC: 0 meldingen.
-- DRC, met controle tegen het schema: 0 fouten, 0 niet-verbonden pads, schema en print gelijk. Over blijven 4 waarschuwingen: B.Silkscreen-lijnen van de connectoren die tot de bordrand lopen.
+- Verbindingen: gelijk aan het eerder gegenereerde ontwerp; alleen waarden en teksten zijn veranderd.
+- ERC: 0 fouten, 1 waarschuwing (het symbool van J2 wijkt af van dat in de bibliotheek).
+- DRC: 0 fouten, 0 niet-verbonden pads. Over blijven 7 waarschuwingen over de opdruk: 4 lijnen van de connectoren die tot de bordrand lopen, en de namen van R12, R13 en R14, die deels over een soldeervlak vallen.
+- De vergelijking van print en schema geeft 23 meldingen over pinnen die nergens op aangesloten zijn (20 van J1, 2 van J2, 1 van J3). Die hebben geen gevolgen.
+- Getest op een gebouwde print met een Pi 5: de vier LED's en het ontvangen van de scope.
 - **De nieuwe voeding is nog niet gebouwd of gemeten.**
