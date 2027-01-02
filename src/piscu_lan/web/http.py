@@ -99,7 +99,7 @@ class Response:
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
             "X-Frame-Options": "DENY",
-            "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
+            "Content-Security-Policy": "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; frame-ancestors 'none'",
             **self.headers,
         }
         head = f"HTTP/1.1 {self.status} {HTTPStatus(self.status).phrase}\r\n"

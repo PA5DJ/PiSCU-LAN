@@ -2,3 +2,6 @@
 deploy/* text eol=lf
 native/* text eol=lf
 src/piscu_lan/web/static/* text eol=lf
+# Not text: Git would take bytes out of it.
+*.bin binary
+*.png binary

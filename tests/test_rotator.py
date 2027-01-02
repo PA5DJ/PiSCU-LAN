@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import struct
 from importlib.resources import files
 from types import SimpleNamespace
 
@@ -9,6 +10,7 @@ import pytest
 
 from piscu_lan.plugins import PluginError, Rotator, bcd, gs232, rotator
 from piscu_lan.plugins.rotator import Settings, avoided, heading
+from piscu_lan.web.http import Response
 
 from fake_rotor import FakeRotor
 from test_bcd import ARDUINO, RADIO
@@ -435,6 +437,31 @@ def test_what_is_only_for_the_page(tmp_path, plugged):
     with_rotator(tmp_path, test)
 
 
+def map_end(data):
+    """Goes through the map as rotormap.js does, to where its last line ends."""
+    at = 13 + struct.unpack_from("<I", data, 9)[0]
+    for _ in ("coast", "borders"):
+        lines = struct.unpack_from("<I", data, at)[0]
+        at += 4
+        for _ in range(lines):
+            points = shift = 0
+            while True:
+                byte = data[at]
+                at += 1
+                points |= (byte & 127) << shift
+                shift += 7
+                if byte < 128:
+                    break
+            at += 4 * points
+    return at
+
+
+def test_openstreetmap_may_be_shown():
+    head = Response(b"").encode().decode()
+    assert "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org;" in head
+    assert "Referrer-Policy" not in head  # OpenStreetMap wants to know which page asks
+
+
 def test_the_map_is_there(tmp_path):
     async def test(app, browser, path):
         from piscu_lan.web.app import STATIC
@@ -443,6 +470,7 @@ def test_the_map_is_there(tmp_path):
             assert name in STATIC
         data = (files("piscu_lan.web") / "static" / "worldmap.bin").read_bytes()
         assert data[:5] == b"PFWM\x01"
+        assert map_end(data) == len(data)  # complete: Git once changed line endings in it
 
     with_app(tmp_path, test, "")
 

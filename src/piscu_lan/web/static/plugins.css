@@ -99,7 +99,7 @@
 .pl .rot-turn { min-height: 56px; color: var(--ink); background: var(--key); border-color: var(--keyline); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .pl .rot-turn.on { background: #1e78d2; border-color: #1e78d2; color: #fff; }
 .rot-layer { display: flex; align-items: center; gap: 12px; max-width: 420px; margin: 10px auto 0; }
-.rot-layer input { flex: 1; min-width: 0; margin: 0; }
+.rot-layer input, .rot-layer select { flex: 1; min-width: 0; margin: 0; }
 .rot-found, .rot-presets, .rot-change { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .rot-found:empty, .rot-presets:empty, .rot-change:empty { display: none; }
 .rot-found p { flex-basis: 100%; margin: 0; }

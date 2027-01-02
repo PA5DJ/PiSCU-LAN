@@ -504,6 +504,9 @@ on the page Plugins is shared. `gs232.py` is the protocol, and knows nothing of 
   An interface that has an overlap but counts from 0 again in it cannot be checked there.
 - `static/rotormap.js` draws the map in the browser, after PathFinder's `WorldMap.cpp`, from PathFinder's `worldmap.bin` (Natural Earth 1:50m, public domain). The Pi only
   sends the file. The land is drawn once per size, place and theme, the night once a minute, and the needle twice a second on top.
+- OpenStreetMap is a choice per browser. The browser asks for the 16 tiles of zoom 2 only when that map is shown, and `rmapOsm` puts them round the station. The Content-Security-Policy allows images
+  of `tile.openstreetmap.org` for it. Its tile policy wants the credit in sight, the `Referer` sent, and no tiles fetched beforehand.
+- `.gitattributes` has `*.bin binary`: as text, Git took 27 bytes out of `worldmap.bin`.
 - Tested against `tests/fake_rotor.py`, which behaves as PathFinder's firmware. Not yet with a real interface or rotator.
 
 ### Not built

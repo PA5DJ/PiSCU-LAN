@@ -119,7 +119,7 @@ function rotatorControl(page) {
   const link = rcEl("strong", { className: "pl-link" }), connect = rcEl("button", { type: "button", className: "plain" });
   connect.onclick = () => run(connect, () => rotAsk(page, "connect", { value: connect.dataset.on !== "1" }));
   page.body.control.append(
-    rcEl("div", { className: "frame rot-compass" }, rcEl("h2", { textContent: "Compass" }), map, mapHint, rotLayer(page, "greyline", "Greyline")),
+    rcEl("div", { className: "frame rot-compass" }, rcEl("h2", { textContent: "Compass" }), map, mapHint, ...rotSource(page), rotLayer(page, "greyline", "Greyline")),
     rcEl("div", { className: "frame rot-now" }, rcEl("h2", { textContent: "Direction" }), az, el, says, note, stop),
     rcEl("div", { className: "frame" }, rcEl("h2", { textContent: "Turn" }), form, search, found, presets, sides, heights, rotPresetForm(page, change), plHint("Left and right turn as long as you hold them. They stop too when this page loses its connection.")),
     rcEl("div", { className: "frame" }, rcEl("h2", { textContent: "Connection" }), rcEl("div", { className: "row" }, connect, link),
@@ -268,6 +268,25 @@ function rotLayer(page, name, title) {
   return rcEl("label", { className: "rot-layer" }, title, slider);
 }
 
+// Which map it is, per browser. OpenStreetMap comes from the internet, so it is only there when it is chosen.
+function rotSource(page) {
+  const pick = plChoice("source", [["world", "World map"], ["osm", "OpenStreetMap"]], "world"), key = "piscu-rotator-map";
+  const link = (href, textContent) => rcEl("a", { href, textContent, target: "_blank", rel: "noopener" });
+  const credit = rcEl("p", { className: "hint" }, "© ", link("https://www.openstreetmap.org/copyright", "OpenStreetMap contributors"), " · ", link("https://www.openstreetmap.org/fixthemap", "Report a map issue"));
+  try { if (localStorage.getItem(key) === "osm") pick.value = "osm"; } catch { /* private mode */ }
+  const use = () => {
+    page.source = pick.value;
+    credit.hidden = pick.value !== "osm";
+  };
+  use();
+  pick.onchange = () => {
+    use();
+    try { localStorage.setItem(key, pick.value); } catch { /* only for now */ }
+    if (page.now) rotDraw(page);
+  };
+  return [credit, rcEl("label", { className: "rot-layer" }, "Map", pick)];
+}
+
 const rotRadius = (width) => width / 2 - 24; // round it: the headings
 
 function rotColours() {
@@ -276,22 +295,38 @@ function rotColours() {
   return r * 0.3 + g * 0.6 + b * 0.1 < 110 ? "dark" : "light";
 }
 
+// Draws the map. When it cannot, it says why and tries again after a minute; without OpenStreetMap there is the world map.
+async function rotLand(page, m, key, size, home) {
+  const here = () => page.map === m && m.key === key, osm = page.source === "osm";
+  const draw = async (load, make) => {
+    const data = await load();
+    if (!here()) return;
+    m.places ??= rmapPlaces(size, home);
+    m.land = make(data);
+  };
+  const world = () => draw(rmapLoad, (data) => rmapLand(data, m.places, RMAP_COLOURS[m.name]));
+  const failed = (error) => { if (here()) Object.assign(m, { problem: error.message, again: Date.now() + 6e4 }); };
+  try {
+    await (osm ? draw(rmapOsmLoad, (data) => rmapOsm(data, m.places, m.name)) : world());
+    if (here()) m.problem = "";
+  } catch (error) {
+    failed(error);
+    if (osm && !m.land) await world().catch(failed);
+  }
+  if (here()) rotDraw(page);
+}
+
 // The map stays as long as the size, the place and the colours do; the night as long as the minute does.
 function rotMap(page, size) {
-  const home = rotHome(page), name = rotColours(), m = (page.map ??= {}), key = `${page.now.home} ${size} ${name}`;
-  page.control.mapHint.textContent = home ? "Press a place to turn there, over the short path." : "Press a direction to turn there. For the map, fill in your locator at the settings of the rotator.";
+  const home = rotHome(page), name = rotColours(), m = (page.map ??= {}), key = `${page.now.home} ${size} ${name} ${page.source}`;
+  page.control.mapHint.textContent = home && m.key === key && m.problem ? m.problem : home ? "Press a place to turn there, over the short path." : "Press a direction to turn there. For the map, fill in your locator at the settings of the rotator.";
   if (!home) return page.map = { name };
   if (m.key !== key) {
-    Object.assign(m, { key, name, land: null, night: null, minute: 0 });
-    rmapLoad().then((data) => {
-      if (page.map !== m || m.key !== key) return;
-      m.places = rmapPlaces(size, home);
-      m.land = rmapLand(data, m.places, RMAP_COLOURS[name]);
-      rotDraw(page);
-    }).catch((error) => {
-      if (m.key === key) m.key = ""; // the next time again
-      page.control.mapHint.textContent = error.message;
-    });
+    Object.assign(m, { key, name, places: null, land: null, night: null, minute: 0, problem: "", again: 0 });
+    rotLand(page, m, key, size, home);
+  } else if (m.again && Date.now() > m.again) {
+    m.again = 0;
+    rotLand(page, m, key, size, home);
   }
   const minute = Math.floor((Date.now() - timeAhead * 1000) / 6e4);
   if (m.land && m.minute !== minute) Object.assign(m, { minute, night: rmapNight(m.places, minute * 6e4, RMAP_COLOURS[name]) });

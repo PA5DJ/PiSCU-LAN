@@ -505,6 +505,8 @@ On its page:
 
 - **The compass** has the world around your own station, so every place is in its real direction; the edge is the other side of the earth. Each ring is 5000 km. The red arrow is where the antenna
   points, with its beamwidth, and the dashed line where it turns to. The dark part is the night; the slider **Greyline** under the map makes it lighter, or takes it away. Press a place to turn there, over the short path.
+- **Map** under the compass chooses between the **World map**, which is on the Pi, and **OpenStreetMap**. At this size that one has no borders or names of countries. OpenStreetMap needs internet on the device
+  you look with: the browser gets the map from openstreetmap.org, which then sees its internet address. Without internet you get the world map. The choice is kept per browser.
 - **Callsign or locator** shows a station on the map, with a key for the short path and one for the long path. For a callsign PiSCU-LAN asks QRZ.com, with the login from your logbook.
 - **Presets** are keys with a name and an azimuth of your own.
 - **Turn** goes to the azimuth that you type. It goes on when you close the page. With 450° it takes the shortest way through the overlap.

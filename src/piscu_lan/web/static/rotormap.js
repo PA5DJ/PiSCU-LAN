@@ -1,5 +1,6 @@
 // The world around the own station, as PathFinder draws it: azimuthal equidistant, so every direction from the middle is a heading and the edge is the
 // other side of the earth. No page and no Pi in here: points are [latitude, longitude] in degrees.
+// OpenStreetMap can be the map too: then the browser gets its tiles from the internet.
 // worldmap.bin is made by PathFinder's build_worldmap.py from Natural Earth 1:50m (public domain).
 
 const RMAP_RAD = Math.PI / 180;
@@ -51,6 +52,45 @@ function rmapRead(buffer) {
     return all;
   };
   return { w, h, land, coast: lines(), borders: lines() };
+}
+
+// OpenStreetMap: the whole world at zoom 2, 4 by 4 tiles, which is as fine as the disc. Only asked for when it is shown; the browser keeps them.
+const RMAP_OSM = { zoom: 2, side: 1024 };
+let rmapTiles = null; // a promise of the pixels
+
+function rmapOsmLoad() {
+  if (rmapTiles) return rmapTiles;
+  const count = 2 ** RMAP_OSM.zoom, pen = rmapCanvas(RMAP_OSM.side).getContext("2d", { willReadFrequently: true });
+  const tile = (x, y) => new Promise((done, failed) => {
+    const image = new Image();
+    image.crossOrigin = "anonymous"; // or its pixels cannot be read
+    image.onload = () => { pen.drawImage(image, x * 256, y * 256); done(); };
+    image.onerror = () => failed(new Error("OpenStreetMap cannot be reached: this is the world map."));
+    image.src = `https://tile.openstreetmap.org/${RMAP_OSM.zoom}/${x}/${y}.png`;
+  });
+  rmapTiles = Promise.all(Array.from({ length: count * count }, (_, i) => tile(i % count, Math.floor(i / count))))
+    .then(() => pen.getImageData(0, 0, RMAP_OSM.side, RMAP_OSM.side).data).catch((error) => {
+      rmapTiles = null;
+      throw error;
+    });
+  return rmapTiles;
+}
+
+// OpenStreetMap round the own station. Its tiles are in Mercator and end at 85 degrees; nearer to the poles their edge goes on.
+function rmapOsm(from, places, name) {
+  const { size, lat, lon } = places, canvas = rmapCanvas(size), pen = canvas.getContext("2d"), image = pen.createImageData(size, size), side = RMAP_OSM.side, to = image.data;
+  for (let i = 0; i < lat.length; i++) {
+    if (Number.isNaN(lat[i])) continue;
+    const s = Math.sin(lat[i] * RMAP_RAD), fx = ((lon[i] + 180) / 360) * side - 0.5;
+    const fy = Math.max(0, Math.min(side - 1.001, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * side - 0.5));
+    const x = Math.floor(fx), y = Math.floor(fy), ax = fx - x, ay = fy - y, left = (x + side) % side, right = (x + 1) % side;
+    const at = (column, row, n) => from[(row * side + column) * 4 + n];
+    const [r, g, b] = [0, 1, 2].map((n) => (at(left, y, n) * (1 - ax) + at(right, y, n) * ax) * (1 - ay) + (at(left, y + 1, n) * (1 - ax) + at(right, y + 1, n) * ax) * ay);
+    const grey = r * 0.3 + g * 0.6 + b * 0.1;
+    to.set(name === "red" ? [grey * 0.4, grey * 0.08, grey * 0.06, 255] : name === "dark" ? [r * 0.55, g * 0.55, b * 0.55, 255] : [r, g, b, 255], i * 4);
+  }
+  pen.putImageData(image, 0, 0);
+  return canvas;
 }
 
 // Where a point is, in parts of the radius: right and down.
