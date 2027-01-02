@@ -8,7 +8,7 @@
 		(title "PiSCU-LAN HAT")
 		(date "2026-12-17")
 		(rev "1.2")
-		(comment 1 "Scope (ACC) + 13.8V->5V voor PiSCU-LAN (PA5DJ)")
+		(comment 1 "Scope (ACC) + 13.8V->5V for PiSCU-LAN (PA5DJ)")
 	)
 	(lib_symbols
 		(symbol "Connector:Barrel_Jack_Switch"
@@ -4959,7 +4959,7 @@
 					(justify left)
 				)
 			)
-			(property "Value" "DMP3099L/AO3407A"
+			(property "Value" "DMP3099L"
 				(at 5.08 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -5623,7 +5623,7 @@
 			(embedded_fonts no)
 		)
 	)
-	(text "De heartbeat-lus ACC11<->ACC12 zit in de ACC-stekker; mini-DIN pin 5 en 6 zijn op de print niet aangesloten. Pi-pinnen 35 en 40 blijven vrij (PCM)."
+	(text "The heartbeat loop ACC11<->ACC12 is in the ACC plug; mini-DIN pins 5 and 6 are not connected on the board. Pi pins 35 and 40 stay free (PCM)."
 		(exclude_from_sim no)
 		(at 20 38 0)
 		(effects
@@ -5634,7 +5634,7 @@
 		)
 		(uuid "0ff5a58c-b356-4c58-ad1e-612a5fbf3e2b")
 	)
-	(text "Fan 40 mm (4-draads, 5 V) op het afbreekdeel: PWM pin 33 (GPIO13) via Q2 open-drain,"
+	(text "Fan 40 mm (4-wire, 5 V) on the break-off part: PWM pin 33 (GPIO13) through Q2, open drain,"
 		(exclude_from_sim no)
 		(at 270 134 0)
 		(effects
@@ -5645,7 +5645,7 @@
 		)
 		(uuid "10aefb21-9a81-4d2b-8089-1cfc04adfbeb")
 	)
-	(text "PiSCU-LAN HAT  -  scope-kabel FTDX10/FTDX101 (ACC) + 13.8V -> 5V voeding voor Raspberry Pi 3B+/4/5"
+	(text "PiSCU-LAN HAT  -  scope cable FTDX10/FTDX101 (ACC) + 13.8V -> 5V supply for Raspberry Pi 3B+/4/5"
 		(exclude_from_sim no)
 		(at 20 20 0)
 		(effects
@@ -5656,7 +5656,7 @@
 		)
 		(uuid "29f4b722-6025-4f33-997c-7af6cf3e73e4")
 	)
-	(text "EN-deler R5/R6 220k/33k: aan boven ~8,9 V, uit onder ~8,0 V. Compensatie R11/C16/C17: kantelfrequentie ~25 kHz. Terugkoppeling R7/R8: 0.8 V x (1 + 120k/22k) = 5,16 V. Alle onderdelen op de onderkant."
+	(text "EN divider R5/R6 220k/33k: on above ~8.9 V, off below ~8.0 V. Compensation R11/C16/C17: crossover frequency ~25 kHz. Feedback R7/R8: 0.8 V x (1 + 120k/22k) = 5.16 V. All parts on the bottom side."
 		(exclude_from_sim no)
 		(at 20 178 0)
 		(effects
@@ -5667,7 +5667,7 @@
 		)
 		(uuid "2cb51ac2-44ca-41f2-b9cf-40f94c6a2959")
 	)
-	(text "Pi 5 met CS (bedrading van voor dec. 2026): JP5 en JP6 op 2-3 (in plaats van 1-2) en JP7 dicht -> CLOCK pin 22 (GPIO25), DATA pin 16 (GPIO23), CS pin 18 (GPIO24)."
+	(text "Pi 5 with CS (wiring from before Dec. 2026): JP5 and JP6 on 2-3 (instead of 1-2) and JP7 closed -> CLOCK pin 22 (GPIO25), DATA pin 16 (GPIO23), CS pin 18 (GPIO24)."
 		(exclude_from_sim no)
 		(at 20 50 0)
 		(effects
@@ -5678,7 +5678,7 @@
 		)
 		(uuid "3428cb80-31b7-4bbe-a79f-3b668f75fc10")
 	)
-	(text "Scope op elke Pi (3B+, 4, 5, Zero 2 W) dezelfde pinnen: CLOCK -> pin 12 (GPIO18), DATA2 -> pin 38 (GPIO20), GND. Geen jumpers."
+	(text "Scope uses the same pins on every Pi (3B+, 4, 5, Zero 2 W): CLOCK -> pin 12 (GPIO18), DATA2 -> pin 38 (GPIO20), GND. No jumpers."
 		(exclude_from_sim no)
 		(at 20 32 0)
 		(effects
@@ -5689,7 +5689,7 @@
 		)
 		(uuid "55c91bdf-671b-4c35-a48a-1a83e144e2fa")
 	)
-	(text "Voeding: 13.8V in -> zekering F1 -> ompoolbeveiliging Q1 -> TVS D2 -> ferriet FB1 -> TPS54340 buck ~640 kHz (RT 150k), 3.5 A -> 5.16 V naar J1 pin 2/4."
+	(text "Supply: 13.8V in -> fuse F1 -> reverse polarity protection Q1 -> TVS D2 -> ferrite FB1 -> TPS54340 buck ~640 kHz (RT 150k), 3.5 A -> 5.16 V to J1 pin 2/4."
 		(exclude_from_sim no)
 		(at 20 172 0)
 		(effects
@@ -5711,7 +5711,7 @@
 		)
 		(uuid "82eefbe1-ecab-4197-bdd7-69a2960a9880")
 	)
-	(text "dus omgekeerd: GPIO laag = vol toeren. Tacho pin 31 (GPIO6), interne pull-up."
+	(text "so inverted: GPIO low = full speed. Tacho pin 31 (GPIO6), internal pull-up."
 		(exclude_from_sim no)
 		(at 270 138 0)
 		(effects
@@ -5722,7 +5722,7 @@
 		)
 		(uuid "98de3301-c977-4dc4-bcb1-995fe45179b4")
 	)
-	(text "Voeding via GPIO pin 2/4 (5.1V): NIET tegelijk de USB-C voeding van de Pi gebruiken. Pi 5: USB-stroom beperkt tot 600 mA zonder PD."
+	(text "Supply through GPIO pin 2/4 (5.1V): do NOT use the Pi's USB-C supply at the same time. Pi 5: USB current limited to 600 mA without PD."
 		(exclude_from_sim no)
 		(at 20 44 0)
 		(effects
@@ -5733,7 +5733,7 @@
 		)
 		(uuid "9913f2d3-2174-4551-938f-28fceb8b2f3a")
 	)
-	(text "Per scope-lijn tegen RF: ESD-diode en 47p bij de connector, ferriet, 470R en 33p bij de Pi."
+	(text "Against RF, on each scope line: ESD diode and 47p at the connector, ferrite, 470R and 33p at the Pi."
 		(exclude_from_sim no)
 		(at 165 124 0)
 		(effects
@@ -5744,7 +5744,7 @@
 		)
 		(uuid "bb4950c5-8805-4dac-88b0-2b97991a3666")
 	)
-	(text "Mini-DIN-6 J2, echte pinnen (datablad): 1=DATA2(ACC4) 2=GND(ACC2) 3=CS(ACC6, alleen via JP7) 4=CLOCK(ACC5) 5/6 = niet aangesloten. Padnummers hier gespiegeld: pad 1/2, 3/4, 5/6 verwisseld. ACC pin 8 (13.8V) NOOIT aansluiten."
+	(text "Mini-DIN-6 J2, real pins (datasheet): 1=DATA2(ACC4) 2=GND(ACC2) 3=CS(ACC6, only through JP7) 4=CLOCK(ACC5) 5/6 = not connected. Pad numbers mirrored here: pads 1/2, 3/4, 5/6 swapped. NEVER connect ACC pin 8 (13.8V)."
 		(exclude_from_sim no)
 		(at 20 26 0)
 		(effects
@@ -5755,7 +5755,7 @@
 		)
 		(uuid "bc3c5a04-0e3c-4b80-8cbc-c35eb488f110")
 	)
-	(text "Status-LED's onder lichtleider LP1:"
+	(text "Status LEDs under light guide LP1:"
 		(exclude_from_sim no)
 		(at 300 36 0)
 		(effects
@@ -8562,7 +8562,7 @@
 				)
 			)
 		)
-		(property "MPN" "Samtec SSW-120-01-T-D (of 2x20 female header 8.5 mm)"
+		(property "MPN" "Samtec SSW-120-01-T-D (or 2x20 female header 8.5 mm)"
 			(at 69.85 119.38 0)
 			(hide yes)
 			(show_name no)
@@ -9508,7 +9508,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "1k"
+		(property "Value" "220"
 			(at 322.58 72.39 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10083,7 +10083,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "470"
+		(property "Value" "150"
 			(at 360.68 72.39 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10204,7 +10204,7 @@
 				)
 			)
 		)
-		(property "MPN" "PISM 4.7 uH, afgeschermd, footprint 12.7x10 mm"
+		(property "MPN" "PISM 4.7 uH, shielded, footprint 12.7x10 mm"
 			(at 269.24 195.58 90)
 			(hide yes)
 			(show_name no)
@@ -10330,7 +10330,7 @@
 				(justify right)
 			)
 		)
-		(property "Value" "groen SCOPE"
+		(property "Value" "Orange SCOPE"
 			(at 341.63 85.09 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10885,7 +10885,7 @@
 				)
 			)
 		)
-		(property "Value" "ferriet"
+		(property "Value" "Ferrite"
 			(at 215.9 80.01 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10927,7 +10927,7 @@
 				)
 			)
 		)
-		(property "MPN" "0805 ferriet, bv. Murata BLM21BD102SN1 (1k@100MHz)"
+		(property "MPN" "0805 ferrite, e.g. Murata BLM21BD102SN1 (1k@100MHz)"
 			(at 215.9 83.82 90)
 			(hide yes)
 			(show_name no)
@@ -12223,7 +12223,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "470"
+		(property "Value" "68"
 			(at 379.73 72.39 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12421,7 +12421,7 @@
 				)
 			)
 		)
-		(property "MPN" "MENTOR 1296.1004 (lichtleider 4-voudig, liggend, 2 mm)"
+		(property "MPN" "MENTOR 1296.1004 (light guide, 4-way, horizontal, 2 mm)"
 			(at 288.29 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -12463,7 +12463,7 @@
 				(justify right)
 			)
 		)
-		(property "Value" "groen PWR"
+		(property "Value" "Green PWR"
 			(at 322.58 85.09 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13134,7 +13134,7 @@
 				)
 			)
 		)
-		(property "MPN" "40x40x10 mm fan, 5 V, 4-wire PWM (bv. Noctua NF-A4x10 5V PWM)"
+		(property "MPN" "40x40x10 mm fan, 5 V, 4-wire PWM (e.g. Noctua NF-A4x10 5V PWM)"
 			(at 383.54 115.57 0)
 			(hide yes)
 			(show_name no)
@@ -13530,7 +13530,7 @@
 				)
 			)
 		)
-		(property "MPN" "DC-005 (platte pinnen)"
+		(property "MPN" "DC-005 (flat pins)"
 			(at 34.29 193.04 0)
 			(hide yes)
 			(show_name no)
@@ -14128,7 +14128,7 @@
 				)
 			)
 		)
-		(property "Value" "ferriet"
+		(property "Value" "Ferrite"
 			(at 215.9 57.15 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14170,7 +14170,7 @@
 				)
 			)
 		)
-		(property "MPN" "0805 ferriet, bv. Murata BLM21BD102SN1 (1k@100MHz)"
+		(property "MPN" "0805 ferrite, e.g. Murata BLM21BD102SN1 (1k@100MHz)"
 			(at 215.9 60.96 90)
 			(hide yes)
 			(show_name no)
@@ -14929,7 +14929,7 @@
 				)
 			)
 		)
-		(property "Value" "ferriet"
+		(property "Value" "Ferrite"
 			(at 215.9 102.87 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14971,7 +14971,7 @@
 				)
 			)
 		)
-		(property "MPN" "0805 ferriet, bv. Murata BLM21BD102SN1 (1k@100MHz)"
+		(property "MPN" "0805 ferrite, e.g. Murata BLM21BD102SN1 (1k@100MHz)"
 			(at 215.9 106.68 90)
 			(hide yes)
 			(show_name no)
@@ -15743,7 +15743,7 @@
 				(justify right)
 			)
 		)
-		(property "Value" "groen BT"
+		(property "Value" "Blue BT"
 			(at 379.73 85.09 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -17432,7 +17432,7 @@
 				(justify right)
 			)
 		)
-		(property "Value" "groen LAN/WIFI"
+		(property "Value" "Green LAN/WIFI"
 			(at 360.68 85.09 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -17755,7 +17755,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "470"
+		(property "Value" "220"
 			(at 341.63 72.39 0)
 			(show_name no)
 			(do_not_autoplace no)

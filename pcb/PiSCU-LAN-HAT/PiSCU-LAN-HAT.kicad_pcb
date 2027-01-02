@@ -989,7 +989,7 @@
 				)
 			)
 		)
-		(property "MPN" "40x40x10 mm fan, 5 V, 4-wire PWM (bv. Noctua NF-A4x10 5V PWM)"
+		(property "MPN" "40x40x10 mm fan, 5 V, 4-wire PWM (e.g. Noctua NF-A4x10 5V PWM)"
 			(at 0 0 0)
 			(layer "F.SilkS")
 			(hide yes)
@@ -3331,7 +3331,7 @@
 		(descr "Resistor SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor")
 		(property "Reference" "R13"
-			(at -2.325 -1.995 0)
+			(at -2.325 0 90)
 			(layer "B.SilkS")
 			(uuid "6ec8a0b4-c456-4e0b-a8c2-e0d93402b13c")
 			(effects
@@ -3342,7 +3342,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "470"
+		(property "Value" "150"
 			(at 3.1 0 270)
 			(layer "B.Fab")
 			(uuid "8e47bb66-b932-4bc6-a8a4-d72fb3700f14")
@@ -4521,7 +4521,7 @@
 				(justify mirror)
 			)
 		)
-		(property "MPN" "MENTOR 1296.1004 (lichtleider 4-voudig, liggend, 2 mm)"
+		(property "MPN" "MENTOR 1296.1004 (light guide, 4-way, horizontal, 2 mm)"
 			(at 0 0 0)
 			(layer "B.SilkS")
 			(hide yes)
@@ -4642,7 +4642,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "ferriet"
+		(property "Value" "Ferrite"
 			(at 0 -1.55 0)
 			(layer "B.Fab")
 			(uuid "0e1ea7bb-c3e0-40d9-88d8-e32783382b7d")
@@ -4678,7 +4678,7 @@
 				(justify mirror)
 			)
 		)
-		(property "MPN" "0805 ferriet, bv. Murata BLM21BD102SN1 (1k@100MHz)"
+		(property "MPN" "0805 ferrite, e.g. Murata BLM21BD102SN1 (1k@100MHz)"
 			(at 0 0 0)
 			(layer "B.SilkS")
 			(hide yes)
@@ -4841,7 +4841,7 @@
 				(justify mirror)
 			)
 		)
-		(property "MPN" "PISM 4.7 uH, afgeschermd, footprint 12.7x10 mm"
+		(property "MPN" "PISM 4.7 uH, shielded, footprint 12.7x10 mm"
 			(at 0 0 0)
 			(layer "B.SilkS")
 			(hide yes)
@@ -5581,7 +5581,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "ferriet"
+		(property "Value" "Ferrite"
 			(at 0 -1.55 0)
 			(layer "B.Fab")
 			(uuid "e0069120-1292-44da-9a9d-b3c649d44ba4")
@@ -5617,7 +5617,7 @@
 				(justify mirror)
 			)
 		)
-		(property "MPN" "0805 ferriet, bv. Murata BLM21BD102SN1 (1k@100MHz)"
+		(property "MPN" "0805 ferrite, e.g. Murata BLM21BD102SN1 (1k@100MHz)"
 			(at 0 0 0)
 			(layer "B.SilkS")
 			(hide yes)
@@ -5885,7 +5885,7 @@
 		(descr "Resistor SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor")
 		(property "Reference" "R14"
-			(at 0 -2.395001 0)
+			(at -2.4 0 90)
 			(layer "B.SilkS")
 			(uuid "afb353b5-d8ff-4edc-a664-fb212fb3058c")
 			(effects
@@ -5896,7 +5896,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "470"
+		(property "Value" "68"
 			(at 3.1 0 270)
 			(layer "B.Fab")
 			(uuid "fc43e477-b6c6-4497-be0e-e65c849b17f1")
@@ -6768,7 +6768,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "groen BT"
+		(property "Value" "Blue BT"
 			(at 0.02 -4.9 90)
 			(layer "B.Fab")
 			(uuid "15731762-1b7c-4d91-9fe0-b3f844d2d78e")
@@ -6899,7 +6899,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "DMP3099L"
+		(property "Value" "DMP3099L/AO3407A"
 			(at 0 -2.4 180)
 			(layer "B.Fab")
 			(uuid "a89381ce-30b6-45ae-a310-3cd1657367de")
@@ -7437,7 +7437,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "groen SCOPE"
+		(property "Value" "Orange SCOPE"
 			(at -1.4 3.1 90)
 			(layer "B.Fab")
 			(uuid "b0cbf4f9-6167-4e97-9d16-9d9dae7e7d62")
@@ -7567,7 +7567,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "groen PWR"
+		(property "Value" "Green PWR"
 			(at -2.36 -0.4 90)
 			(layer "B.Fab")
 			(uuid "0273561a-280b-49f1-b1df-2810d7e14cb2")
@@ -7838,7 +7838,7 @@
 		(descr "Resistor SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor")
 		(property "Reference" "R12"
-			(at -2.325 0 0)
+			(at -2.325 0 90)
 			(layer "B.SilkS")
 			(uuid "7aaff1a4-a004-4635-b700-fb033e71605f")
 			(effects
@@ -7849,7 +7849,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "470"
+		(property "Value" "220"
 			(at 3.1 0 270)
 			(layer "B.Fab")
 			(uuid "7f35a7ae-7e95-4ec5-9ee7-7d59a4d42165")
@@ -8316,7 +8316,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "ferriet"
+		(property "Value" "Ferrite"
 			(at 0 -1.55 0)
 			(layer "B.Fab")
 			(uuid "c4d055c6-f33c-4d3d-8f75-dc75cad2e2ee")
@@ -8352,7 +8352,7 @@
 				(justify mirror)
 			)
 		)
-		(property "MPN" "0805 ferriet, bv. Murata BLM21BD102SN1 (1k@100MHz)"
+		(property "MPN" "0805 ferrite, e.g. Murata BLM21BD102SN1 (1k@100MHz)"
 			(at 0 0 0)
 			(layer "B.SilkS")
 			(hide yes)
@@ -8668,7 +8668,7 @@
 				(justify mirror)
 			)
 		)
-		(property "MPN" "Samtec SSW-120-01-T-D (of 2x20 female header 8.5 mm)"
+		(property "MPN" "Samtec SSW-120-01-T-D (or 2x20 female header 8.5 mm)"
 			(at 0 0 90)
 			(layer "B.SilkS")
 			(hide yes)
@@ -10189,7 +10189,7 @@
 				(justify mirror)
 			)
 		)
-		(property "MPN" "DC-005 (platte pinnen)"
+		(property "MPN" "DC-005 (flat pins)"
 			(at 0 0 0)
 			(layer "B.SilkS")
 			(hide yes)
@@ -10559,7 +10559,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "1k"
+		(property "Value" "220"
 			(at 0 -1.65 0)
 			(layer "B.Fab")
 			(uuid "5287a517-4672-4765-889e-0ed17e308076")
@@ -10709,7 +10709,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "groen LAN/WIFI"
+		(property "Value" "Green LAN/WIFI"
 			(at 0.06 -6.4 90)
 			(layer "B.Fab")
 			(uuid "9bbc8033-e1f2-4cab-b308-b7d55f11dc24")
