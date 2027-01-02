@@ -56,8 +56,8 @@ def test_turning(tmp_path):
         await r.turn("ccw", "p1")
         await asyncio.sleep(0.2)
         await r.release("p1")
-        assert r.doing == "" and not server.rotor.turning or server.heard[-1] == "STOP"
-        await until(lambda: not server.rotor.turning)
+        assert r.doing == ""
+        await until(lambda: server.heard[-1] == "STOP" and not server.rotor.turning)  # it comes over the network
         # A page that is gone.
         await r.turn("cw", "p2")
         await until(lambda: not r.doing)
