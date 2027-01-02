@@ -23,7 +23,7 @@ function pluginMenu(active) {
     gear.before(rcEl("a", { href: `#${key}`, className: "plugin-link", textContent: title }));
     const tile = rcEl("a", { href: `#${key}`, className: "tile plugin-link" });
     tile.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-7M12 14L5 4M12 14l7-10M12 14V4"/><path d="M8 21h8"/></svg>';
-    tile.append(rcEl("b", { textContent: title }), rcEl("span", { textContent: "Which antenna each port has, AUTOMATIC or by hand, and the settings" }));
+    tile.append(rcEl("b", { textContent: title }), rcEl("span", { textContent: "Antenna switch" }));
     status.before(tile);
   }
   pluginsActive = active;
