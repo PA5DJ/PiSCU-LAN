@@ -346,6 +346,8 @@ def test_unplugged(tmp_path, plugged):
     async def test(r):
         plugged.ports, plugged.rotor.gone = RADIO, True
         await until(lambda: "not plugged in" in r.problem)
+        await asyncio.sleep(0.3)  # it keeps trying, and says so once
+        assert sum("not plugged in" in line[-1] for line in r.panel()["log"]) == 1
         with pytest.raises(PluginError, match="control box"):
             await r.act("stop", {})
         plugged.ports, plugged.rotor.gone = [*RADIO, ARDUINO], False
@@ -356,8 +358,8 @@ def test_unplugged(tmp_path, plugged):
 
 def test_it_stops_when_the_connection_ends(tmp_path, plugged):
     async def test(r):
-        for end in (lambda: r.act("connect", {"value": False}), lambda: r.change({"range": 450})):
-            await r.act("connect", {"value": True})
+        for end in (lambda: r.change({"on": False}), lambda: r.change({"range": 450})):
+            await r.change({"on": True})
             await until(lambda: r.connected)
             plugged.rotor.wrote.clear()
             await r.go(300)
@@ -480,13 +482,11 @@ def test_the_map_is_there(tmp_path):
 
 def test_kept_over_a_restart(tmp_path, plugged):
     async def test(r):
-        await r.act("connect", {"value": False})
+        await until(lambda: r.connected)  # by itself
 
-    with_rotator(tmp_path, test, range=450, autostart=False)
+    with_rotator(tmp_path, test, range=450)
     assert json.loads((tmp_path / "rotator.json").read_text())["range"] == 450
-    r = Rotator(tmp_path / "rotator.json", None)
-    r.start()
-    assert r.settings.on and r._task is None
+    assert Rotator(tmp_path / "rotator.json", None).settings.on
 
 
 def test_it_ends_while_it_stops_an_unplugged_rotator(tmp_path, plugged, monkeypatch):

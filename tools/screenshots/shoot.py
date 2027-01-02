@@ -228,7 +228,7 @@ def shoot_plugins(page) -> None:
     page.locator("#meister .pl-masks").wait_for()
     shot(page, "plugin-antennas.png")
     page.goto(URL + "#rotator")
-    page.locator("#rotator .pl-link.good").wait_for()
+    page.locator("#rotator .rot-link.good").wait_for()
     page.wait_for_timeout(1500)  # the map
     page.locator("#rotator .rot-to input").first.fill("120")
     page.locator("#rotator .rot-to button").first.click()
@@ -246,6 +246,7 @@ def shoot_plugins(page) -> None:
     page.locator("#rc-start").evaluate("(key) => key.click()")  # leaving the radio's pages asks otherwise
     page.wait_for_timeout(1000)
     page.goto(URL + "#plugins")
+    page.locator('.plugin-item[data-key="meister"] button').click()
     page.locator("#plugin-status-meister.good").wait_for()
     shot(page, "plugins.png")
 

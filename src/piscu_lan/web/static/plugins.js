@@ -42,13 +42,45 @@ function pluginsTaken(plugins) {
   pluginsSay(plugins);
 }
 
+let pluginShown = ""; // the one whose settings are beside the list
+function pluginPick(key) {
+  pluginShown = key;
+  for (const item of $("plugin-list").children) {
+    item.classList.toggle("on", item.dataset.key === key);
+    item.querySelector("button").setAttribute("aria-pressed", item.dataset.key === key);
+  }
+  for (const panel of $("plugin-panels").children) panel.hidden = panel.dataset.key !== key;
+}
+
+// A plugin in the list, and its panel beside that.
+function pluginParts(p, on, status, ...content) {
+  const pick = rcEl("button", { type: "button", onclick: () => {
+    pluginPick(p.key);
+    if (matchMedia("(max-width: 760px)").matches) $("plugin-panels").scrollIntoView(); // there it is below the list
+  } }, rcEl("b", { textContent: p.title }), rcEl("span", { id: `plugin-short-${p.key}` }));
+  on.setAttribute("role", "switch");
+  on.setAttribute("aria-label", p.title);
+  status.setAttribute("role", "status");
+  const item = rcEl("div", { className: "plugin-item" }, on, pick);
+  const panel = rcEl("article", { className: "frame plugin-row" }, rcEl("h2", { textContent: p.title }),
+    rcEl("div", { className: "plugin-head" }, rcEl("div", {}, rcEl("p", { textContent: p.about }), status),
+      rcEl("a", { className: "button plain", href: `#${p.key}`, textContent: "Open", id: `plugin-open-${p.key}` })), ...content);
+  item.dataset.key = panel.dataset.key = p.key;
+  return { item, panel };
+}
+
+const FEATURE_HINTS = {
+  radio: "Its settings are on the page itself. Without it the Pi only gives the radio to the remote software, as an SCU-LAN10 does.",
+  logbook: "QRZ.com and the servers for a network logbook are under the gear, Logbook settings. Switched off, it uploads nothing and your QSOs stay.",
+  digi: "Its settings are on the page itself. Your callsign and locator come from the logbook.",
+};
+
 // Rig control, FT8 / FT4 and the logbook: only a switch, and the settings are on their own page.
 function featureRow(p) {
   const on = rcEl("input", { type: "checkbox", className: "switch", checked: p.on && !p.problem, disabled: Boolean(p.problem), id: `plugin-on-${p.key}` });
-  on.setAttribute("role", "switch");
   const status = rcEl("p", { className: "plugin-status", id: `plugin-status-${p.key}` });
-  status.setAttribute("role", "status");
   on.onchange = () => {
+    pluginPick(p.key);
     const wanted = on.checked;
     on.dataset.refused = "no";
     run(on, async () => {
@@ -65,19 +97,13 @@ function featureRow(p) {
       }
     });
   };
-  return rcEl("article", { className: "frame plugin-row" },
-    rcEl("div", { className: "plugin-head" }, on,
-      rcEl("div", {}, rcEl("h2", {}, rcEl("label", { htmlFor: on.id, textContent: p.title })), rcEl("p", { textContent: p.about })),
-      rcEl("a", { className: "button plain", href: `#${p.key}`, textContent: "Open", id: `plugin-open-${p.key}` })), status);
+  return pluginParts(p, on, status, plHint(FEATURE_HINTS[p.key]));
 }
 
 function pluginRow(p) {
   if (p.builtin) return featureRow(p);
   const on = rcEl("input", { type: "checkbox", className: "switch", checked: p.on, id: `plugin-on-${p.key}` });
-  on.setAttribute("role", "switch");
-  const open = rcEl("a", { className: "button plain", href: `#${p.key}`, textContent: "Open", id: `plugin-open-${p.key}` });
   const status = rcEl("p", { className: "plugin-status", id: `plugin-status-${p.key}` });
-  status.setAttribute("role", "status");
 
   const host = rcEl("input", { name: "host", value: p.host, maxLength: 253, autocomplete: "off", spellcheck: false, placeholder: "192.168.1.50" });
   const tcp = rcEl("input", { name: "tcp", value: p.tcp, maxLength: 5, inputMode: "numeric", required: true, pattern: "[0-9]+" });
@@ -124,7 +150,6 @@ function pluginRow(p) {
       rcEl("label", { className: "check plugin-address" }, autostart, "Connect when PiSCU-LAN starts")),
     plHint("The Pi keeps the password and never shows it again. It does not go to another address: there you type it again, if that switch asks for one."),
     rcEl("footer", {}, save, said));
-  const details = rcEl("details", { open: p.on && !p.status?.ok }, rcEl("summary", { textContent: "Settings of the connection" }), form);
 
   const take = ({ plugins }) => {
     const now = plugins.find((one) => one.key === p.key);
@@ -163,9 +188,9 @@ function pluginRow(p) {
     });
   };
   on.onchange = () => {
+    pluginPick(p.key);
     say("");
     if (on.checked && !(rotator ? rotator.ready() : p.host)) { // nothing to connect to yet
-      details.open = true;
       status.textContent = rotator ? rotator.missing : "Search for the switch or type its address, and choose Save.";
       return (rotator ? rotator.first : host).focus();
     }
@@ -178,16 +203,14 @@ function pluginRow(p) {
       }
     });
   };
-  return rcEl("article", { className: "frame plugin-row" },
-    rcEl("div", { className: "plugin-head" }, on,
-      rcEl("div", {}, rcEl("h2", {}, rcEl("label", { htmlFor: on.id, textContent: p.title })), rcEl("p", { textContent: p.about })), open),
-    status, details);
+  return pluginParts(p, on, status, form);
 }
 
 function pluginsSay(plugins) {
   for (const p of plugins) {
     const status = $(`plugin-status-${p.key}`), works = p.on && !p.problem;
     $(`plugin-open-${p.key}`).hidden = !works;
+    $(`plugin-short-${p.key}`).textContent = !works ? "Off" : p.status?.ok === false ? "Not connected" : "On";
     if (p.builtin) { // the other one can have switched it
       const key = $(`plugin-on-${p.key}`);
       if (key.disabled && !p.problem) continue; // being changed
@@ -206,7 +229,10 @@ let pluginsTimer = 0;
 
 async function pluginsShow() {
   const { plugins } = await api("plugins");
-  $("plugin-list").replaceChildren(...plugins.map(pluginRow));
+  const rows = plugins.map(pluginRow);
+  $("plugin-list").replaceChildren(...rows.map((row) => row.item));
+  $("plugin-panels").replaceChildren(...rows.map((row) => row.panel));
+  pluginPick(plugins.some((p) => p.key === pluginShown) ? pluginShown : plugins[0].key);
   pluginsSay(plugins);
   clearInterval(pluginsTimer);
   pluginsTimer = setInterval(async () => {
@@ -425,7 +451,7 @@ async function plSettings(page) {
     key.onclick = () => { page.part = part; plSettings(page).catch(showError); };
     return key;
   }));
-  const connection = rcEl("p", { className: "hint" }, "The address, the password and on or off are under ", rcEl("a", { href: "#plugins", textContent: "Configuration, Plugins" }), ".");
+  const connection = rcEl("p", { className: "hint" }, "The address, the password and on or off are under ", rcEl("a", { href: "#plugins", textContent: "Configuration, Plugins", onclick: () => { pluginShown = page.key; } }), ".");
   const own = page.part === "bcd" || (page.part === "failsafe" && c.own_failsafe);
   const form = own ? { bcd: plBcd, failsafe: plOwnFailsafe }[page.part](page, c) :
     c.switch ? { basic: plBasic, bands: plBands, antennas: plAntennas, stack: plStack, failsafe: plFailsafe }[page.part](page, c.switch, c) :

@@ -56,7 +56,6 @@ MARGIN = 5
 @dataclass(frozen=True, slots=True)
 class Settings:
     on: bool = False
-    autostart: bool = True
     kind: str = "serial"  # one of KINDS
     host: str = ""  # of PathFinder
     tcp: int = pathfinder.PORT
@@ -78,7 +77,7 @@ class Settings:
 
 
 NAMES = [f.name for f in fields(Settings)]
-SWITCHES = ("on", "autostart", "elevation", "avoid", "quiet")
+SWITCHES = ("on", "elevation", "avoid", "quiet")
 #: With another one of these it stands still first, and connects again.
 CONNECTION = ("on", "kind", "host", "tcp", "password", "port", "baud", "elevation", "range", "end", "avoid", "avoid_from", "avoid_to")
 PRESETS_MAX = 12
@@ -204,7 +203,7 @@ class Rotator:
     # ------------------------------------------------------------- lifecycle
 
     def start(self) -> None:
-        if self.settings.on and self.settings.autostart:
+        if self.settings.on:
             self._connect()
 
     @property
@@ -243,12 +242,11 @@ class Rotator:
                 self.settings = new
                 return
             # The rest decides where it may turn: it stands still while that changes.
-            going = self._task is not None
             await self._disconnect()
             self.settings = new
             self.az = self.el = None
             self._up, self._there = False, ""
-            if new.on and (going or not old.on or any(getattr(new, k) != getattr(old, k) for k in CONNECTION[1:7])):
+            if new.on:
                 self._connect()
 
     async def forget(self) -> None:
@@ -258,7 +256,8 @@ class Rotator:
             await asyncio.to_thread(self._path.unlink, missing_ok=True)
 
     async def _keep(self) -> None:
-        loop, wait = asyncio.get_running_loop(), RETRY
+        """Connected as long as the plugin is on. What is wrong is told once, not at each new attempt."""
+        loop, wait, told = asyncio.get_running_loop(), RETRY, ""
         while True:
             began = loop.time()
             try:
@@ -269,9 +268,11 @@ class Rotator:
                 log.exception("rotator")
                 self.problem = "it failed"
             if loop.time() - began > RETRY_MAX:
-                wait = RETRY
-            log.warning("rotator: %s; again in %g s", self.problem, wait)
-            self.log.add("error", f"{self.problem}; again in {wait:g} s")
+                wait, told = RETRY, ""
+            if self.problem != told:
+                told = self.problem
+                log.warning("rotator: %s; it keeps trying", told)
+                self.log.add("error", f"{told}; it keeps trying")
             await asyncio.sleep(wait)
             wait = min(wait * 2, RETRY_MAX)
 
@@ -543,12 +544,6 @@ class Rotator:
             await self.go(form.get("az"), form.get("el"))
         elif what in ("presets", "antennas"):
             await self.change({what: form.get("value")})
-        elif what == "connect" and isinstance(form.get("value"), bool):
-            async with self._changing:
-                if form["value"] and self.settings.on:
-                    self._connect()
-                else:
-                    await self._disconnect()
         else:
             raise PluginError("there is no such key")
 

@@ -144,7 +144,8 @@ transmits or an update runs.
 on an iPhone or iPad choose **Share**, **Add to Home Screen**. Browsers offer the full installation as an app only with
 [a certificate that you install](#without-the-browsers-warning-and-as-an-app).
 
-On a computer each page fits in the window: lists and maps take the room there is, and in a small window the whole page becomes smaller. Rig control and FT8 / FT4 keep their size.
+On a computer each page fits in the window: lists and maps take the room there is, and in a small window the whole page becomes smaller. On Rig control
+the scope becomes lower first, and in full screen the keys become larger. FT8 / FT4 and Plugins keep their size.
 
 ### Home
 
@@ -292,7 +293,7 @@ decodes to that public website, with your callsign and locator. It is off until 
 
 Switch it on under **Configuration**, [**Plugins**](#plugins).
 
-The QSOs in the logbook in use. Click a heading to sort, and a QSO to choose it. The boxes in front, or Ctrl or Shift with a click, choose more. The first time the
+The QSOs in the logbook in use. **Customize Layout** chooses which columns there are and in what order; each browser keeps its own. Click a heading to sort, and a QSO to choose it. The boxes in front, or Ctrl or Shift with a click, choose more. The first time the
 page asks for a name, callsign and locator to make a logbook.
 
 - **File, Local:** make, load or remove a logbook on the Pi, for example one for each callsign.
@@ -466,7 +467,7 @@ what an SCU-LAN10 does: it gives the radio to the remote software, and this web 
 - **Antenna Meister**, of PA5DJ.
 - **Rotator**, with a Yaesu GS-232 interface or PathFinder over the network, and a map of the propagation that also works without a rotator.
 
-An antenna switch has a row with a switch, what it does now, and the **Settings of the connection**. Choose **Search** there, and then the switch it found; or type its address. Tick
+The list has a switch for each plugin; choose its name for what it does now and its settings beside the list. For an antenna switch choose **Search** there, and then the switch it found; or type its address. Tick
 **It asks for a password** if the switch has one, choose the port that this radio is on, and **Save**. A plugin that is on has its own page, in the menu at the top and
 on the home page. Going there does not end rig control.
 
@@ -510,7 +511,7 @@ nothing else: do not use one that you use elsewhere. An Antenna Meister takes fo
 
 ![The page of the rotator, while it turns](images/plugin-rotator.png)
 
-Under **Configuration**, **Plugins**, open the settings at **Rotator**:
+Under **Configuration**, **Plugins**, choose **Rotator**:
 
 1. Choose the **connection**:
    - **USB port, Yaesu GS-232**: an interface that speaks GS-232A or GS-232B, such as PathFinder, on a USB port of the Pi. Choose its **serial port** (that of the radio is not in the list), and the **speed**
@@ -520,7 +521,8 @@ Under **Configuration**, **Plugins**, open the settings at **Rotator**:
 2. Choose the **range** that is set in the interface. For 360° also say where the **end stop** is.
 3. Tick **It also has elevation** if it has; PathFinder over the network says so itself. **Stay out of a sector** is for a mast or something else in the way.
 4. The **locator** is the middle of the map: without one it is that of your logbook. The **beamwidth** is only for the drawing.
-5. Switch it on, and choose **Save**.
+5. Switch it on, and choose **Save**. From then on PiSCU-LAN keeps itself connected, also after a restart; the page says **Connected** or **Disconnected**. Switch the plugin off to
+   leave the rotator to another program.
 
 On its page:
 
@@ -538,7 +540,7 @@ On its page:
 PiSCU-LAN stops the rotator by itself when it does not move for 12 seconds though it should, when it comes near the sector to stay out of, and when the connection ends.
 
 **Over the network** it cannot do that when the network itself fails: a rotator that turns then goes on. Use PathFinder itself to stop it; the page says so. PathFinder's Windows program takes one
-connection at a time, so PiSCU-LAN and the Android app push each other out. PathFinder's Linux server says 0° when its rotator does not answer; PiSCU-LAN does not believe a sudden jump to 0°, but
+connection at a time, so PiSCU-LAN and the Android app push each other out, again and again: switch the plugin off while you use the app. PathFinder's Linux server says 0° when its rotator does not answer; PiSCU-LAN does not believe a sudden jump to 0°, but
 right after connecting it cannot tell. Azimuth and elevation go one after the other. The password goes over your network unencrypted.
 
 When the rotator does not

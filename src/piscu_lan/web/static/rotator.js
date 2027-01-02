@@ -21,7 +21,7 @@ function rotatorForm(p) {
   const range = plChoice("range", [[360, "360°"], [450, "450°, with overlap"]], p.range);
   const end = plChoice("end", [[0, "North"], [180, "South"]], p.end), endLabel = rcEl("label", {}, "End stop in the", end);
   const elevation = plCheck("elevation", "It also has elevation", p.elevation), quiet = plCheck("quiet", "Do not start turning while the radio transmits", p.quiet);
-  const autostart = plCheck("autostart", "Connect when PiSCU-LAN starts", p.autostart), avoid = plCheck("avoid", "Stay out of a sector", p.avoid);
+  const avoid = plCheck("avoid", "Stay out of a sector", p.avoid);
   const degrees = (name) => rcEl("input", { name, value: p[name], inputMode: "numeric", pattern: "[0-9]{1,3}", maxLength: 3, required: true });
   const locator = rcEl("input", { name: "locator", value: p.locator, maxLength: 8, autocomplete: "off", spellcheck: false, placeholder: "that of the logbook" });
   const beam = degrees("beam");
@@ -35,7 +35,7 @@ function rotatorForm(p) {
   const shown = () => {
     serial.hidden = elevation.hidden = kind.value !== "serial";
     network.hidden = networkHint.hidden = kind.value !== "pathfinder";
-    reach.hidden = limits.hidden = hint.hidden = quiet.hidden = autostart.hidden = kind.value === "none";
+    reach.hidden = limits.hidden = hint.hidden = quiet.hidden = kind.value === "none";
     tcp.disabled = network.hidden; // or the browser refuses what nobody can see
     from.disabled = to.disabled = limits.hidden || !avoid.firstChild.checked;
     endLabel.hidden = range.value !== "360";
@@ -58,11 +58,11 @@ function rotatorForm(p) {
     parts: [
       rcEl("div", { className: "fields four" }, rcEl("label", { className: "plugin-address" }, "Connection", kind)), serial, network, networkHint, reach, limits,
       rcEl("div", { className: "fields four" }, rcEl("label", {}, "Locator, for the map", locator), rcEl("label", {}, "Beamwidth (degrees)", beam)),
-      rcEl("div", { className: "rot-checks" }, elevation, quiet, autostart),
+      rcEl("div", { className: "rot-checks" }, elevation, quiet),
       hint,
     ],
     values: () => ({ kind: kind.value, host: host.value, tcp: Number(tcp.value), password: password.value, port: port.value, baud: Number(baud.value), range: Number(range.value), end: Number(end.value), elevation: elevation.firstChild.checked,
-      quiet: quiet.firstChild.checked, autostart: autostart.firstChild.checked, avoid: avoid.firstChild.checked, avoid_from: rotWhole(from) ?? 0, avoid_to: rotWhole(to) ?? 0,
+      quiet: quiet.firstChild.checked, avoid: avoid.firstChild.checked, avoid_from: rotWhole(from) ?? 0, avoid_to: rotWhole(to) ?? 0,
       locator: locator.value, beam: rotWhole(beam) ?? 0 }),
   };
 }
@@ -141,19 +141,18 @@ function rotatorControl(page) {
     event.preventDefault();
     run(go, () => rotAsk(page, "go", { az: rotWhole(toAz), el: elLabel.hidden ? null : rotWhole(toEl) })).then(() => { go.disabled = !page.there; });
   };
-  const link = rcEl("strong", { className: "pl-link" }), connect = rcEl("button", { type: "button", className: "plain" });
-  connect.onclick = () => run(connect, () => rotAsk(page, "connect", { value: connect.dataset.on !== "1" }));
+  const link = rcEl("span", { className: "rot-link" }); // it connects by itself, as long as the plugin is on
+  link.setAttribute("role", "status");
+  const settings = () => rcEl("a", { href: "#plugins", textContent: "Settings", onclick: () => { pluginShown = "rotator"; } });
   const legend = rcEl("div", { className: "rot-legend", hidden: true }), sheet = rcEl("div", { className: "rot-sheet" }, map);
   const layers = [rotLayer(page, "greyline", "Greyline", 100), rotLayer(page, "propagation", "Propagation", 65)], [propagation, its] = propFrame(page);
   legend.setAttribute("aria-label", "Chance to be heard");
-  const turnTitle = rcEl("h2", { textContent: "Turn" }), turning = rcEl("div", { className: "frame rot-turning" }, turnTitle, form, search, found, presets, sides, heights, rotPresetForm(page, change), plHint("Left and right turn as long as you hold them. They stop too when this page loses its connection."));
-  const connection = rcEl("div", { className: "frame" }, rcEl("h2", { textContent: "Connection" }), rcEl("div", { className: "row" }, connect, link),
-    rcEl("p", {}, rcEl("a", { href: "#plugins", textContent: "Settings of the rotator" })));
+  const turnTitle = rcEl("span", { textContent: "Turn" }), turning = rcEl("div", { className: "frame rot-turning" }, rcEl("h2", {}, turnTitle, settings()), form, search, found, presets, sides, heights, rotPresetForm(page, change), plHint("Left and right turn as long as you hold them. They stop too when this page loses its connection."));
   page.body.control.append(rcEl("div", { className: "rot-left" },
-    rcEl("div", { className: "frame rot-compass" }, rcEl("h2", {}, rotView(page)), sheet, legend, mapHint, ...rotSource(page), ...layers)), propagation,
-  rcEl("div", { className: "rot-right" },
-    rcEl("div", { className: "frame rot-now" }, rcEl("h2", { textContent: "Direction" }), az, el, says, note, stop), turning, connection));
-  page.control = { az, el, says, note, stop, go, heights, elLabel, link, connect, map, mapHint, found, presets, change, legend, sheet, sides, form, turnTitle, ...its };
+    rcEl("div", { className: "frame rot-compass" }, rcEl("h2", {}, rotView(page)), sheet, legend, mapHint, ...rotSource(page), ...layers)),
+  rcEl("div", { className: "rot-right" }, rcEl("div", { className: "rot-ops" },
+    rcEl("div", { className: "frame rot-now" }, rcEl("h2", {}, "Direction", link, settings()), rcEl("div", { className: "rot-reads" }, az, el, says), note, stop), turning), propagation));
+  page.control = { az, el, says, note, stop, go, heights, elLabel, link, map, mapHint, found, presets, change, legend, sheet, sides, form, turnTitle, ...its };
 }
 
 function rotatorPress(page, key, way) {
@@ -210,11 +209,9 @@ function rotatorShow(page, p) {
   rotPresets(page);
   rotDraw(page);
   propTick(page);
-  text(c.link, p.link.text);
-  c.link.className = `pl-link ${there ? "good" : only ? "" : "bad"}`;
-  c.connect.hidden = only;
-  text(c.connect, p.link.trying ? "Disconnect" : "Connect");
-  c.connect.dataset.on = p.link.trying ? "1" : "";
+  text(c.link, p.link.connected ? p.link.text : "Disconnected");
+  c.link.title = p.link.text; // why not
+  c.link.className = `rot-link ${there ? "good" : "bad"}`;
   for (const line of p.log) if (line[0] > page.last) page.lines.push(line);
   page.last = p.log.at(-1)?.[0] ?? page.last;
   page.lines.splice(0, page.lines.length - 400);
@@ -425,10 +422,11 @@ function rotDrawFlat(page, old) {
   const canvas = page.control.map, width = canvas.clientWidth, scale = Math.min(2, devicePixelRatio || 1), p = page.now;
   if (!width) return;
   const m = rotMap(page, Math.min(1600, Math.round(width * scale))), colours = RMAP_COLOURS[m.name], pen = canvas.getContext("2d"), places = m.places, home = rotHome(page);
-  const height = places ? (width * places.h) / places.w : width / 2, w = Math.round(width * scale), h = Math.round(height * scale);
+  const ratio = places ? places.w / places.h : 2, height = width / ratio, w = Math.round(width * scale), h = Math.round(height * scale);
   if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
-  canvas.style.aspectRatio = `${w} / ${h}`;
-  canvas.style.setProperty("--ratio", w / h);
+  // Not w / h: those are rounded, so the ratio would follow from the width, and the width from the ratio, for ever.
+  canvas.style.aspectRatio = ratio;
+  page.body.control.style.setProperty("--ratio", ratio);
   pen.setTransform(scale, 0, 0, scale, 0, 0);
   pen.fillStyle = `rgb(${colours.sea})`;
   pen.fillRect(0, 0, width, height);
@@ -496,6 +494,7 @@ function rotDrawFlat(page, old) {
 function rotDraw(page, old = page.now.old) {
   if (page.view === "flat") return rotDrawFlat(page, old);
   page.control.map.style.aspectRatio = "";
+  page.body.control.style.removeProperty("--ratio");
   const canvas = page.control.map, width = canvas.clientWidth, scale = Math.min(2, devicePixelRatio || 1), p = page.now;
   if (!width) return;
   const r = rotRadius(width), m = rotMap(page, Math.min(900, Math.round(2 * r * scale))), colours = RMAP_COLOURS[m.name], pen = canvas.getContext("2d");

@@ -305,3 +305,14 @@ def test_adif_with_odd_things(book):
     assert from_adif(text)[0]["COMMENT"] == "a < b"
     book.load("<EOH><CALL:5>K1ABD<QSO_DATE:8>20260102<BAND:3>20m<MODE:2>CW<APP_X:9000>" + "x" * 9000 + "<EOR>")
     assert "APP_X" not in book.export()[1]
+
+
+def test_sorted_by_a_field_of_more(book):
+    uids = [book.add(QSO | {"start": f"2026-12-0{i} 10:00:00"}) for i in (1, 2, 3)]
+    found = {q["start"][9]: q["uid"] for q in book.find()["qsos"]}
+    book.edit([found["1"]], {"more": {"QSLSDATE": "2026-12-20", "STX": "B7"}})
+    book.edit([found["3"]], {"more": {"QSLSDATE": "2026-12-10", "STX": "A9"}})
+    assert len(uids) == 3
+    for field, order in (("QSLSDATE", "231"), ("STX", "231")):
+        assert "".join(q["start"][9] for q in book.find("", 0, field, False)["qsos"]) == order
+        assert "".join(q["start"][9] for q in book.find("", 0, field, True)["qsos"]) == order[::-1]

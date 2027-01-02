@@ -63,12 +63,25 @@ const LOG_GROUPS = [[
   ["eQSL", "EQSL_QSL_SENT EQSL_QSLSDATE EQSL_QSL_RCVD EQSL_QSLRDATE EQSL_AG"],
 ]];
 const LOG_BROAD = ["callsign", "start", "end", "comment", "name", "qth"];
-const LOG_COLUMNS = [ // heading, field to sort by, text
+const LOG_COLUMNS = [ // heading, field to sort by, text. These are there until the operator chooses others.
   ["Date", "start", (q) => q.start.slice(0, 10)], ["Time", "start", (q) => q.start.slice(11)], ["Callsign", "callsign"], ["Name", "name"],
   ["Country", "country"], ["CQZ", "cqz"], ["ITUZ", "ituz"], ["Mode", "mode", (q) => logMode(q.mode, q.submode)], ["Band", "band"],
   ["Frequency", "freq", (q) => (q.freq ? (Number(q.freq) / 1e6).toFixed(3) : "")], ["Sent", "sent"], ["Received", "received"], ["Locator", "locator"],
   ["QTH", "qth"], ["Station Callsign", "station"], ["Operator Callsign", "operator"], ["QSL Via", "qsl_via"], ["Comment", "comment"],
 ];
+const LOG_MORE_COLUMNS = [ // the others to choose from, the dates with what they belong to
+  ["State", "state"], ["End Time", "end", (q) => q.end.slice(11)], ["Submode", "submode"], ["Power", "power"], ["DXCC", "dxcc"], ["Station Locator", "my_locator"],
+  ...Object.entries(LOG_MORE).map(([tag, [label, kind]]) => {
+    const of = Object.keys(LOG_DATES).find((one) => LOG_DATES[one] === tag) ?? { QSL_SENT_VIA: "QSL_SENT", QSL_RCVD_VIA: "QSL_RCVD" }[tag];
+    return [of ? `${LOG_MORE[of][0]} ${kind === "via" ? "Via" : "Date"}` : label, tag, (q) => LOG_LISTS[kind]?.[q.more[tag]] ?? q.more[tag] ?? ""];
+  }),
+];
+const LOG_ALL_COLUMNS = [...LOG_COLUMNS, ...LOG_MORE_COLUMNS], LOG_COLUMNS_KEY = "piscu-log-columns";
+let logColumns = LOG_COLUMNS; // the ones that are shown, in this order; kept per browser, by their headings
+try {
+  const kept = (JSON.parse(localStorage.getItem(LOG_COLUMNS_KEY)) ?? []).map((title) => LOG_ALL_COLUMNS.find((c) => c[0] === title)).filter(Boolean);
+  if (kept.length) logColumns = kept;
+} catch { /* private mode, or not ours */ }
 // What the operator chooses, as ADIF's mode and submode.
 const LOG_MODES = {
   USB: ["SSB", "USB"], LSB: ["SSB", "LSB"], CW: ["CW", ""], FM: ["FM", ""], AM: ["AM", ""], RTTY: ["RTTY", ""], PSK31: ["PSK", "PSK31"],
@@ -586,7 +599,7 @@ function logHeads() {
   const all = rcEl("input", { type: "checkbox", title: "Choose all" });
   all.setAttribute("aria-label", "Choose all QSOs");
   all.onclick = () => { if (all.checked) logChooseAll().catch(showError); else logChoose([]); };
-  $("log-heads").replaceChildren(rcEl("th", { className: "log-tick" }, all), ...LOG_COLUMNS.map(([title, field]) => {
+  $("log-heads").replaceChildren(rcEl("th", { className: "log-tick" }, all), ...logColumns.map(([title, field]) => {
     const on = field === logSort && title !== "Time", key = rcEl("button", { type: "button", textContent: title + (on ? (logDown ? " ▼" : " ▲") : "") });
     key.onclick = () => {
       logDown = field === logSort ? !logDown : field === "start";
@@ -597,6 +610,59 @@ function logHeads() {
     if (on) head.setAttribute("aria-sort", logDown ? "descending" : "ascending");
     return head;
   }));
+}
+
+// Customize Layout, as in ShackAssistant: which columns there are, and in what order.
+function logLayout() {
+  const box = $("log-layout"), [free, shown] = [$("log-layout-free"), $("log-layout-shown")];
+  const fill = (columns) => {
+    shown.replaceChildren(...columns.map(([title]) => new Option(title)));
+    free.replaceChildren(...LOG_ALL_COLUMNS.filter((c) => !columns.includes(c)).map(([title]) => new Option(title)));
+    keys();
+  };
+  const keys = () => {
+    const at = [...shown.options].map((o) => o.selected), any = at.includes(true);
+    $("log-layout-add").disabled = !free.selectedOptions.length;
+    $("log-layout-take").disabled = !any;
+    $("log-layout-up").disabled = !any || at[0];
+    $("log-layout-down").disabled = !any || at.at(-1);
+    $("log-layout-all").disabled = !free.options.length;
+    $("log-layout-none").disabled = $("log-layout-apply").disabled = !shown.options.length;
+  };
+  const move = (from, to, which) => {
+    for (const o of to.options) o.selected = false;
+    to.append(...which);
+    for (const o of which) o.selected = true;
+    which.at(-1)?.scrollIntoView({ block: "nearest" });
+    keys();
+  };
+  const shift = (down) => {
+    const chosen = [...shown.selectedOptions];
+    for (const o of down ? chosen.reverse() : chosen) if (down) o.nextSibling.after(o); else o.previousSibling.before(o);
+    chosen[0].scrollIntoView({ block: "nearest" });
+    keys();
+  };
+  free.onchange = shown.onchange = keys;
+  $("log-layout-add").onclick = free.ondblclick = () => move(free, shown, [...free.selectedOptions]);
+  $("log-layout-take").onclick = shown.ondblclick = () => move(shown, free, [...shown.selectedOptions]);
+  $("log-layout-all").onclick = () => move(free, shown, [...free.options]);
+  $("log-layout-none").onclick = () => move(shown, free, [...shown.options]);
+  $("log-layout-up").onclick = () => shift(false);
+  $("log-layout-down").onclick = () => shift(true);
+  $("log-layout-reset").onclick = () => fill(LOG_COLUMNS);
+  $("log-layout-cancel").onclick = () => box.close();
+  $("log-layout-apply").onclick = () => {
+    const titles = [...shown.options].map((o) => o.text);
+    logColumns = titles.map((title) => LOG_ALL_COLUMNS.find((c) => c[0] === title));
+    try {
+      if (titles.join() === LOG_COLUMNS.map(([title]) => title).join()) localStorage.removeItem(LOG_COLUMNS_KEY);
+      else localStorage.setItem(LOG_COLUMNS_KEY, JSON.stringify(titles));
+    } catch { /* only for now */ }
+    box.close();
+    logRows();
+  };
+  fill(logColumns);
+  box.showModal();
 }
 
 // Chooses these QSOs, and no others.
@@ -649,11 +715,14 @@ async function logFind(more = false) {
   logQsos = more ? [...logQsos, ...found.qsos] : found.qsos;
   $("log-total").textContent = text ? `${found.count} QSOs found` : `Total of ${found.count} QSOs in logbook`;
   $("log-more").hidden = logQsos.length >= found.count;
+  logRows();
+}
+function logRows() {
   logHeads();
   $("log-rows").replaceChildren(...logQsos.map((q) => {
     const tick = rcEl("input", { type: "checkbox" });
     tick.setAttribute("aria-label", `${q.callsign}, ${q.start}`);
-    const row = rcEl("tr", {}, rcEl("td", { className: "log-tick" }, tick), ...LOG_COLUMNS.map(([, field, text_]) => rcEl("td", { textContent: text_ ? text_(q) : q[field] })));
+    const row = rcEl("tr", {}, rcEl("td", { className: "log-tick" }, tick), ...logColumns.map(([, field, text_]) => rcEl("td", { className: field === "comment" ? "log-long" : "", textContent: text_ ? text_(q) : q[field] })));
     row.onmousedown = (event) => { if (event.shiftKey) event.preventDefault(); }; // no text gets selected
     row.onclick = (event) => logClick(event, q);
     row.ondblclick = (event) => { if (!event.target.closest(".log-tick") && !event.ctrlKey && !event.shiftKey) logEdit(q); };
@@ -1013,6 +1082,7 @@ addEventListener("DOMContentLoaded", () => {
   let searching = 0;
   $("log-search").oninput = () => { logChoose([]); clearTimeout(searching); searching = setTimeout(() => logFind().catch(showError), 250); };
   $("log-reset").onclick = () => { logChoose([]); $("log-search").value = ""; logSort = "start"; logDown = true; logFind().catch(showError); };
+  $("log-layout-open").onclick = logLayout;
   $("log-more").onclick = () => run($("log-more"), () => logFind(true));
   $("log-edit").onclick = () => { if (logOne()) logEdit(logOne()); else logBulk(); };
   $("log-delete").onclick = () => logDelete([...logChosen], $("log-delete")).then(logDrawChosen);

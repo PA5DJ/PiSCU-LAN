@@ -1,11 +1,18 @@
 /* The plugins: the list under Configuration, and the page that each has, laid out as Station Manager. */
-#plugin-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); align-items: start; gap: 16px; }
-.set .plugin-row { padding: 14px 16px 16px; gap: 10px; }
+.plugins { display: grid; grid-template-columns: 300px minmax(0, 1fr); align-items: start; gap: 20px; }
+#plugin-list { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.plugin-item { display: flex; align-items: center; gap: 12px; padding-left: 13px; border-left: 3px solid transparent; }
+.plugin-item + .plugin-item { border-top: 1px solid var(--line); }
+.plugin-item.on { background: var(--title); border-left-color: var(--brand); }
+.set .plugin-item button { flex: 1; display: block; min-height: 60px; padding: 8px 14px 8px 4px; text-align: left; color: var(--ink); background: none; border: 0; border-radius: 0; }
+.plugin-item button :is(b, span) { display: block; }
+.plugin-item button span { color: var(--soft); font-size: 14px; font-weight: 400; }
+.set .plugin-row .fields.four { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.plugin-row[hidden] { display: none !important; }
 .plugin-head { display: flex; align-items: center; gap: 14px; }
 .plugin-head > div { flex: 1; }
-.plugin-head h2 { margin: 0; font-size: 18px; }
-.plugin-head h2 label { display: inline; cursor: pointer; }
-.plugin-head p { margin: 0; color: var(--soft); font-size: 14px; }
+.plugin-head p { margin: 0; }
+.plugin-head .plugin-status { margin-top: 6px; }
 .set input.switch { appearance: none; position: relative; flex: none; width: 52px; height: 28px; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--soft);
   border-radius: 999px; background: var(--title); cursor: pointer; transition: background .15s; }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--soft); transition: left .15s; }
@@ -15,7 +22,6 @@
 .plugin-status { font-weight: 600; color: var(--soft); }
 .plugin-status.good { color: var(--good); }
 .plugin-status.bad { color: var(--warn); }
-.plugin-row summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 .plugin-row form { display: flex; flex-direction: column; gap: 12px; padding-top: 10px; }
 .set .plugin-row form > * { margin: 0; }
 .plugin-address { grid-column: span 2; }
@@ -75,41 +81,39 @@
   .pl-side .frame { order: 3; }
   .pl-side .frame:nth-child(n+3) { order: 1; }
   .plugin-address { grid-column: 1 / -1; }
+  .plugins { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* The rotator. */
-.rot { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+/* The map, and all that one reads and operates to the right of it. --ratio: of the map, 1 for the compass. --map: its least height. See fit() in app.js. */
+.rot { --map: 340px; display: grid; grid-template-columns: minmax(0, calc(max(var(--map), var(--room, 0px)) * var(--ratio, 1) + 34px)) minmax(350px, 1fr); gap: 16px; align-items: start; }
+.rot.flat { --map: 210px; --ratio: 2; }
+.rot-right { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; min-width: 0; }
+.rot-ops { display: grid; gap: 16px; min-width: 0; }
+.rot-left { min-width: 0; }
 .rot .frame { padding: 0 16px 14px; }
 .rot .frame > h2 { margin: 0 -16px 12px; padding: 7px 16px; font-size: 16px; }
-.rot-left, .rot-right { display: grid; gap: 16px; align-items: start; min-width: 0; }
-.flat .rot-left, .flat .rot-right { display: contents; }
-.flat .rot-compass, .flat .rot-prop, .flat .rot-now { grid-column: 1 / -1; }
-/* STOP stays in sight: a press on the map turns the antenna. */
-.flat .rot-now { order: -1; }
-@media (min-width: 761px) {
-  .rot.flat .rot-now { display: grid; grid-template-columns: auto auto 1fr minmax(200px, 300px); align-items: center; gap: 4px 24px; padding-top: 10px; padding-bottom: 10px; }
-  .rot.only-map .rot-now { display: none; }
-  .flat .rot-now h2 { display: none; }
-  .flat .rot-says { margin: 0; text-align: left; grid-column: 3; }
-  .flat .rot-now .warning { grid-column: 1 / 4; grid-row: 2; margin: 0; }
-  .pl .flat .rot-stop { grid-column: 4; grid-row: 1; min-height: 52px; }
-  .flat .rot-az { font-size: 44px; }
-}
+.rot-ops h2 { display: flex; align-items: baseline; gap: 12px; }
+.rot-ops h2 a { margin-left: auto; font-size: 14px; font-weight: 400; color: inherit; }
+.rot-turning h2 a { display: none; }
+.rot-link { font-size: 14px; font-weight: 600; color: var(--soft); }
+.rot-link::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+.rot-link.good { color: var(--good); }
+.rot-link.bad { color: var(--warn); }
+.rot-reads { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 18px; margin-bottom: 8px; }
+.only-map .rot-turning h2 a { display: inline; }
 .rot-view { display: flex; gap: 8px; }
 .pl .rot-view button { min-height: 32px; padding: 4px 14px; font-size: 15px; }
 .pl .rot-view button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
 .only-map .rot-now, .only-map .rot-turning :is(.rot-presets, details, .hint) { display: none; }
-.pl .rot-map { display: block; background: none; border: 0; border-radius: 0; width: 100%; max-width: 620px; aspect-ratio: 1; margin: 0 auto; cursor: crosshair; touch-action: manipulation; }
+.pl .rot-map { display: block; background: none; border: 0; border-radius: 0; width: 100%; aspect-ratio: 1; margin: 0 auto; cursor: crosshair; touch-action: manipulation; }
 .rot-sheet { overflow-x: auto; }
-.pl .flat .rot-map { max-width: none; aspect-ratio: 2; }
+.pl .flat .rot-map { aspect-ratio: 2; }
 .rot-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin-top: 10px; font-size: 14px; }
 .rot-legend[hidden] { display: none; }
 .rot-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .rot-legend i { width: 18px; height: 12px; border: 1px solid var(--keyline); border-radius: 3px; }
-.rot-prop { grid-column: 1 / -1; grid-row: 2; }
-.flat .rot-prop { grid-row: auto; }
-.rot-right { grid-column: 2; grid-row: 1; }
-.rot-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 16px; align-items: end; }
+.rot-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 14px; align-items: end; }
 .rot-antenna .rot-picks { grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); }
 .rot-antenna :is(input:not([type="checkbox"]), select) { max-width: none; }
 .rot-antenna { padding-top: 6px; }
@@ -126,19 +130,19 @@
 .rot-antenna .check, .rot-antenna .row { margin-top: 10px; }
 .rot-chance { color: var(--soft); }
 .rot-compass .hint { text-align: center; margin: 8px 0 0; }
-.rot-az, .rot-el { display: block; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
-.rot-az { font-size: 64px; line-height: 1.1; }
+.rot-az, .rot-el { display: block; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rot-az { font-size: 48px; line-height: 1.1; }
 .rot-el { font-size: 26px; }
 .rot-el[hidden] { display: none; }
 .rot .old { opacity: .4; }
-.rot-says { text-align: center; color: var(--soft); font-weight: 600; margin: 6px 0 12px; }
+.rot-says { color: var(--soft); font-weight: 600; margin: 0; }
 .rot .warning:empty { display: none; }
-.pl .rot-stop { display: block; width: 100%; min-height: 64px; font-size: 22px; font-weight: 700; color: #fff; background: #c62828; border-color: #c62828; }
-.rot-to { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 14px; }
+.pl .rot-stop { display: block; width: 100%; min-height: 52px; font-size: 20px; font-weight: 700; color: #fff; background: #c62828; border-color: #c62828; }
+.rot-to { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 10px; }
 .rot-to label { flex: 1 1 110px; margin: 0; }
 .rot-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
 .rot-keys[hidden] { display: none; }
-.pl .rot-turn { min-height: 56px; color: var(--ink); background: var(--key); border-color: var(--keyline); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pl .rot-turn { min-height: 48px; color: var(--ink); background: var(--key); border-color: var(--keyline); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .pl .rot-turn.on { background: #1e78d2; border-color: #1e78d2; color: #fff; }
 .rot-layer { display: flex; align-items: center; gap: 12px; max-width: 420px; margin: 10px auto 0; }
 .rot-layer input, .rot-layer select { flex: 1; min-width: 0; margin: 0; }
@@ -152,36 +156,22 @@
 .rot-log summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 @media (max-width: 760px) {
   .rot { display: flex; flex-direction: column; align-items: stretch; }
-  .rot .rot-left, .rot .rot-right { display: contents; }
+  .rot .rot-left, .rot .rot-right, .rot .rot-ops { display: contents; }
   .rot-now { order: -1; }
   .rot-antennas b { flex-basis: 100%; }
   /* Wider than the screen: it slides. */
   .pl .flat .rot-map { width: 680px; max-width: none; }
-  .rot .rot-az { font-size: 48px; }
   /* Always in view. */
   .pl .rot-stop { position: fixed; left: 16px; right: 16px; bottom: calc(10px + env(safe-area-inset-bottom)); width: auto; z-index: 5; box-shadow: 0 2px 10px #0006; }
   #rotator { padding-bottom: 84px; }
 }
-/* Wide: the map as large as the height of the window allows, with everything beside it. */
 @media (min-width: 761px) {
-  .rot-compass { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 24px; }
+  .rot-compass { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 20px; }
   .rot-compass > :not(.rot-layer) { grid-column: 1 / -1; }
-  .rot-compass .rot-layer { max-width: none; width: 100%; margin: 12px 0 0; }
-  .pl .rot-map { max-width: max(380px, var(--room)); }
-  .pl .flat .rot-map { max-width: calc(max(240px, var(--room)) * var(--ratio, 2)); }
+  .rot-compass .rot-layer { max-width: none; width: 100%; margin: 10px 0 0; gap: 8px; }
+  .rot-turning .hint { display: none; }
 }
-/* See fit() in app.js. */
-.w1500 .rot { grid-template-columns: minmax(420px, max(412px, min(46%, calc(var(--room) + 32px)))) minmax(0, 1fr); grid-template-rows: auto 1fr; }
-.w1500 .rot-left { grid-row: 1 / span 2; }
-.w1500 .rot-right { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.w1500 .rot-prop { grid-column: 2; }
-.w1500 .rot-turning { grid-column: 2; grid-row: 1 / span 2; }
-.w1500 .rot.flat { grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: auto; }
-.w1500 .flat .rot-turning { grid-row: 2; }
-.w1500 .flat .rot-compass { grid-column: 1; grid-row: 2; }
-.w1500 .flat .rot-right > :nth-child(n+2) { grid-column: 2; }
-/* Under the map: the propagation in one row, with the connection beside it. */
-.w1500 .rot.flat .rot-prop { grid-column: 1; grid-row: 3; }
-.w1500 .flat .rot-right > :last-child { grid-row: 3; }
-.w1500 .flat .rot-turning .hint { display: none; }
 .w1500 .pl-control { grid-template-columns: 460px minmax(0, 1fr); }
+/* What is under the compass in one row: that leaves more height for it. */
+.w1500 .rot:not(.flat) { grid-template-columns: minmax(0, max(530px, calc(max(var(--map), var(--room, 0px)) + 34px))) minmax(350px, 1fr); }
+.w1500 .rot:not(.flat) .rot-map { max-width: max(var(--map), var(--room, 0px)); }

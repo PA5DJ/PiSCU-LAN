@@ -91,7 +91,7 @@ dialog:is(#log-edit-qso, #log-bulk) { width: min(1320px, calc(100vw - 24px)); }
 .log-table tbody tr { cursor: default; background: var(--panel); }
 .log-table tbody tr:nth-child(even) { background: var(--odd); }
 .log-table tbody tr.picked { background: var(--pick); color: #fff; }
-.log-table td:last-child { max-width: 320px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.log-table .log-long { max-width: 320px; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 
 .logs-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
 #logs-choose { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -120,6 +120,12 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
 .log-sets .hint { margin: 8px 0 0; }
 .log-books { display: grid; gap: 6px; margin-top: 10px; max-height: 50vh; overflow: auto; }
 .log-books p { margin: 0; }
+#log-layout { width: min(620px, calc(100vw - 24px)); }
+.log-layout { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: center; margin-bottom: 12px; }
+.log-layout select { width: 100%; max-width: none; height: min(380px, 50vh); padding: 4px; }
+.log-layout-keys { display: grid; gap: 6px; }
+.log .log-layout-keys button { min-width: 48px; }
+#log-layout-up { margin-top: 14px; }
 #log-export-dialog { width: min(520px, calc(100vw - 24px)); }
 .log-formats { display: grid; gap: 4px; }
 .log-formats label { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 2px 10px; padding: 8px; font-weight: 600; cursor: pointer; }

@@ -136,7 +136,7 @@ def test_the_network_fails_while_it_turns(tmp_path):
 
 def test_the_password_goes_to_no_other_address(tmp_path):
     async def test(r, server):
-        await r.change({"autostart": False})
+        await r.change({"beam": 40})
         assert r.settings.password == "secret" and (await r.known())["has_password"]
         await r.change({"host": "localhost"})
         assert r.settings.password == ""

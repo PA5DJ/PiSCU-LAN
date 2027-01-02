@@ -1011,6 +1011,8 @@ class Logbook:
         """QSOs of the logbook in use, newest first or by a field; ``text`` is a part of the callsign, name,
         country, locator or comment."""
         by = f'"{sort}"' if sort in FIELDS else "start"
+        if sort in MORE:  # these are in extra; an exchange with letters has a name of its own there
+            by = "COALESCE(" + ", ".join(f"json_extract(NULLIF(extra, ''), '$.{tag}')" for tag in (f"{sort}_STRING", sort)) + ", '')"
         by = f"CAST({by} AS INTEGER)" if sort in ("freq", "dxcc", "cqz", "ituz") else by
         with self._lock:
             where, values = self._looked(text)

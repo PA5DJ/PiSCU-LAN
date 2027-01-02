@@ -193,11 +193,20 @@ async function mayOpen() {
 }
 
 // On a computer a page always fits in the window. What can have any height (a list, a map) gets what is left over, --room;
-// when the rest is still too high the page becomes smaller as a whole. Rig control and FT8 / FT4 have a layout of their own,
-// and on a phone or tablet a page scrolls as usual.
+// when the rest is still too high the page becomes smaller as a whole. On Rig control the scope gives way first. FT8 / FT4 has a
+// layout of its own, the page Plugins has its real size, and on a phone or tablet a page scrolls as usual.
 const FIT = matchMedia("(min-width: 761px) and (pointer: fine)"), FIT_LEAST = 0.5, FIT_WIDTHS = [1300, 1500, 1600, 2000];
-const fitWatch = new ResizeObserver(() => fit());
-let fitPage = null;
+// What is drawn because of fit() can change the size of the page, which comes back here: that must never go on for ever.
+const FIT_AGAIN = 6; // times in a second
+const fitTimes = [];
+const fitWatch = new ResizeObserver(() => {
+  const now = performance.now();
+  while (fitTimes.length && now - fitTimes[0] > 1000) fitTimes.shift();
+  if (fitTimes.length >= FIT_AGAIN) return;
+  fitTimes.push(now);
+  fit();
+});
+let fitPage = null, fitSaid = "";
 function fit() {
   const page = document.querySelector("main > section:not([hidden])"), main = document.querySelector("main");
   if (page !== fitPage) {
@@ -206,7 +215,7 @@ function fit() {
     fitPage = page;
   }
   if (!page) return;
-  const own = ["radio", "digi"].includes(page.id), on = FIT.matches && !own;
+  const own = ["digi", "plugins"].includes(page.id), on = FIT.matches && !own;
   main.classList.toggle("fit", on);
   const put = (zoom, room) => {
     page.style.zoom = zoom === 1 ? "" : zoom;
@@ -226,7 +235,10 @@ function fit() {
     set(low);
     return low;
   };
-  if (!on) {
+  if (page.id === "radio") {
+    put(1, 0);
+    fitRadio(page, on, fits, most);
+  } else if (!on) {
     put(1, innerHeight * 0.55);
   } else {
     let zoom = 1;
@@ -234,9 +246,37 @@ function fit() {
     if (!fits()) zoom = FIT_LEAST + most(49, (n) => put(FIT_LEAST + n / 100, 0)) / 100;
     most(Math.ceil(innerHeight / zoom / 4), (n) => put(zoom, n * 4));
   }
+  const said = [page.id, innerWidth, innerHeight, page.clientWidth, page.style.zoom, page.style.getPropertyValue("--room")].join();
+  if (said === fitSaid) return; // nothing to draw again
+  fitSaid = said;
   dispatchEvent(new Event("fitted"));
 }
 addEventListener("resize", fit);
+
+const SCOPE_LEAST = 0.4, SCOPE_FULL = 0.42; // of the standard height, and of a full screen
+let scopeFit = 1; // the part of the chosen height for which there is room
+function fitRadio(page, on, fits, most) {
+  const scopes = $("scopes"), keys = $("rc");
+  const scope = (part) => scopes.style.setProperty("--scope-fit", scopeFit = part);
+  scope(1);
+  keys.style.zoom = "";
+  if (!on) return;
+  if (document.fullscreenElement === page) { // the scope takes what the keys leave: make those larger
+    const larger = (n) => { keys.style.zoom = 1 + n / 50; };
+    let low = 0;
+    for (let n = 1; n <= 25; n++) { // up to half as large again
+      larger(n);
+      if (scopes.offsetHeight < innerHeight * SCOPE_FULL || page.scrollHeight > page.clientHeight || page.scrollWidth > page.clientWidth) break;
+      low = n;
+    }
+    return larger(low);
+  }
+  if (fits()) return;
+  const least = Math.min(1, SCOPE_LEAST / scopeSize);
+  most(50, (n) => scope(least + (1 - least) * n / 50));
+  // Not for the panel to log a QSO: with that one open the page scrolls.
+  if (!fits() && $("log-panel").hidden) most(40, (n) => { page.style.zoom = 0.6 + n / 100; });
+}
 
 function show(id) {
   passwordsHide();
@@ -1325,7 +1365,7 @@ function rcPlace(box) {
   pop.style.top = pop.style.bottom = pop.style.left = pop.style.maxHeight = pop.style.overflowY = "";
   if (getComputedStyle(pop).position !== "absolute") return; // a phone: in line with the page
   pop.style.left = "0";
-  const margin = 8, key = box.getBoundingClientRect(), height = pop.offsetHeight, width = pop.offsetWidth;
+  const margin = 8, key = box.getBoundingClientRect(), { height, width } = pop.getBoundingClientRect(), zoom = box.currentCSSZoom ?? 1;
   const below = rcViewBottom() - key.bottom - margin, above = key.top - margin;
   if (height > below && above > below) {
     pop.style.top = "auto";
@@ -1333,12 +1373,12 @@ function rcPlace(box) {
   }
   const room = Math.max(above, below);
   if (height > room) {
-    pop.style.maxHeight = `${Math.max(room, 120)}px`;
+    pop.style.maxHeight = `${Math.max(room, 120) / zoom}px`;
     pop.style.overflowY = "auto";
   }
   const right = key.left + width - (document.documentElement.clientWidth - margin);
   const shift = right > 0 ? Math.min(right, key.left - margin) : 0;
-  pop.style.left = `${-shift}px`;
+  pop.style.left = `${-shift / zoom}px`;
 }
 
 // The bottom of the page that can be seen: a browser window taller than the screen hides its lower
@@ -1598,6 +1638,7 @@ let scopeSize = 1;
 function scopeSizeSet(size, keep = true) {
   scopeSize = Math.min(SCOPE_HIGH, Math.max(SCOPE_LOW, Number(size) || 1));
   $("scopes").style.setProperty("--scope", scopeSize);
+  fit();
   $("scope-grip").setAttribute("aria-valuenow", Math.round(scopeSize * 100));
   if (keep) try { localStorage.setItem("rc-scope-size", scopeSize); } catch { /* not kept */ }
 }
@@ -1607,6 +1648,9 @@ addEventListener("DOMContentLoaded", () => {
   try { scopeSizeSet(localStorage.getItem("rc-scope-size"), false); } catch { /* no storage: the standard height */ }
   grip.onpointerdown = (event) => {
     if (event.button) return;
+    const seen = scopeSize * scopeFit; // begin at the height that it has now
+    $("scopes").style.setProperty("--scope-fit", scopeFit = 1);
+    scopeSizeSet(seen, false);
     const shown = [...$("scopes").children].filter((frame) => !frame.hidden);
     const rows = new Set(shown.map((frame) => frame.offsetTop)).size; // MAIN and SUB can be above each other
     const height = [...shown[0].querySelectorAll("canvas")].reduce((sum, canvas) => sum + canvas.offsetHeight, 0);
@@ -2083,6 +2127,7 @@ if (document.fullscreenEnabled) {
     const on = document.fullscreenElement === $("radio");
     full.querySelector("span").textContent = on ? " Exit full screen" : " Full screen"; // on a phone only the sign
     full.classList.toggle("on", on);
+    fit();
   });
 }
 
