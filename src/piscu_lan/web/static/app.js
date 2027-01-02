@@ -94,6 +94,36 @@ function onSubmit(form, action) {
   });
 }
 
+// An eye in a password field, to see what you type. What the Pi has saved it never sends, so that cannot be shown.
+const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c2.5-4.5 6-6.5 10-6.5s7.5 2 10 6.5c-2.5 4.5-6 6.5-10 6.5S4.5 16.5 2 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 20L20 4"/></svg>';
+function passwordShow(input, on) {
+  const key = input.nextElementSibling;
+  input.type = on ? "text" : "password";
+  key.setAttribute("aria-pressed", String(on));
+  key.title = on ? "Hide password" : "Show password";
+}
+// Puts the eye in it; returns what goes in the page in place of the input.
+function passwordField(input) {
+  const box = document.createElement("span"), key = document.createElement("button");
+  box.className = "password";
+  key.type = "button";
+  key.className = "eye";
+  key.innerHTML = EYE;
+  key.setAttribute("aria-label", "Show password");
+  key.onclick = () => passwordShow(input, input.type === "password");
+  input.spellcheck = false; // what shows as text goes to no spelling service
+  input.autocapitalize = "none";
+  input.replaceWith(box);
+  box.append(input, key);
+  passwordShow(input, false);
+  return box;
+}
+function passwordsHide(root = document) {
+  for (const input of root.querySelectorAll(".password > input")) passwordShow(input, false);
+}
+for (const input of document.querySelectorAll('input[type="password"]')) passwordField(input);
+for (const name of ["submit", "reset", "close"]) addEventListener(name, (event) => passwordsHide(event.target), true);
+
 // On a phone the menu folds into one key; choosing a page folds it again.
 function openMenu(open) {
   document.querySelector("header").classList.toggle("open", open);
@@ -151,6 +181,7 @@ async function mayOpen() {
 }
 
 function show(id) {
+  passwordsHide();
   openMenu(false);
   openGear(false);
   if (document.fullscreenElement && id !== "radio") document.exitFullscreen().catch(() => {});
@@ -2314,7 +2345,7 @@ async function users() {
     const form = document.createElement("form"), label = document.createElement("label");
     const input = document.createElement("input"), save = document.createElement("button");
     Object.assign(input, { type: "password", minLength: 10, maxLength: 32, autocomplete: "new-password", required: true });
-    label.append("New password", input);
+    label.append("New password", passwordField(input));
     save.textContent = "Save password";
     form.hidden = true;
     form.append(label, save);

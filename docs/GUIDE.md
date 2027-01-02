@@ -83,7 +83,7 @@ Switch **Use the spectrum scope** off if the ACC cable is not connected.
 ![Wizard, step 3: username and password](images/wizard-login.png)
 
 This login is for the remote software and for the web interface. Use a password that you use nowhere
-else: the SCU-LAN10 protocol hardly protects it.
+else: the SCU-LAN10 protocol hardly protects it. The eye in a password field shows what you type, here and on the other pages.
 
 A browser stays logged in for 30 days, also when the Pi restarts or updates. **Log out** ends it at
 once; a new password ends every login of that user, except in the browser that changed it.

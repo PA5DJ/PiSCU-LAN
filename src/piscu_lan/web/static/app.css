@@ -107,6 +107,16 @@ h2 { font-size: 20px; margin: 32px 0 10px; }
 h3 { font-size: 17px; margin: 24px 0 8px; }
 label { display: block; margin: 16px 0; font-weight: 600; }
 input, select { display: block; width: 100%; max-width: 400px; min-height: 44px; margin-top: 4px; padding: 8px 10px; font: inherit; font-weight: 400; color: inherit; background: var(--panel); border: 1px solid var(--soft); border-radius: 6px; }
+.password { display: grid; max-width: 400px; margin-top: 4px; }
+.password > * { grid-area: 1 / 1; }
+.password > input { margin: 0; padding-right: 46px; }
+.password > input::-ms-reveal { display: none; } /* Edge has an eye of its own */
+:is(.set, .log) .password { max-width: none; }
+.log .password { margin: 0; }
+.password > button.eye { justify-self: end; display: grid; place-items: center; width: 44px; min-height: 0; margin: 0; padding: 0; color: var(--soft); background: none; border: 0; }
+.password > .eye:hover { color: var(--ink); }
+.eye svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.eye[aria-pressed="false"] .slash { display: none; }
 small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); margin-top: 4px; }
 .frames.ssh { margin-top: 20px; }
 .pinout { margin: 16px 0; }

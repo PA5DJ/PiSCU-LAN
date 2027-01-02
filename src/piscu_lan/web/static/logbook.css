@@ -158,7 +158,7 @@ dialog.log { width: min(900px, calc(100vw - 24px)); max-height: 92vh; overflow-y
 .log-sets { display: grid; gap: 10px; }
 .log-sets .log-line { grid-column: 1 / -1; }
 .log-secret { display: flex; gap: 6px; }
-.log-secret input { flex: 1; min-width: 0; }
+.log-secret .password { flex: 1; min-width: 0; }
 .log-sql-book { display: flex; align-items: center; gap: 6px 12px; }
 .log-sql-book b { overflow-wrap: anywhere; }
 .log-sql-book span { margin-left: auto; white-space: nowrap; }

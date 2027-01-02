@@ -537,7 +537,7 @@ async function logSetup() {
       input.value = "";
       input.placeholder = value ? "saved" : "";
       input.dataset.secret = "";
-      input.nextElementSibling.hidden = !value;
+      input.closest(".log-secret").lastElementChild.hidden = !value;
     } else input.value = value;
   }
   $("log-setup-title").textContent = `${server ? "Station setup" : "Uploads"} of ${logBook().name}`;
@@ -1083,11 +1083,12 @@ addEventListener("DOMContentLoaded", () => {
     $("log-done").textContent = "The setup was saved.";
   });
   for (const input of setup.querySelectorAll("[data-secret]")) {
-    input.nextElementSibling.onclick = () => {
+    const remove = input.closest(".log-secret").lastElementChild;
+    remove.onclick = () => {
       input.value = "";
       input.dataset.secret = "gone";
       input.placeholder = "removed when you save";
-      input.nextElementSibling.hidden = true;
+      remove.hidden = true;
     };
   }
   $("log-uploads").onclick = () => run($("log-uploads"), async () => {

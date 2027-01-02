@@ -44,7 +44,7 @@ function pluginRow(p) {
   const tcp = rcEl("input", { name: "tcp", value: p.tcp, maxLength: 5, inputMode: "numeric", required: true, pattern: "[0-9]+" });
   const auth = rcEl("input", { type: "checkbox", checked: p.has_password });
   const password = rcEl("input", { name: "password", type: "password", maxLength: 64, autocomplete: "new-password" });
-  const passwordLabel = rcEl("label", {}, "Password", password);
+  const passwordLabel = rcEl("label", {}, "Password", passwordField(password));
   const showPassword = (saved) => {
     passwordLabel.hidden = !auth.checked;
     password.value = "";
