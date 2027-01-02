@@ -31,6 +31,23 @@ step() { # percent, text
     [ -z "${PISCU_PROGRESS:-}" ] || echo "$1 $2" > "$PISCU_PROGRESS"
 }
 
+# Puts a part of our own at the end of config.txt, between its two marks. A Pi without a readable config.txt does not
+# start, and the power can go at any moment: so it is only written when something changes, next to the old one, and the
+# old one is replaced when the new one is on the SD card.
+boot_part() { # first mark, last mark, lines
+    local config=$BOOT/config.txt new=$WORK/config.txt
+    [ -e "$config" ] || : > "$config"
+    sed "/^$1\$/,/^$2\$/d" "$config" > "$new"
+    [ -z "$(tail -c 1 "$new")" ] || echo >> "$new"
+    printf '%s\n%s\n%s\n' "$1" "$3" "$2" >> "$new"
+    # The same lines in another order is no change either: the parts change places at every installation.
+    ! cmp -s <(sort "$new") <(sort "$config") || return 0
+    cp "$new" "$config.new"
+    sync
+    mv -f "$config.new" "$config"
+    sync
+}
+
 # The Pi 3, 4 and Zero 2 W read the scope with their audio port, set up by a
 # device tree overlay at every start. The [pi3], [pi4] and [pi02] sections of
 # config.txt leave the Pi 5 alone, so an image starts on any of them.
@@ -41,13 +58,9 @@ scope_overlay() { # source folder, pio|pcm|both
         return 0
     fi
     dtc -q -@ -I dts -O dtb -o "$WORK/$OVERLAY.dtbo" "$1/deploy/$OVERLAY-overlay.dts"
-    install -m 644 "$WORK/$OVERLAY.dtbo" "$BOOT/overlays/"
-    local config=$BOOT/config.txt begin="# PiSCU-LAN: the scope through the audio port" end="# PiSCU-LAN end"
-    touch "$config"
-    sed -i "/^$begin\$/,/^$end\$/d" "$config"
-    [ -z "$(tail -c 1 "$config")" ] || echo >> "$config"
-    printf '%s\n[pi3]\ndtoverlay=%s\n[pi4]\ndtoverlay=%s\n[pi02]\ndtoverlay=%s\n[all]\n%s\n' \
-        "$begin" "$OVERLAY" "$OVERLAY" "$OVERLAY" "$end" >> "$config"
+    cmp -s "$WORK/$OVERLAY.dtbo" "$BOOT/overlays/$OVERLAY.dtbo" || install -m 644 "$WORK/$OVERLAY.dtbo" "$BOOT/overlays/"
+    boot_part "# PiSCU-LAN: the scope through the audio port" "# PiSCU-LAN end" \
+        "$(printf '[pi3]\ndtoverlay=%s\n[pi4]\ndtoverlay=%s\n[pi02]\ndtoverlay=%s\n[all]' "$OVERLAY" "$OVERLAY" "$OVERLAY")"
     # Now as well, so no restart is needed; a later start loads it from config.txt.
     if [ -z "$IMAGE" ] && [ "$2" = pcm ] && [ ! -e "/proc/asound/$CARD" ] && command -v dtoverlay >/dev/null; then
         dtoverlay -d "$BOOT/overlays" "$OVERLAY" 2>/dev/null || true
@@ -58,12 +71,8 @@ scope_overlay() { # source folder, pio|pcm|both
 # Pi 3, 4 and Zero 2 W; a Pi 5 switches the fan on and off until its PWM is tested.
 fan_overlay() {
     [ -d "$BOOT/overlays" ] || return 0
-    local config=$BOOT/config.txt begin="# PiSCU-LAN: fan PWM on GPIO 13" end="# PiSCU-LAN fan end"
-    touch "$config"
-    sed -i "/^$begin\$/,/^$end\$/d" "$config"
-    [ -z "$(tail -c 1 "$config")" ] || echo >> "$config"
-    printf '%s\n[pi3]\n%s\n[pi4]\n%s\n[pi02]\n%s\n[all]\n%s\n' \
-        "$begin" "dtoverlay=pwm,pin=13,func=4" "dtoverlay=pwm,pin=13,func=4" "dtoverlay=pwm,pin=13,func=4" "$end" >> "$config"
+    boot_part "# PiSCU-LAN: fan PWM on GPIO 13" "# PiSCU-LAN fan end" \
+        "$(printf '[pi3]\n%s\n[pi4]\n%s\n[pi02]\n%s\n[all]' "dtoverlay=pwm,pin=13,func=4" "dtoverlay=pwm,pin=13,func=4" "dtoverlay=pwm,pin=13,func=4")"
 }
 
 # FT8 and FT4 (a trial), only on a Pi 4 or later: jt9 of WSJT-X and the libraries that Pi OS Lite lacks,

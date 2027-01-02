@@ -227,7 +227,7 @@ def test_overlay_compiles(tmp_path):
 @pytest.mark.parametrize("scope", ["pcm", "both", "pio"])
 def test_installer_puts_the_overlay_in_config_txt_once(tmp_path, scope):
     script = (ROOT / "deploy" / "install.sh").read_text("utf-8")
-    function = re.search(r"^scope_overlay\(\) \{.*?^\}$", script, re.MULTILINE | re.DOTALL).group(0)
+    function = "\n".join(re.search(rf"^{name}\(\) \{{.*?^\}}$", script, re.MULTILINE | re.DOTALL).group(0) for name in ("boot_part", "scope_overlay", "fan_overlay"))
     boot = tmp_path / "boot"
     (boot / "overlays").mkdir(parents=True)
     (boot / "config.txt").write_text("dtparam=audio=on\n[all]\nenable_uart=1")  # no line end at the end
@@ -239,6 +239,10 @@ def test_installer_puts_the_overlay_in_config_txt_once(tmp_path, scope):
     test += f"for i in 1 2 3; do scope_overlay {ROOT} {scope}; done\n"
     subprocess.run(["bash", "-c", test], check=True, env={"PATH": f"{fake}:/usr/bin:/bin"})
     config = (boot / "config.txt").read_text()
+    # A Pi that loses its power while this file is written does not start any more: what is right already is left alone.
+    both = test + f"fan_overlay; stat -c '%i %y' {boot}/config.txt; scope_overlay {ROOT} {scope}; fan_overlay; stat -c '%i %y' {boot}/config.txt\n"
+    before, after = subprocess.run(["bash", "-c", both], check=True, env={"PATH": f"{fake}:/usr/bin:/bin"}, capture_output=True, text=True).stdout.splitlines()
+    assert before == after and not (boot / "config.txt.new").exists() and (boot / "config.txt").read_text().startswith(config)
     if scope == "pio":
         assert config == "dtparam=audio=on\n[all]\nenable_uart=1" and not (boot / "overlays/piscu-scope.dtbo").exists()
         return

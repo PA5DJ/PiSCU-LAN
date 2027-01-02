@@ -234,12 +234,11 @@ code { overflow-wrap: anywhere; }
 #on-hotspot, #joining { margin-bottom: 1.25rem; }
 
 /* ---------------------------------------------------------------- radio panel (ShackAssistant's Radio Control layout) */
+/* These two keep a width of their own: their keys and scope do not get better from a very wide window. */
+@media (min-width: 761px) { main:has(> :is(#radio, #digi):not([hidden])) { max-width: 1600px; margin: auto; padding-left: 16px; padding-right: 16px; } }
 #radio .scope-frame { padding: 0; border-radius: 0; }
-/* What a high window has left goes to the scope. */
-#radio { --left: 0px; }
-@media (min-width: 1100px) { #radio { --left: max(0px, 100vh - 960px); } }
-#radio .spectrum { height: calc((140px + .4 * var(--left)) * var(--scope, 1)); cursor: crosshair; }
-#radio .waterfall { height: calc((180px + .6 * var(--left)) * var(--scope, 1)); cursor: crosshair; }
+#radio .spectrum { height: calc(140px * var(--scope, 1)); cursor: crosshair; }
+#radio .waterfall { height: calc(180px * var(--scope, 1)); cursor: crosshair; }
 #radio :is(.spectrum, .waterfall) { touch-action: pan-y pinch-zoom; } /* sideways is for tuning */
 #radio canvas.dragged { cursor: grabbing; }
 .scope-grip { display: grid; place-items: center; height: 14px; cursor: ns-resize; touch-action: none; user-select: none; }
