@@ -498,10 +498,15 @@ For a rotator interface that speaks Yaesu's **GS-232A or GS-232B**, such as Path
 1. Open the settings at **Rotator** and choose its **serial port**. The port of the radio is not in the list.
 2. Choose the **speed** and **range** that are set in the interface, usually 9600 baud. For a range of 360° also say where the **end stop** is.
 3. Tick **It also has elevation** if it has. **Stay out of a sector** is for a mast or something else in the way.
-4. Switch it on, and choose **Save**.
+4. The **locator** is the middle of the map: without one it is that of your logbook. The **beamwidth** is only for the drawing.
+5. Switch it on, and choose **Save**.
 
 On its page:
 
+- **The compass** has the world around your own station, so every place is in its real direction; the edge is the other side of the earth. Each ring is 5000 km. The red arrow is where the antenna
+  points, with its beamwidth, and the dashed line where it turns to. The dark part is the night; the slider **Greyline** under the map makes it lighter, or takes it away. Press a place to turn there, over the short path.
+- **Callsign or locator** shows a station on the map, with a key for the short path and one for the long path. For a callsign PiSCU-LAN asks QRZ.com, with the login from your logbook.
+- **Presets** are keys with a name and an azimuth of your own.
 - **Turn** goes to the azimuth that you type. It goes on when you close the page. With 450° it takes the shortest way through the overlap.
 - **Left** and **Right** turn as long as you hold them, with the mouse, a finger, or the space bar. They also stop when the page loses its connection with the Pi, after about a second.
 - **STOP** always works, also while something else is going on. Without a connection with the rotator it cannot: use its own control box then.

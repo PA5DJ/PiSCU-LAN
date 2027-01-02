@@ -78,12 +78,14 @@
 }
 
 /* The rotator. */
-.rot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.rot { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .rot .frame { padding: 0 16px 14px; }
 .rot .frame > h2 { margin: 0 -16px 12px; padding: 7px 16px; font-size: 16px; }
-.rot-now { grid-row: span 2; }
+.rot-compass { grid-row: span 3; }
+.pl .rot-map { display: block; background: none; border: 0; border-radius: 0; width: 100%; max-width: 620px; aspect-ratio: 1; margin: 0 auto; cursor: crosshair; touch-action: manipulation; }
+.rot-compass .hint { text-align: center; margin: 8px 0 0; }
 .rot-az, .rot-el { display: block; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
-.rot-az { font-size: 84px; line-height: 1.1; }
+.rot-az { font-size: 64px; line-height: 1.1; }
 .rot-el { font-size: 26px; }
 .rot-el[hidden] { display: none; }
 .rot .old { opacity: .4; }
@@ -96,11 +98,20 @@
 .rot-keys[hidden] { display: none; }
 .pl .rot-turn { min-height: 56px; color: var(--ink); background: var(--key); border-color: var(--keyline); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .pl .rot-turn.on { background: #1e78d2; border-color: #1e78d2; color: #fff; }
+.rot-layer { display: flex; align-items: center; gap: 12px; max-width: 420px; margin: 10px auto 0; }
+.rot-layer input { flex: 1; min-width: 0; margin: 0; }
+.rot-found, .rot-presets, .rot-change { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.rot-found:empty, .rot-presets:empty, .rot-change:empty { display: none; }
+.rot-found p { flex-basis: 100%; margin: 0; }
+.rot details { margin: 4px 0 8px; }
+.rot summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .rot-checks { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .rot-log { margin-top: 18px; }
 .rot-log summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 @media (max-width: 760px) {
   .rot { display: flex; flex-direction: column; align-items: stretch; }
+  .rot-now { order: -1; }
+  .rot .rot-az { font-size: 48px; }
   /* Always in view. */
   .pl .rot-stop { position: fixed; left: 16px; right: 16px; bottom: calc(10px + env(safe-area-inset-bottom)); width: auto; z-index: 5; box-shadow: 0 2px 10px #0006; }
   #rotator { padding-bottom: 84px; }

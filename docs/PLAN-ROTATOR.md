@@ -1,6 +1,6 @@
 # Plan: plugin Rotator control, met VOACAP-kaart
 
-Status: plan van 2 januari 2027. **Fase 1 is gebouwd** en alleen getest met een nagemaakte interface, nog niet met een echte rotor. Gelezen: PathFinder (firmware 1.4, Linux-server, Windows- en Android-app) en ShackAssistant (`PLAN-VOACAP.md`
+Status: plan van 2 januari 2027. **Fase 1 en 2 zijn gebouwd** en alleen getest met een nagemaakte interface, nog niet met een echte rotor. Gelezen: PathFinder (firmware 1.4, Linux-server, Windows- en Android-app) en ShackAssistant (`PLAN-VOACAP.md`
 en `Helpers/Voacap`). Er is niets uitgevoerd en geen rotor aangestuurd. Wat een schatting is, staat erbij.
 
 ## 1. Kort
@@ -99,9 +99,16 @@ De huidige pluginlaag is gemaakt voor antenneschakelaars: poort A/B, banden, "ni
 2. **Kompas en kaart.** Klikken om te draaien, korte/lange weg, greyline, telefoon.
 3. **VOACAP-kern in C, als server op de Pi.** Zelfde toetsgevallen als in ShackAssistant (4279 waarden) en dezelfde eis: binnen 1 van het laatste cijfer. Snelheid meten op een echte Pi, ook
    terwijl het geluid loopt: er mag geen hapering bij komen.
-4. **Kleurlaag en antennesetups** op de kaart, gekoppeld aan radio en rotor.
+4. **Kleurlaag en antennesetups** op de kaart, gekoppeld aan radio en rotor. Met, op verzoek van PA5DJ (2 januari):
+   - een eigen schuif voor de doorzichtigheid van de VOACAP-kleuren, naast die van de greyline (die er al is);
+   - een bandkeuze: "Volgt de radio" (standaard), of met de hand 80, 60, 40, 30, 20, 17, 15, 12 of 10 m. Kiezen verandert niets aan de radio.
 5. **Koppelingen:** "Turn antenna" in logboek en FT8, stand en STOP in Rig control, zonnevlekken ophalen.
-6. **Later, alleen als je het wilt:** een PathFinder-server op het netwerk bedienen (TCP 7373), de PathFinder-apps via de Pi laten werken, andere rotorprotocollen.
+6. **Verbinden met een PathFinder-server op het netwerk** (verzoek van PA5DJ, 2 januari), als keuze naast de USB-poort. TCP 7373, met wachtwoord; de server zegt zelf of er
+   elevatie is en wat de locator is. Dezelfde beveiligingen, maar:
+   - bij een leesfout meldt de Linux-server 0 graden. Een sprong naar precies 0 wordt daarom pas geloofd als de volgende stand hem bevestigt;
+   - valt het netwerk weg, dan kan de Pi niet meer stoppen: de pagina zegt dat, en de server stopt een vastgehouden toets niet zelf;
+   - het wachtwoord gaat onversleuteld over het netwerk en blijft op de Pi, zoals bij de antenneschakelaars.
+7. **Later, alleen als je het wilt:** de PathFinder-apps via de Pi laten werken, andere rotorprotocollen.
 
 Elke fase krijgt zijn eigen tests, handleiding en commit.
 

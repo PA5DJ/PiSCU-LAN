@@ -502,6 +502,8 @@ on the page Plugins is shared. `gs232.py` is the protocol, and knows nothing of 
 - `C` and `C2` are understood in the form of an A and of a B, so there is no setting for it. No answer is not 0 degrees, as in PathFinder's Linux server.
 - The way to a heading is known from the range and the end stop: interfaces go straight from the number they are at to the number asked for. So the sector to stay out of is checked over the whole way.
   An interface that has an overlap but counts from 0 again in it cannot be checked there.
+- `static/rotormap.js` draws the map in the browser, after PathFinder's `WorldMap.cpp`, from PathFinder's `worldmap.bin` (Natural Earth 1:50m, public domain). The Pi only
+  sends the file. The land is drawn once per size, place and theme, the night once a minute, and the needle twice a second on top.
 - Tested against `tests/fake_rotor.py`, which behaves as PathFinder's firmware. Not yet with a real interface or rotator.
 
 ### Not built

@@ -229,8 +229,9 @@ def shoot_plugins(page) -> None:
     shot(page, "plugin-antennas.png")
     page.goto(URL + "#rotator")
     page.locator("#rotator .pl-link.good").wait_for()
+    page.wait_for_timeout(1500)  # the map
     page.locator("#rotator .rot-to input").first.fill("120")
-    page.locator("#rotator .rot-to button").click()
+    page.locator("#rotator .rot-to button").first.click()
     page.wait_for_timeout(2500)
     shot(page, "plugin-rotator.png")
     page.locator("#rotator .rot-stop").click()

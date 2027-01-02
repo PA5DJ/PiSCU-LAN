@@ -19,9 +19,10 @@ import logging
 from collections import deque
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
+from ..web.logbook import LOCATOR
 from ..web.qrz import write_private
 from . import bcd, gs232
 from .base import Log, PluginError
@@ -60,10 +61,17 @@ class Settings:
     avoid_from: int = 0
     avoid_to: int = 0
     quiet: bool = False  # does not start to turn while the radio transmits
+    # Only for the page:
+    locator: str = ""  # the middle of the map; without one that of the logbook
+    beam: int = 60  # how wide the antenna radiates (degrees)
+    presets: tuple[tuple[str, int], ...] = ()
 
 
 NAMES = [f.name for f in fields(Settings)]
 SWITCHES = ("on", "autostart", "elevation", "avoid", "quiet")
+#: With another one of these it stands still first, and connects again.
+CONNECTION = ("on", "port", "baud", "elevation", "range", "end", "avoid", "avoid_from", "avoid_to")
+PRESETS_MAX = 12
 
 
 def _whole(value: object, low: int, high: int) -> bool:
@@ -82,7 +90,18 @@ def checked(form: dict) -> Settings:
         raise PluginError("give the sector in whole degrees, from 0 to 359")
     if form["avoid"] and form["avoid_from"] == form["avoid_to"]:
         raise PluginError("the sector to stay out of has no size")
-    return Settings(**{k: form[k] for k in NAMES})
+    locator = str(form["locator"] or "").strip().upper()
+    if locator and not LOCATOR.fullmatch(locator):
+        raise PluginError(f"{locator[:20]} is not a locator")
+    if not _whole(form["beam"], 1, 360):
+        raise PluginError("give the beamwidth in whole degrees, from 1 to 360")
+    presets = form["presets"]
+    if not isinstance(presets, (list, tuple)) or len(presets) > PRESETS_MAX:
+        raise PluginError(f"there can be {PRESETS_MAX} presets")
+    for one in presets:
+        if not isinstance(one, (list, tuple)) or len(one) != 2 or not isinstance(one[0], str) or not 0 < len(one[0].strip()) <= 20 or not _whole(one[1], 0, 359):
+            raise PluginError("a preset has a name of at most 20 letters, and an azimuth from 0 to 359")
+    return Settings(**{k: form[k] for k in NAMES} | {"locator": locator, "presets": tuple((name.strip(), az) for name, az in presets)})
 
 
 def avoided(s: Settings, az: float) -> bool:
@@ -122,9 +141,11 @@ class Rotator:
     title = "Rotator"
     about = "A rotator with a Yaesu GS-232 interface, such as PathFinder, on a USB port of the Pi."
 
-    def __init__(self, path: Path, on_air: Callable[[], Awaitable[str]], radio_port: Callable[[], str] = lambda: "") -> None:
-        """``on_air`` gives "" when the radio does not transmit; ``radio_port`` is never used for the rotator."""
-        self._path, self._on_air, self._radio_port = path, on_air, radio_port
+    def __init__(self, path: Path, on_air: Callable[[], Awaitable[str]], radio_port: Callable[[], str] = lambda: "",
+                 home: Callable[[], str] = lambda: "") -> None:  # fmt: skip
+        """``on_air`` gives "" when the radio does not transmit; ``radio_port`` is never used for the rotator; ``home`` gives the
+        locator of the logbook in use."""
+        self._path, self._on_air, self._radio_port, self._home = path, on_air, radio_port, home
         self.settings = self._load()
         self.log = Log()
         self.connected = False
@@ -182,7 +203,7 @@ class Rotator:
             if new == old:
                 return
             await asyncio.to_thread(write_private, self._path, asdict(new))
-            if replace(new, autostart=old.autostart, quiet=old.quiet) == old:
+            if all(getattr(new, k) == getattr(old, k) for k in CONNECTION):
                 self.settings = new
                 return
             # The rest decides where it may turn: it stands still while that changes.
@@ -452,6 +473,8 @@ class Rotator:
             await self.turn(form.get("way"), form.get("press"))
         elif what == "go":
             await self.go(form.get("az"), form.get("el"))
+        elif what == "presets":
+            await self.change({"presets": form.get("value")})
         elif what == "connect" and isinstance(form.get("value"), bool):
             async with self._changing:
                 if form["value"] and self.settings.on:
@@ -474,6 +497,7 @@ class Rotator:
         return {"on": s.on, "link": self._link(), "az": self.az, "el": self.el if s.elevation else None, "old": not self.connected or bool(self.misses),
                 "doing": self.doing, "target": self.target[0] % 360 if self.target else None, "target_el": self.target[1] if self.target else None,
                 "note": self.note, "elevation": s.elevation, "range": s.range, "avoid": [s.avoid_from, s.avoid_to] if s.avoid else None,
+                "home": s.locator or self._home(), "beam": s.beam, "presets": s.presets,
                 "log": self.log.after(after if type(after) is int else 0)}  # fmt: skip
 
     def active(self) -> list[dict]:

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from importlib.resources import files
 from types import SimpleNamespace
 
 import pytest
@@ -377,7 +378,8 @@ def test_the_radios_port_is_never_offered_or_opened(tmp_path, plugged):
     assert not plugged.opened
 
 
-@pytest.mark.parametrize("wrong", [{"on": 1}, {"port": ""}, {"port": 5}, {"baud": 300}, {"range": 400}, {"end": 90}, {"avoid_from": 360}, {"avoid_to": "1"}, {"avoid": True}])
+@pytest.mark.parametrize("wrong", [{"on": 1}, {"port": ""}, {"port": 5}, {"baud": 300}, {"range": 400}, {"end": 90}, {"avoid_from": 360}, {"avoid_to": "1"}, {"avoid": True},
+                                   {"locator": "ZZ99"}, {"beam": 0}, {"presets": [["", 5]]}, {"presets": [["Japan", 360]]}, {"presets": ["Japan"]}, {"presets": [["x", 1]] * 13}])  # fmt: skip
 def test_wrong_settings_are_refused(tmp_path, wrong):
     async def main():
         r = Rotator(tmp_path / "rotator.json", None)
@@ -416,6 +418,33 @@ def test_on_the_web(tmp_path, plugged):
 
     with_app(tmp_path, test, "")
     assert plugged.rotor.closed
+
+
+def test_what_is_only_for_the_page(tmp_path, plugged):
+    async def test(r):
+        r._home = lambda: "JO21"
+        assert r.panel()["home"] == "JO21"
+        await r.go(300)
+        await r.change({"locator": "jo22lo", "beam": 30})
+        await r.act("presets", {"value": [[" Japan ", 35], ["VK", 75]]})
+        p = r.panel()
+        assert (p["home"], p["beam"], p["presets"]) == ("JO22LO", 30, (("Japan", 35), ("VK", 75)))
+        assert r.doing == "to" and len(plugged.opened) == 1  # it goes on turning
+        assert Rotator(tmp_path / "rotator.json", None).settings == r.settings
+
+    with_rotator(tmp_path, test)
+
+
+def test_the_map_is_there(tmp_path):
+    async def test(app, browser, path):
+        from piscu_lan.web.app import STATIC
+
+        for name in ("/rotormap.js", "/worldmap.bin"):
+            assert name in STATIC
+        data = (files("piscu_lan.web") / "static" / "worldmap.bin").read_bytes()
+        assert data[:5] == b"PFWM\x01"
+
+    with_app(tmp_path, test, "")
 
 
 def test_kept_over_a_restart(tmp_path, plugged):

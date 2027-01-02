@@ -95,6 +95,8 @@ STATIC = {
     "/logs.js": ("logs.js", "text/javascript; charset=utf-8"),
     "/logbook.js": ("logbook.js", "text/javascript; charset=utf-8"),
     "/plugins.js": ("plugins.js", "text/javascript; charset=utf-8"),
+    "/rotormap.js": ("rotormap.js", "text/javascript; charset=utf-8"),
+    "/worldmap.bin": ("worldmap.bin", "application/octet-stream"),
     "/rotator.js": ("rotator.js", "text/javascript; charset=utf-8"),
     "/plugins.css": ("plugins.css", "text/css; charset=utf-8"),
     "/microphone.js": ("microphone.js", "text/javascript; charset=utf-8"),
@@ -228,7 +230,7 @@ class WebApp:
         self.digi = Digi(lambda: self.server, hub=self.audio, rig=self._dial, log_=self.logbook, kept=folder / "digi.json", look_up=self.qrz.look_up)
         self.rig.on_yield = self.digi.give_way
         self.plugins = Plugins(folder / "plugins.json", PLUGINS, self.rig.on_air, self.rig.frequency, lambda: self.config.radio.port)
-        self.rotator = Rotator(folder / "rotator.json", self.rig.on_air, lambda: self.config.radio.port)
+        self.rotator = Rotator(folder / "rotator.json", self.rig.on_air, lambda: self.config.radio.port, lambda: (self.logbook.current or {}).get("locator") or "")
 
     @property
     def new(self) -> bool:
