@@ -136,7 +136,7 @@ def test_the_network_fails_while_it_turns(tmp_path):
 
 def test_the_password_goes_to_no_other_address(tmp_path):
     async def test(r, server):
-        await r.change({"beam": 40})
+        await r.change({"locator": "JO21"})
         assert r.settings.password == "secret" and (await r.known())["has_password"]
         await r.change({"host": "localhost"})
         assert r.settings.password == ""
@@ -158,6 +158,14 @@ def test_wrong_settings(tmp_path, wrong):
 BEAM = {"name": " Beam ", "antenna": "beam", "ground": "average", "noise": "city", "bands": ["10m", "20m"], "turns": True, "gain": 6}
 
 
+def test_the_beamwidth_of_an_older_version(tmp_path):
+    """It was one for the rotator."""
+    path = tmp_path / "rotator.json"
+    path.write_text(json.dumps({"locator": "JO21", "beam": 35, "antennas": [BEAM, BEAM | {"name": "Other", "width": 20}]}))
+    settings = Rotator(path, None).settings
+    assert settings.locator == "JO21" and [a["width"] for a in settings.antennas] == [35, 20]
+
+
 def test_only_the_map(tmp_path):
     async def main():
         r = Rotator(tmp_path / "rotator.json", None, tuned=lambda: {"hz": 7_100_000, "mode": "1"})
@@ -169,7 +177,7 @@ def test_only_the_map(tmp_path):
         await r.act("antennas", {"value": [BEAM]})
         p = r.panel(0, True)
         assert p["radio"] == {"hz": 7_100_000, "mode": "1"} and r.panel()["radio"] is None and p["kind"] == "none"
-        assert p["antennas"] == ({"name": "Beam", "antenna": "beam", "ground": "average", "noise": "city", "power": 100, "cable": 1, "height": 10, "toward": 0, "gain": 6, "back": 20, "loss": 3,
+        assert p["antennas"] == ({"name": "Beam", "antenna": "beam", "ground": "average", "noise": "city", "power": 100, "cable": 1, "height": 10, "toward": 0, "gain": 6, "back": 20, "loss": 3, "width": 60,
                                   "bands": ["20m", "10m"], "turns": True},)
         assert Rotator(tmp_path / "rotator.json", None).settings == r.settings
 
@@ -178,7 +186,7 @@ def test_only_the_map(tmp_path):
 
 @pytest.mark.parametrize("wrong", [
     [{}], [None], "x", [BEAM, BEAM | {"name": "BEAM"}], [BEAM | {"name": " "}], [BEAM | {"antenna": "yagi"}], [BEAM | {"bands": []}], [BEAM | {"bands": ["160m"]}], [BEAM | {"bands": [[]]}], [BEAM | {"turns": 1}],
-    [BEAM | {"gain": 26}], [BEAM | {"power": float("nan")}], [BEAM | {"height": "10"}], [BEAM | {"noise": 1}], [BEAM | {"name": f"b{i}"} for i in range(21)]])  # fmt: skip
+    [BEAM | {"gain": 26}], [BEAM | {"width": 0}], [BEAM | {"width": 361}], [BEAM | {"width": "60"}], [BEAM | {"power": float("nan")}], [BEAM | {"height": "10"}], [BEAM | {"noise": 1}], [BEAM | {"name": f"b{i}"} for i in range(21)]])  # fmt: skip
 def test_wrong_antennas(tmp_path, wrong):
     async def main():
         with pytest.raises(PluginError):

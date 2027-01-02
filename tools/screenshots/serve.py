@@ -190,7 +190,7 @@ async def example_rotor(app: WebApp) -> None:
     bcd._all = lambda: [usb, usb2]
     gs232._open = lambda device, baud: rotor
     await app.rotator.change({"on": True, "port": bcd.ports("")[0]["id"], "range": 450, "antennas": [
-        {"name": "Beam on the tower", "antenna": "beam", "ground": "average", "noise": "residential", "power": 100, "cable": 1, "height": 15, "gain": 5, "back": 20,
+        {"name": "Beam on the tower", "antenna": "beam", "ground": "average", "noise": "residential", "power": 100, "cable": 1, "height": 15, "gain": 5, "back": 20, "width": 50,
          "bands": ["20m", "17m", "15m", "12m", "10m"], "turns": True},
         {"name": "Dipole", "antenna": "dipole", "ground": "average", "noise": "residential", "toward": 90, "bands": ["80m", "40m"], "turns": False}]})
     app.example_amplifier = amplifier = FakeSpe("13K")

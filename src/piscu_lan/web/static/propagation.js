@@ -56,6 +56,8 @@ function propQuestion(page) {
   if (!home) return "Fill in your locator first, at the settings of the rotator.";
   if (!antenna) return "Add your antenna below, and the map shows where you can be heard.";
   const band = prop.band || (radio && propBand(radio.hz)), mode = prop.mode || (radio && (Object.keys(PROP_MODES).find((name) => radio.mode && PROP_MODES[name][1].includes(radio.mode)) ?? "SSB"));
+  page.radioSince ??= Date.now(); // its answer takes a moment
+  if ((!band || !mode) && Date.now() - page.radioSince < 3000) return "Asking the radio for the band and the mode…";
   if (!band && radio) return "The radio is outside 80 to 10 m: there is no forecast for that.";
   if (!band || !mode) return "The radio does not say what it is tuned to: choose the band and the mode.";
   if (!antenna.bands.includes(band)) return `${antenna.name} is not for ${band}.`;
@@ -80,10 +82,10 @@ async function propTick(page) {
     Object.assign(prop, { key, rest, step: 0, whole: false, again: 0 });
   }
   if (!ask) {
-    c.legend.hidden = true;
+    c.legend.classList.add("off"); // it keeps its place: nothing moves under the mouse
     return text(c.propSays, question);
   }
-  c.legend.hidden = false;
+  c.legend.classList.remove("off");
   prop.about = `${question.band} ${question.mode}`;
   if (!prop.whole && !prop.asking && Date.now() >= prop.again) {
     prop.asking = true;
@@ -192,12 +194,12 @@ function propAntennas(page) {
 
 function propForm(page, i) {
   const all = page.now.antennas, was = all[i], turner = page.now.kind !== "none";
-  const a = was ?? { name: "", antenna: "dipole", bands: Object.keys(PROP_BANDS), power: 100, cable: 1, height: 10, toward: 0, gain: 5, back: 20, loss: 3, ground: "average", noise: "residential", turns: turner };
+  const a = was ?? { name: "", antenna: "dipole", bands: Object.keys(PROP_BANDS), power: 100, cable: 1, height: 10, toward: 0, gain: 5, back: 20, loss: 3, width: 60, ground: "average", noise: "residential", turns: turner };
   const number = (name, min, max) => rcEl("input", { type: "number", name, value: a[name], min, max, step: "any", required: true });
   const name = rcEl("input", { name: "name", value: a.name, maxLength: 30, required: true, autocomplete: "off", placeholder: "Beam on the tower" }), kind = plChoice("antenna", PROP_KINDS, a.antenna);
   const turns = rcEl("input", { type: "checkbox", checked: a.turns }), onRotator = rcEl("label", { className: "check" }, turns, "It is on the rotator");
-  const fields = { power: number("power", 0.1, 5000), cable: number("cable", 0, 30), height: number("height", 1, 200), toward: number("toward", 0, 360), gain: number("gain", 0, 25), back: number("back", 0, 40), loss: number("loss", 0, 30) };
-  const label = { power: "Power (W)", cable: "Loss in the cable (dB)", height: "Height above the ground (m)", toward: "Radiates to (degrees)", gain: "Gain (dBd)", back: "Front to back (dB)", loss: "Loss in the loop (dB)" };
+  const fields = { power: number("power", 0.1, 5000), cable: number("cable", 0, 30), height: number("height", 1, 200), toward: number("toward", 0, 360), gain: number("gain", 0, 25), back: number("back", 0, 40), width: number("width", 1, 360), loss: number("loss", 0, 30) };
+  const label = { power: "Power (W)", cable: "Loss in the cable (dB)", height: "Height above the ground (m)", toward: "Radiates to (degrees)", gain: "Gain (dBd)", back: "Front to back (dB)", loss: "Loss in the loop (dB)", width: "Beamwidth (degrees)" };
   const box = Object.fromEntries(Object.entries(fields).map(([n, input]) => [n, rcEl("label", {}, label[n], input)]));
   const ground = plChoice("ground", [["average", "Average"], ["good", "Good"], ["poor", "Poor"], ["sea", "Sea water"]], a.ground);
   const noise = plChoice("noise", [["city", "City"], ["residential", "Residential area"], ["countryside", "Countryside"], ["remote", "Remote"]], a.noise);
@@ -211,6 +213,7 @@ function propForm(page, i) {
     box.height.hidden = kind.value === "vertical";
     box.gain.hidden = box.back.hidden = kind.value !== "beam";
     box.loss.hidden = kind.value !== "magnetic";
+    box.width.hidden = propAllRound(now) || !turner || !turns.checked; // for the drawing of where the rotator points
     for (const [n, input] of Object.entries(fields)) input.disabled = box[n].hidden; // or the browser refuses what nobody can see
   };
   kind.onchange = turns.onchange = shown;

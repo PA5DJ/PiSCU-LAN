@@ -24,7 +24,6 @@ function rotatorForm(p) {
   const avoid = plCheck("avoid", "Stay out of a sector", p.avoid);
   const degrees = (name) => rcEl("input", { name, value: p[name], inputMode: "numeric", pattern: "[0-9]{1,3}", maxLength: 3, required: true });
   const locator = rcEl("input", { name: "locator", value: p.locator, maxLength: 8, autocomplete: "off", spellcheck: false, placeholder: "that of the logbook" });
-  const beam = degrees("beam");
   const from = degrees("avoid_from"), to = degrees("avoid_to"), sector = [rcEl("label", {}, "From (degrees)", from), rcEl("label", {}, "Clockwise to (degrees)", to)];
   const serial = rcEl("div", { className: "fields four" }, rcEl("label", { className: "plugin-address" }, "Serial port", port), rcEl("label", {}, "Speed", baud));
   const network = rcEl("div", { className: "fields four" }, rcEl("label", { className: "plugin-address" }, "Address of PathFinder", host), rcEl("label", {}, "TCP port", tcp), rcEl("label", {}, "Password", passwordField(password)));
@@ -57,13 +56,13 @@ function rotatorForm(p) {
     },
     parts: [
       rcEl("div", { className: "fields four" }, rcEl("label", { className: "plugin-address" }, "Connection", kind)), serial, network, networkHint, reach, limits,
-      rcEl("div", { className: "fields four" }, rcEl("label", {}, "Locator, for the map", locator), rcEl("label", {}, "Beamwidth (degrees)", beam)),
+      rcEl("div", { className: "fields four" }, rcEl("label", {}, "Locator, for the map", locator)),
       rcEl("div", { className: "rot-checks" }, elevation, quiet),
       hint,
     ],
     values: () => ({ kind: kind.value, host: host.value, tcp: Number(tcp.value), password: password.value, port: port.value, baud: Number(baud.value), range: Number(range.value), end: Number(end.value), elevation: elevation.firstChild.checked,
       quiet: quiet.firstChild.checked, avoid: avoid.firstChild.checked, avoid_from: rotWhole(from) ?? 0, avoid_to: rotWhole(to) ?? 0,
-      locator: locator.value, beam: rotWhole(beam) ?? 0 }),
+      locator: locator.value }),
   };
 }
 
@@ -144,10 +143,11 @@ function rotatorControl(page) {
   const link = rcEl("span", { className: "rot-link" }); // it connects by itself, as long as the plugin is on
   link.setAttribute("role", "status");
   const settings = () => rcEl("a", { href: "#plugins", textContent: "Settings", onclick: () => { pluginShown = "rotator"; } });
-  const legend = rcEl("div", { className: "rot-legend", hidden: true }), sheet = rcEl("div", { className: "rot-sheet" }, map);
+  const legend = rcEl("div", { className: "rot-legend off" }, ...propLegend("world")), sheet = rcEl("div", { className: "rot-sheet" }, map);
   const layers = [rotLayer(page, "greyline", "Greyline", 100), rotLayer(page, "propagation", "Propagation", 65)], [propagation, its] = propFrame(page);
   legend.setAttribute("aria-label", "Chance to be heard");
-  const turnTitle = rcEl("span", { textContent: "Turn" }), turning = rcEl("div", { className: "frame rot-turning" }, rcEl("h2", {}, turnTitle, settings()), form, search, found, presets, sides, heights, rotPresetForm(page, change), plHint("Left and right turn as long as you hold them. They stop too when this page loses its connection."));
+  const turnTitle = rcEl("span", { textContent: "Turn" }), turning = rcEl("div", { className: "frame rot-turning" }, rcEl("h2", {}, turnTitle, settings()), form, search, presets, sides, heights, rotPresetForm(page, change), found, plHint("Left and right turn as long as you hold them. They stop too when this page loses its connection."));
+  page.body.control.classList.add("waiting"); // for the first answer: what it shows decides the sizes
   page.body.control.append(rcEl("div", { className: "rot-left" },
     rcEl("div", { className: "frame rot-compass" }, rcEl("h2", {}, rotView(page)), sheet, legend, mapHint, ...rotSource(page), ...layers)),
   rcEl("div", { className: "rot-right" }, rcEl("div", { className: "rot-ops" },
@@ -191,6 +191,7 @@ function rotatorShow(page, p) {
   const c = page.control, there = page.there = p.link.connected && !p.old;
   const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
   page.now = p;
+  page.body.control.classList.remove("waiting");
   if (p.radio) page.radio = p.radio;
   const only = p.kind === "none"; // the map, and nothing that turns
   page.body.control.classList.toggle("only-map", only);
@@ -286,6 +287,12 @@ function rotPresetForm(page, change) {
 }
 
 // ---------------------------------------------------------------- the compass
+
+// How wide the antenna on the rotator radiates: the chosen one, or else the first. 0: there is none, or it is for all directions.
+function rotWidth(page) {
+  const turning = page.now.antennas.filter((a) => a.turns && !propAllRound(a)), { width = 360 } = turning.find((a) => a.name === page.prop.antenna) ?? turning[0] ?? {};
+  return width < 360 ? width : 0;
+}
 
 // How well a layer over the map is seen, 0 to 100, per browser. 0: not at all.
 function rotLayer(page, name, title, usual) {
@@ -476,7 +483,8 @@ function rotDrawFlat(page, old) {
   }
   if (p.az !== null) {
     pen.globalAlpha = old ? 0.35 : 1;
-    if (p.beam < 360) sector("beam", p.az - p.beam / 2, p.beam, [...colours.needle.match(/\w\w/g).map((n) => parseInt(n, 16)), 45]);
+    const wide = rotWidth(page);
+    if (wide) sector("beam", p.az - wide / 2, wide, [...colours.needle.match(/\w\w/g).map((n) => parseInt(n, 16)), 45]);
     pen.strokeStyle = colours.needle;
     pen.lineWidth = 3;
     way(p.az);
@@ -566,9 +574,10 @@ function rotDraw(page, old = page.now.old) {
   if (p.az !== null) {
     pen.globalAlpha = old ? 0.35 : 1;
     pen.strokeStyle = pen.fillStyle = colours.needle;
-    if (p.beam < 360) {
+    const wide = rotWidth(page);
+    if (wide) {
       pen.globalAlpha /= 5;
-      wedge(p.az - p.beam / 2, p.beam);
+      wedge(p.az - wide / 2, wide);
       pen.globalAlpha *= 5;
     }
     pen.lineWidth = 4;

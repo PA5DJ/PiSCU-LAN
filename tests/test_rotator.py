@@ -386,7 +386,7 @@ def test_the_radios_port_is_never_offered_or_opened(tmp_path, plugged):
 
 
 @pytest.mark.parametrize("wrong", [{"on": 1}, {"port": ""}, {"port": 5}, {"baud": 300}, {"range": 400}, {"end": 90}, {"avoid_from": 360}, {"avoid_to": "1"}, {"avoid": True},
-                                   {"locator": "ZZ99"}, {"beam": 0}, {"presets": [["", 5]]}, {"presets": [["Japan", 360]]}, {"presets": ["Japan"]}, {"presets": [["x", 1]] * 13}])  # fmt: skip
+                                   {"locator": "ZZ99"}, {"presets": [["", 5]]}, {"presets": [["Japan", 360]]}, {"presets": ["Japan"]}, {"presets": [["x", 1]] * 13}])  # fmt: skip
 def test_wrong_settings_are_refused(tmp_path, wrong):
     async def main():
         r = Rotator(tmp_path / "rotator.json", None)
@@ -432,10 +432,10 @@ def test_what_is_only_for_the_page(tmp_path, plugged):
         r._home = lambda: "JO21"
         assert r.panel()["home"] == "JO21"
         await r.go(300)
-        await r.change({"locator": "jo22lo", "beam": 30})
+        await r.change({"locator": "jo22lo"})
         await r.act("presets", {"value": [[" Japan ", 35], ["VK", 75]]})
         p = r.panel()
-        assert (p["home"], p["beam"], p["presets"]) == ("JO22LO", 30, (("Japan", 35), ("VK", 75)))
+        assert (p["home"], p["presets"]) == ("JO22LO", (("Japan", 35), ("VK", 75)))
         assert r.doing == "to" and len(plugged.opened) == 1  # it goes on turning
         assert Rotator(tmp_path / "rotator.json", None).settings == r.settings
 

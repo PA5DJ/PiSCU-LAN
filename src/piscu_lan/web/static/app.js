@@ -194,7 +194,7 @@ async function mayOpen() {
 
 // On a computer a page always fits in the window. What can have any height (a list, a map) gets what is left over, --room;
 // when the rest is still too high the page becomes smaller as a whole. On Rig control the scope gives way first. FT8 / FT4 has a
-// layout of its own, the page Plugins has its real size, and on a phone or tablet a page scrolls as usual.
+// layout of its own, the pages Network and Plugins have their real size, and on a phone or tablet a page scrolls as usual.
 const FIT = matchMedia("(min-width: 761px) and (pointer: fine)"), FIT_LEAST = 0.5, FIT_WIDTHS = [1300, 1500, 1600, 2000];
 // What is drawn because of fit() can change the size of the page, which comes back here: that must never go on for ever.
 const FIT_AGAIN = 6; // times in a second
@@ -215,7 +215,7 @@ function fit() {
     fitPage = page;
   }
   if (!page) return;
-  const own = ["digi", "plugins"].includes(page.id), on = FIT.matches && !own;
+  const own = ["digi", "network", "plugins"].includes(page.id), on = FIT.matches && !own;
   main.classList.toggle("fit", on);
   const put = (zoom, room) => {
     page.style.zoom = zoom === 1 ? "" : zoom;
@@ -223,7 +223,8 @@ function fit() {
     page.style.setProperty("--own-size", 1 / zoom); // for a dialog in it
     for (const width of FIT_WIDTHS) page.classList.toggle(`w${width}`, innerWidth / zoom >= width);
   };
-  const fits = () => document.body.getBoundingClientRect().height <= innerHeight + 0.5 && document.documentElement.scrollWidth <= innerWidth;
+  let wide = false;
+  const fits = () => document.body.getBoundingClientRect().height <= innerHeight + 0.5 && (wide || document.documentElement.scrollWidth <= innerWidth);
   // The largest of 0 to steps with which it fits; 0 when none does.
   const most = (steps, set) => {
     let low = 0, high = steps + 1;
@@ -243,7 +244,12 @@ function fit() {
   } else {
     let zoom = 1;
     put(1, 0);
-    if (!fits()) zoom = FIT_LEAST + most(49, (n) => put(FIT_LEAST + n / 100, 0)) / 100;
+    if (!fits()) {
+      // What sticks out at the side however small the page is, does not come from the page: then only the height counts.
+      put(FIT_LEAST, 0);
+      wide = document.documentElement.scrollWidth > innerWidth;
+      zoom = FIT_LEAST + most(50, (n) => put(FIT_LEAST + n / 100, 0)) / 100;
+    }
     most(Math.ceil(innerHeight / zoom / 4), (n) => put(zoom, n * 4));
   }
   const said = [page.id, innerWidth, innerHeight, page.clientWidth, page.style.zoom, page.style.getPropertyValue("--room")].join();

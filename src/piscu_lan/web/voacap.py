@@ -103,6 +103,7 @@ BANDS = ("80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m")
 ANTENNAS_MAX = 20
 #: What an antenna has in numbers, of NUMBERS, and the value for a new one.
 ANTENNA = {"power": 100, "cable": 1, "height": 10, "toward": 0, "gain": 5, "back": 20, "loss": 3}
+WIDTH = 60  # of its beam, in degrees: only for the drawing, VOACAP does not ask for it
 
 
 def checked_antennas(value: object) -> tuple[dict, ...]:
@@ -125,12 +126,15 @@ def checked_antennas(value: object) -> tuple[dict, ...]:
             if isinstance(number, bool) or not isinstance(number, int | float) or not low <= number <= high:
                 raise VoacapError(f"{name}: {what} is a number from {low} to {high}")
             numbers[what] = number
+        width = one.get("width", WIDTH)
+        if isinstance(width, bool) or not isinstance(width, int | float) or not 1 <= width <= 360:
+            raise VoacapError(f"{name}: the beamwidth is a number from 1 to 360")
         bands, turns = one.get("bands"), one.get("turns")
         if not isinstance(bands, list | tuple) or not bands or any(b not in BANDS for b in bands):
             raise VoacapError(f"{name}: tick the bands that it is for")
         if not isinstance(turns, bool):
             raise VoacapError(f"{name}: say whether it is on the rotator")
-        out.append({"name": name, "antenna": one["antenna"], "ground": one["ground"], "noise": one["noise"], **numbers,
+        out.append({"name": name, "antenna": one["antenna"], "ground": one["ground"], "noise": one["noise"], **numbers, "width": width,
                     "bands": [b for b in BANDS if b in bands], "turns": turns})  # fmt: skip
     return tuple(out)
 

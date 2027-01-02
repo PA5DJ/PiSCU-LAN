@@ -71,7 +71,6 @@ class Settings:
     quiet: bool = False  # does not start to turn while the radio transmits
     # Only for the page:
     locator: str = ""  # the middle of the map; without one that of the logbook
-    beam: int = 60  # how wide the antenna radiates (degrees)
     presets: tuple[tuple[str, int], ...] = ()
     antennas: tuple[dict, ...] = ()  # as voacap.checked_antennas gives them
 
@@ -113,8 +112,6 @@ def checked(form: dict) -> Settings:
     locator = str(form["locator"] or "").strip().upper()
     if locator and not LOCATOR.fullmatch(locator):
         raise PluginError(f"{locator[:20]} is not a locator")
-    if not _whole(form["beam"], 1, 360):
-        raise PluginError("give the beamwidth in whole degrees, from 1 to 360")
     presets = form["presets"]
     if not isinstance(presets, (list, tuple)) or len(presets) > PRESETS_MAX:
         raise PluginError(f"there can be {PRESETS_MAX} presets")
@@ -196,8 +193,11 @@ class Rotator:
 
     def _load(self) -> Settings:
         try:
-            return checked(asdict(Settings()) | json.loads(self._path.read_text("utf-8")))
-        except (OSError, PluginError, TypeError, ValueError):
+            kept = json.loads(self._path.read_text("utf-8"))
+            if (width := kept.pop("beam", None)) is not None:  # it was one for the rotator; now each antenna has its own
+                kept["antennas"] = [{"width": width} | one for one in kept.get("antennas", ())]
+            return checked(asdict(Settings()) | kept)
+        except (AttributeError, OSError, PluginError, TypeError, ValueError):
             return Settings()
 
     # ------------------------------------------------------------- lifecycle
@@ -561,7 +561,7 @@ class Rotator:
         return {"on": s.on, "kind": s.kind, "link": self._link(), "az": self.az, "el": self.el if self.elevation else None, "old": not self.connected or bool(self.misses),
                 "doing": self.doing, "target": self.target[0] % 360 if self.target else None, "target_el": self.target[1] if self.target else None,
                 "note": self.note, "elevation": self.elevation, "range": s.range, "avoid": [s.avoid_from, s.avoid_to] if s.avoid else None,
-                "home": s.locator or self._home() or self._there, "beam": s.beam, "presets": s.presets, "antennas": s.antennas,
+                "home": s.locator or self._home() or self._there, "presets": s.presets, "antennas": s.antennas,
                 "radio": self._tuned() if radio is True else None,
                 "log": self.log.after(after if type(after) is int else 0)}  # fmt: skip
 

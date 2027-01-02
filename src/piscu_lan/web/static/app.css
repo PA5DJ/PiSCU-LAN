@@ -540,7 +540,10 @@ main.fit ~ #credits { padding: 6px 0; font-size: 13px; }
 #settings.w1300 .fields.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #servers.w1300 .frames { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; }
 #servers.w1300 .wide { grid-column: auto; }
-.w1600 #net-ok { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* Network: one below the other. */
+#network .frames { grid-template-columns: minmax(0, 1fr); }
+#network #network-page, #network .ssh { max-width: 960px; }
+#network .wide { grid-column: auto; }
 .w1600.set .hint, .w1600.set .frame > p { max-width: 95ch; }
 @media (max-width: 760px) {
   .tiles { grid-template-columns: minmax(0, 1fr); }

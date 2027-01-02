@@ -521,14 +521,14 @@ Under **Configuration**, **Plugins**, choose **Rotator**:
    - **No rotator, only the map**: for the [propagation](#propagation) with a fixed antenna.
 2. Choose the **range** that is set in the interface. For 360° also say where the **end stop** is.
 3. Tick **It also has elevation** if it has; PathFinder over the network says so itself. **Stay out of a sector** is for a mast or something else in the way.
-4. The **locator** is the middle of the map: without one it is that of your logbook. The **beamwidth** is only for the drawing.
+4. The **locator** is the middle of the map: without one it is that of your logbook.
 5. Switch it on, and choose **Save**. From then on PiSCU-LAN keeps itself connected, also after a restart; the page says **Connected** or **Disconnected**. Switch the plugin off to
    leave the rotator to another program.
 
 On its page:
 
 - **The compass** has the world around your own station, so every place is in its real direction; the edge is the other side of the earth. Each ring is 5000 km. The red arrow is where the antenna
-  points, with its beamwidth, and the dashed line where it turns to. The dark part is the night; the slider **Greyline** under the map makes it lighter, or takes it away. Press a place to turn there, over the short path.
+  points, with the [beamwidth](#propagation) of the antenna on it, and the dashed line where it turns to. The dark part is the night; the slider **Greyline** under the map makes it lighter, or takes it away. Press a place to turn there, over the short path.
 - **Full map** shows the whole world flat, and **Compass** goes back. A direction is a curved line there, as it is over the earth. Press a place to turn there. On a phone, slide the map sideways.
 - **Map** chooses between the **World map**, which is on the Pi, and **OpenStreetMap**. At this size that one has no borders or names of countries. OpenStreetMap needs internet on the device
   you look with: the browser gets the map from openstreetmap.org, which then sees its internet address. Without internet you get the world map. The choice is kept per browser.
@@ -557,7 +557,7 @@ These are no replacement for the end stops of the rotator itself: a command of a
 The colours over the map show where you have a chance to be heard: **good**, **fair**, **small** or **none**. The Pi works that out with VOACAP, without internet. It is the average for this month, not a
 measurement of today: it does not know whether the band is open now.
 
-1. Open **Antennas** under **Propagation** and choose **Add an antenna**: the kind, power, height, bands and so on. Tick **It is on the rotator** when it is; otherwise fill in the direction it radiates to.
+1. Open **Antennas** under **Propagation** and choose **Add an antenna**: the kind, power, height, bands and so on. Tick **It is on the rotator** when it is; otherwise fill in the direction it radiates to. The **beamwidth** of an antenna on the rotator is only for the drawing.
 2. **Band** and **Mode** follow the radio, or choose them yourself. That changes nothing at the radio. There is no forecast for 160 and 6 m.
 3. **Hour** is now, or an hour of the day in UTC. **Path** is the short or the long one.
 

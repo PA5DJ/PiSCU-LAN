@@ -91,6 +91,7 @@
 .rot-right { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; align-items: start; min-width: 0; }
 .rot-ops { display: grid; gap: 16px; min-width: 0; }
 .rot-left { min-width: 0; }
+.rot.waiting { visibility: hidden; }
 .rot .frame { padding: 0 16px 14px; }
 .rot .frame > h2 { margin: 0 -16px 12px; padding: 7px 16px; font-size: 16px; }
 .rot-ops h2 { display: flex; align-items: baseline; gap: 12px; }
@@ -110,7 +111,7 @@
 .rot-sheet { overflow-x: auto; }
 .pl .flat .rot-map { aspect-ratio: 2; }
 .rot-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin-top: 10px; font-size: 14px; }
-.rot-legend[hidden] { display: none; }
+.rot-legend.off { visibility: hidden; }
 .rot-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .rot-legend i { width: 18px; height: 12px; border: 1px solid var(--keyline); border-radius: 3px; }
 .rot-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 14px; align-items: end; }
@@ -170,6 +171,8 @@
   .rot-compass > :not(.rot-layer) { grid-column: 1 / -1; }
   .rot-compass .rot-layer { max-width: none; width: 100%; margin: 10px 0 0; gap: 8px; }
   .rot-turning .hint { display: none; }
+  .rot .rot-found { display: flex; align-content: start; min-height: calc(2lh + 54px); }
+  .rot-prop-says { min-height: 3lh; } /* so that what is below it stays where it is */
 }
 .w1500 .pl-control { grid-template-columns: 460px minmax(0, 1fr); }
 /* What is under the compass in one row: that leaves more height for it. */
