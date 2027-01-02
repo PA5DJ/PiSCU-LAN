@@ -138,21 +138,17 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "mounting_hardware/mounting_hole"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "78158a64-6d81-4559-a0bc-4bf287e08d55")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
+		(property ki_fp_filters "MountingHole*")
+		(path "/8b15de59-8656-4a2c-b64e-4bfd838c3a9f")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins)
 			)
 		)
-		(path "/8b15de59-8656-4a2c-b64e-4bfd838c3a9f")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
-		(attr exclude_from_pos_files exclude_from_bom)
+		(attr exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_circle
 			(center 0 0)
@@ -251,10 +247,18 @@
 				)
 			)
 		)
+		(property ki_fp_filters "SolderJumper*Bridged12*")
 		(path "/a8647ae9-419b-4f6c-8dbd-e9b3ee9dd482")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2" "3")
+			)
+		)
 		(zone_connect 1)
-		(attr exclude_from_pos_files allow_soldermask_bridges)
+		(attr allow_soldermask_bridges)
 		(net_tie_pad_groups "1,2")
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_poly
@@ -439,6 +443,8 @@
 			(size 1 0.5)
 			(layers "F.Cu" "F.Mask")
 			(net "/DATA_GPIO20")
+			(pinfunction "A_1")
+			(pintype "passive")
 			(zone_connect 2)
 			(thermal_bridge_angle 45)
 			(options
@@ -473,6 +479,8 @@
 			(size 1 1.5)
 			(layers "F.Cu" "F.Mask")
 			(net "/DATA2_PI")
+			(pinfunction "C_2")
+			(pintype "passive")
 			(uuid "ca374684-ca95-4e3a-9672-02ee3894f33b")
 		)
 		(pad "3" smd custom
@@ -480,6 +488,8 @@
 			(size 1 0.5)
 			(layers "F.Cu" "F.Mask")
 			(net "/DATA_GPIO23")
+			(pinfunction "B_3")
+			(pintype "passive")
 			(zone_connect 2)
 			(thermal_bridge_angle 45)
 			(options
@@ -562,21 +572,17 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "mounting_hardware/mounting_hole"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "5c712955-4fb1-4e5a-a3ab-f4b5e6d4b9f0")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
+		(property ki_fp_filters "MountingHole*")
+		(path "/6331536d-fc8d-47c1-9466-8fde34d4177c")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins)
 			)
 		)
-		(path "/6331536d-fc8d-47c1-9466-8fde34d4177c")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
-		(attr exclude_from_pos_files exclude_from_bom)
+		(attr exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_circle
 			(center 0 0)
@@ -671,21 +677,17 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "mounting_hardware/mounting_hole"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "b534153f-b59f-4125-b972-73776c14de07")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
+		(property ki_fp_filters "MountingHole*")
+		(path "/17775daa-0f75-4791-b928-5e6731d17497")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins)
 			)
 		)
-		(path "/17775daa-0f75-4791-b928-5e6731d17497")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
-		(attr exclude_from_pos_files exclude_from_bom)
+		(attr exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_circle
 			(center 0 0)
@@ -779,21 +781,17 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "mounting_hardware/mounting_hole"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "a07823be-f49e-4ffd-b9b1-50e5bedb58db")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
+		(property ki_fp_filters "MountingHole*")
+		(path "/b4fc0ff8-f422-47d0-ba9e-1173e5c0b06b")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins)
 			)
 		)
-		(path "/b4fc0ff8-f422-47d0-ba9e-1173e5c0b06b")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
-		(attr exclude_from_pos_files exclude_from_bom)
+		(attr exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_circle
 			(center 0 0)
@@ -888,21 +886,17 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "mounting_hardware/mounting_hole"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "dcfda1b2-ac05-4057-af74-f4280194a520")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
+		(property ki_fp_filters "MountingHole*")
+		(path "/71801562-5d94-4359-9934-a06231b1b472")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins)
 			)
 		)
-		(path "/71801562-5d94-4359-9934-a06231b1b472")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
-		(attr exclude_from_pos_files exclude_from_bom)
+		(attr exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_circle
 			(center 0 0)
@@ -1003,11 +997,20 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 			)
 		)
+		(property ki_fp_filters "MountingHole*")
 		(path "/882ac881-ddff-433d-b6da-adb199394cc5")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins)
+			)
+		)
 		(attr through_hole)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_rect
@@ -1128,10 +1131,18 @@
 				)
 			)
 		)
+		(property ki_fp_filters "SolderJumper*Open*")
 		(path "/9a41bf85-c827-452d-80c0-5fd9fbed7eec")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(zone_connect 1)
-		(attr exclude_from_pos_files allow_soldermask_bridges)
+		(attr allow_soldermask_bridges)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_rect
 			(start -0.15 -0.75)
@@ -1273,6 +1284,8 @@
 			(size 1 0.5)
 			(layers "F.Cu" "F.Mask")
 			(net "/CS_PI")
+			(pinfunction "A_1")
+			(pintype "passive")
 			(zone_connect 2)
 			(thermal_bridge_angle 45)
 			(options
@@ -1307,6 +1320,8 @@
 			(size 1 0.5)
 			(layers "F.Cu" "F.Mask")
 			(net "/CS_GPIO24")
+			(pinfunction "B_2")
+			(pintype "passive")
 			(zone_connect 2)
 			(thermal_bridge_angle 45)
 			(options
@@ -1393,10 +1408,18 @@
 				)
 			)
 		)
+		(property ki_fp_filters "SolderJumper*Bridged12*")
 		(path "/f0f09334-aeb8-4d56-a656-d68b5fa3bd4f")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2" "3")
+			)
+		)
 		(zone_connect 1)
-		(attr exclude_from_pos_files allow_soldermask_bridges)
+		(attr allow_soldermask_bridges)
 		(net_tie_pad_groups "1,2")
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_poly
@@ -1581,6 +1604,8 @@
 			(size 1 0.5)
 			(layers "F.Cu" "F.Mask")
 			(net "/CLK_GPIO18")
+			(pinfunction "A_1")
+			(pintype "passive")
 			(zone_connect 2)
 			(thermal_bridge_angle 45)
 			(options
@@ -1615,6 +1640,8 @@
 			(size 1 1.5)
 			(layers "F.Cu" "F.Mask")
 			(net "/CLK_PI")
+			(pinfunction "C_2")
+			(pintype "passive")
 			(uuid "ed922222-1339-4034-9b78-c87cb3772541")
 		)
 		(pad "3" smd custom
@@ -1622,6 +1649,8 @@
 			(size 1 0.5)
 			(layers "F.Cu" "F.Mask")
 			(net "/CLK_GPIO25")
+			(pinfunction "B_3")
+			(pintype "passive")
 			(zone_connect 2)
 			(thermal_bridge_angle 45)
 			(options
@@ -1703,21 +1732,17 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "mounting_hardware/mounting_hole"
-			(at 0 0 0)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "810eb8e6-ab85-4264-8cbc-da3f86fb32c6")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
+		(property ki_fp_filters "MountingHole*")
+		(path "/0ca0e702-0f5a-4ca4-bc2a-d39d879b0e4e")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins)
 			)
 		)
-		(path "/0ca0e702-0f5a-4ca4-bc2a-d39d879b0e4e")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
-		(attr exclude_from_pos_files exclude_from_bom)
+		(attr exclude_from_bom)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_circle
 			(center 0 0)
@@ -1811,18 +1836,6 @@
 				)
 			)
 		)
-		(property "KiLib_Generator" "connector/JST"
-			(at 0 0 90)
-			(layer "F.SilkS")
-			(hide yes)
-			(uuid "6f2f9dbb-d488-4fea-b4b5-a9725a748534")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
-		)
 		(property "MPN" "JST B4B-XH-A"
 			(at 0 0 90)
 			(layer "F.SilkS")
@@ -1831,11 +1844,20 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 			)
 		)
+		(property ki_fp_filters "Connector*:*_1x??_*")
 		(path "/c63edcc1-27da-426d-8cf7-c1c7a650177d")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2" "3" "4")
+			)
+		)
 		(attr through_hole)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -2023,6 +2045,8 @@
 			(remove_unused_layers no)
 			(roundrect_rratio 0.147059)
 			(net "GND")
+			(pinfunction "Pin_1_1")
+			(pintype "passive")
 			(uuid "8c77ddb3-9c8b-4534-b17a-0c147d963a69")
 		)
 		(pad "2" thru_hole oval
@@ -2032,6 +2056,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "+5V")
+			(pinfunction "Pin_2_2")
+			(pintype "passive")
 			(uuid "008c483a-f133-4693-a40a-267b9b6ad786")
 		)
 		(pad "3" thru_hole oval
@@ -2041,6 +2067,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/FAN_TACH")
+			(pinfunction "Pin_3_3")
+			(pintype "passive")
 			(uuid "e89392d0-bf44-41bd-b02c-d4cf5383fef9")
 		)
 		(pad "4" thru_hole oval
@@ -2050,6 +2078,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/FAN_PWM")
+			(pinfunction "Pin_4_4")
+			(pintype "passive")
 			(uuid "638b9a2c-dd40-4667-92d7-9b31ebd2ea8f")
 		)
 		(embedded_fonts no)
@@ -2698,9 +2728,10 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "22u/10V X5R"
+		(property "Value" "22u/10V"
 			(at 0 -1.68 180)
 			(layer "B.Fab")
+			(hide yes)
 			(uuid "7926f4d9-e320-471d-bdee-6f3bb9c6d0eb")
 			(effects
 				(font
@@ -2734,19 +2765,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 180)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "55835ab9-4bcf-4662-b9cd-181247350d3a")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "Murata GRM21BR61A226ME44"
 			(at 0 0 180)
 			(layer "B.SilkS")
@@ -2755,12 +2773,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "C_*")
 		(path "/5ebc9e5a-886f-4024-a488-915e9a00177b")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -2823,6 +2850,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "+5V")
+			(pintype "passive")
 			(uuid "299c8be1-a343-4377-a5b5-5c4f797d023b")
 		)
 		(pad "2" smd roundrect
@@ -2831,6 +2859,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "5adc2b85-77c3-4bb9-986c-23bb6251292c")
 		)
 		(embedded_fonts no)
@@ -2865,7 +2894,7 @@
 			)
 		)
 		(property "Value" "SMBJ18CA"
-			(at 0 -3.1 0)
+			(at 8 -0.5 0)
 			(layer "B.Fab")
 			(uuid "15c0771e-8a13-44e1-8150-f276003569ba")
 			(effects
@@ -2904,8 +2933,16 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "TO-???* *_Diode_* *SingleDiode* D_*")
 		(path "/31432a48-1505-4e43-81fc-85a50dd7e181")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -3096,6 +3133,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.1086956522)
 			(net "/VIN_P")
+			(pinfunction "A1_1")
+			(pintype "passive")
 			(uuid "5d1823c9-4bd3-49b5-a4a2-5302b1cf8986")
 		)
 		(pad "2" smd roundrect
@@ -3104,6 +3143,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.1086956522)
 			(net "GND")
+			(pinfunction "A2_2")
+			(pintype "passive")
 			(uuid "3614832c-46cb-45ff-87ea-d7fab1b3f42b")
 		)
 		(embedded_fonts no)
@@ -3138,7 +3179,7 @@
 			)
 		)
 		(property "Value" "3A slow"
-			(at 0 -1.83 0)
+			(at -2 2.2 0)
 			(layer "B.Fab")
 			(uuid "c97727c4-9ede-4efb-9235-080d11d47826")
 			(effects
@@ -3173,19 +3214,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "7e1a5259-11f8-48f9-969c-affdf9dc8cc5")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "Bourns SF-1206S300-2"
 			(at 0 0 0)
 			(layer "B.SilkS")
@@ -3194,12 +3222,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "*Fuse*")
 		(path "/91ee3a0a-9c00-4811-bd29-6a6596cf1d97")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -3262,6 +3299,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.2)
 			(net "/VIN_RAW")
+			(pintype "passive")
 			(uuid "50268d6d-3d8f-4972-9757-f90e61153593")
 		)
 		(pad "2" smd roundrect
@@ -3270,6 +3308,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.2)
 			(net "/VIN_F")
+			(pintype "passive")
 			(uuid "d7f11423-00a4-4d33-b0fd-c6f3e892485a")
 		)
 		(embedded_fonts no)
@@ -3304,7 +3343,7 @@
 			)
 		)
 		(property "Value" "470"
-			(at 0 -1.65 270)
+			(at 3.1 0 270)
 			(layer "B.Fab")
 			(uuid "8e47bb66-b932-4bc6-a8a4-d72fb3700f14")
 			(effects
@@ -3339,21 +3378,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 270)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "83c6cf50-485e-44f7-a25a-11b57d8e6915")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/3c1871d8-3c21-423f-aec5-73e38de16446")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/3c1871d8-3c21-423f-aec5-73e38de16446")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -3416,6 +3450,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/LED_NET")
+			(pintype "passive")
 			(uuid "ef89c94c-8bfb-4cde-8ff9-0edf272d2c6d")
 		)
 		(pad "2" smd roundrect
@@ -3424,6 +3459,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/LED_NET_A")
+			(pintype "passive")
 			(uuid "10a7a142-843e-4cc7-b969-1dc7102d6102")
 		)
 		(embedded_fonts no)
@@ -3457,8 +3493,8 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "33p C0G"
-			(at 0 -1.68 90)
+		(property "Value" "33p"
+			(at 0.55 1.7 90)
 			(layer "B.Fab")
 			(uuid "82d14458-ccf2-4b14-a49c-375fe5fe6c02")
 			(effects
@@ -3493,21 +3529,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 90)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "c5d7207f-34e5-434a-a039-415b692c09c2")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "C_*")
+		(path "/a0363c81-4e39-4c28-a8eb-5bcbd3563d53")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/a0363c81-4e39-4c28-a8eb-5bcbd3563d53")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -3570,6 +3601,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/CS_PI")
+			(pintype "passive")
 			(uuid "bc8cc92c-82d3-4f31-8beb-3dcfeb8daa78")
 		)
 		(pad "2" smd roundrect
@@ -3578,6 +3610,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "e23c6e21-6606-4c0d-9109-dfb7d28f18c9")
 		)
 		(embedded_fonts no)
@@ -3611,8 +3644,8 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "33p C0G"
-			(at 0 -1.68 90)
+		(property "Value" "33p"
+			(at 0.35 1.7 90)
 			(layer "B.Fab")
 			(uuid "1e1d0ab5-9550-4b19-acbb-345d90a792e5")
 			(effects
@@ -3647,21 +3680,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 90)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "b73552c1-1bf7-4919-93a9-053daa6eada6")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "C_*")
+		(path "/00cf2185-db56-4de1-b897-fc95fcb07204")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/00cf2185-db56-4de1-b897-fc95fcb07204")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -3724,6 +3752,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/CLK_PI")
+			(pintype "passive")
 			(uuid "1c42a6f6-c0e4-4016-b650-304601ffd82b")
 		)
 		(pad "2" smd roundrect
@@ -3732,6 +3761,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "07567f00-8d6e-4e45-9e43-2c8a163adc2b")
 		)
 		(embedded_fonts no)
@@ -3765,8 +3795,8 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "47p C0G"
-			(at 0 -1.68 90)
+		(property "Value" "47p"
+			(at 3.05 0 270)
 			(layer "B.Fab")
 			(uuid "97bc48e2-cdaf-4ac0-acd9-af011ab01960")
 			(effects
@@ -3801,21 +3831,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 90)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "4884142d-105a-4e63-878f-02915f908514")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "C_*")
+		(path "/9bc46232-ff20-4bfa-b8a8-506568a9b3b3")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/9bc46232-ff20-4bfa-b8a8-506568a9b3b3")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -3878,6 +3903,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/ACC_DATA2")
+			(pintype "passive")
 			(uuid "d2e6078b-c013-4abf-8325-cf224d0cc03d")
 		)
 		(pad "2" smd roundrect
@@ -3886,6 +3912,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "b0ad798e-eeae-4589-8e36-7a4d4b802b94")
 		)
 		(embedded_fonts no)
@@ -3955,21 +3982,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 90)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "c5620e56-933c-43ab-9c2d-dcd302b24eb3")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/25d74bda-a554-436d-bb8c-937c81826f96")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/25d74bda-a554-436d-bb8c-937c81826f96")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -4032,6 +4054,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/FAN_TACH")
+			(pintype "passive")
 			(uuid "ad214eba-2f3a-43ec-bcfc-bf61c3b623d3")
 		)
 		(pad "2" smd roundrect
@@ -4040,6 +4063,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/FAN_TACH_PI")
+			(pintype "passive")
 			(uuid "764e4fbb-0db1-4e4a-83c3-525848c5a4fc")
 		)
 		(embedded_fonts no)
@@ -4074,7 +4098,7 @@
 			)
 		)
 		(property "Value" "2N7002"
-			(at 0 -2.4 90)
+			(at 0 -4.8 180)
 			(layer "B.Fab")
 			(uuid "18ed0e6e-f63c-4f44-9260-9f650e45a720")
 			(effects
@@ -4109,19 +4133,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "package/gullwing"
-			(at 0 0 90)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "bef33685-da90-4e38-ae33-e073fba34749")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "2N7002"
 			(at 0 0 90)
 			(layer "B.SilkS")
@@ -4130,12 +4141,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "SOT?23*")
 		(path "/f18b27c6-ce48-4170-bb10-55e779b61ce3")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "3" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -4410,6 +4430,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/FAN_G")
+			(pinfunction "G_1")
+			(pintype "input")
 			(uuid "7698343a-d542-46cb-9005-e2ef41848809")
 		)
 		(pad "2" smd roundrect
@@ -4418,6 +4440,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pinfunction "S_2")
+			(pintype "passive")
 			(uuid "f45c5f8e-9c6d-4d45-955f-663d4e59a47b")
 		)
 		(pad "3" smd roundrect
@@ -4426,6 +4450,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/FAN_PWM")
+			(pinfunction "D_3")
+			(pintype "passive")
 			(uuid "3bebb2ef-a251-46c8-9825-300c469175e7")
 		)
 		(embedded_fonts no)
@@ -4461,6 +4487,7 @@
 		(property "Value" "Mentor 1296.1004"
 			(at 4 -3.6 0)
 			(layer "B.Fab")
+			(hide yes)
 			(uuid "3f094ef8-b492-4f96-a1e0-dd66c282e361")
 			(effects
 				(font
@@ -4502,12 +4529,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "MountingHole*")
 		(path "/78cb25af-b390-4fe0-bc8f-e47ab9fa5fe5")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins)
+			)
+		)
 		(attr through_hole)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -4606,7 +4642,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "ferriet 0805"
+		(property "Value" "ferriet"
 			(at 0 -1.55 0)
 			(layer "B.Fab")
 			(uuid "0e1ea7bb-c3e0-40d9-88d8-e32783382b7d")
@@ -4642,19 +4678,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "4e4e60f2-227e-497a-b4c0-b9bbebaacbe8")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "0805 ferriet, bv. Murata BLM21BD102SN1 (1k@100MHz)"
 			(at 0 0 0)
 			(layer "B.SilkS")
@@ -4663,12 +4686,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "Inductor_* L_* *Ferrite*")
 		(path "/51603397-68ac-4ddf-81bf-5a97d54b89bc")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -4731,6 +4763,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/ACC_DATA2")
+			(pintype "passive")
 			(uuid "28717ec1-f0fb-4ff6-8807-3cd7db34f7c5")
 		)
 		(pad "2" smd roundrect
@@ -4739,6 +4772,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/DATA2_F")
+			(pintype "passive")
 			(uuid "aa38c83b-eed5-475a-bffb-ff825b328835")
 		)
 		(embedded_fonts no)
@@ -4772,7 +4806,7 @@
 			)
 		)
 		(property "Value" "4.7u"
-			(at 0 -6.2 0)
+			(at 0 0 0)
 			(layer "B.Fab")
 			(uuid "d9672041-6a8c-4771-a135-2d4f3e4e8e7e")
 			(effects
@@ -4815,12 +4849,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "Choke_* *Coil* Inductor_* L_*")
 		(path "/3c388024-6db3-4a18-a433-6d33f2f7c13b")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -4883,6 +4926,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.1)
 			(net "/SW")
+			(pinfunction "1_1")
+			(pintype "passive")
 			(uuid "f4789d52-d84b-4a13-992a-622e0aaad320")
 		)
 		(pad "2" smd roundrect
@@ -4891,6 +4936,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.1)
 			(net "+5V")
+			(pinfunction "2_2")
+			(pintype "passive")
 			(uuid "accf68c4-07b1-4a11-9175-b262daf78bad")
 		)
 		(embedded_fonts no)
@@ -4925,7 +4972,7 @@
 			)
 		)
 		(property "Value" "12V"
-			(at 0 -2.1 180)
+			(at -4.5 0.1 180)
 			(layer "B.Fab")
 			(uuid "9fb95260-a445-4c47-ab2c-147fe1e84f65")
 			(effects
@@ -4972,12 +5019,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "TO-???* *_Diode_* *SingleDiode* D_*")
 		(path "/30db11ef-65b3-4be5-9736-7d02a58916b6")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -5178,6 +5234,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/VIN_P")
+			(pinfunction "K_1")
+			(pintype "passive")
 			(uuid "683e2d2f-495c-45b4-98ed-af971fc4a65c")
 		)
 		(pad "2" smd roundrect
@@ -5186,6 +5244,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/GATE")
+			(pinfunction "A_2")
+			(pintype "passive")
 			(uuid "444ab7c9-ee87-41a2-8ac0-099ccc6cf175")
 		)
 		(embedded_fonts no)
@@ -5255,21 +5315,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "98b03304-3e7b-4baf-92e1-97f81efcb145")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/3f57f1d4-8d71-48b6-a45c-50b2ef6bcbdf")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/3f57f1d4-8d71-48b6-a45c-50b2ef6bcbdf")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -5332,6 +5387,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/CLK_F")
+			(pintype "passive")
 			(uuid "432997c6-1d03-4508-a0b7-0df2c347d0cb")
 		)
 		(pad "2" smd roundrect
@@ -5340,6 +5396,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/CLK_PI")
+			(pintype "passive")
 			(uuid "9a90f46d-eea1-45dd-8caa-6c955c2db833")
 		)
 		(embedded_fonts no)
@@ -5374,7 +5431,7 @@
 			)
 		)
 		(property "Value" "150k"
-			(at 0 -1.65 180)
+			(at 3.5 0 180)
 			(layer "B.Fab")
 			(uuid "67e7c10d-a5f6-4c39-8203-e1d0bbcbb7a4")
 			(effects
@@ -5409,21 +5466,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 180)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "b933d5a2-962e-4a84-a5e2-7989a9208603")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/663d6c7b-3621-4405-9ab7-cfa855c8b06e")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/663d6c7b-3621-4405-9ab7-cfa855c8b06e")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -5486,6 +5538,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/RT")
+			(pintype "passive")
 			(uuid "b2e7f8b1-7223-40c3-a430-3cfc6a5fb8d2")
 		)
 		(pad "2" smd roundrect
@@ -5494,6 +5547,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "GND")
+			(pintype "passive")
 			(uuid "f39c51c7-1a73-48f7-9e86-78ad81670714")
 		)
 		(embedded_fonts no)
@@ -5527,7 +5581,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "ferriet 0805"
+		(property "Value" "ferriet"
 			(at 0 -1.55 0)
 			(layer "B.Fab")
 			(uuid "e0069120-1292-44da-9a9d-b3c649d44ba4")
@@ -5563,19 +5617,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "af8d3e83-8ebf-4d19-841c-b38829d8c17d")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "0805 ferriet, bv. Murata BLM21BD102SN1 (1k@100MHz)"
 			(at 0 0 0)
 			(layer "B.SilkS")
@@ -5584,12 +5625,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "Inductor_* L_* *Ferrite*")
 		(path "/b4cd48bb-0e5c-4809-9210-75710f2b6f94")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -5652,6 +5702,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/ACC_CS")
+			(pintype "passive")
 			(uuid "12104484-c56c-46d6-a355-ba9695911829")
 		)
 		(pad "2" smd roundrect
@@ -5660,6 +5711,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/CS_F")
+			(pintype "passive")
 			(uuid "c3243260-57b8-42b0-8696-6eee1f0f6a36")
 		)
 		(embedded_fonts no)
@@ -5729,21 +5781,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 90)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "262a7bd6-21db-43e7-a353-1c7a0dba460e")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/29c57c9a-2116-4ecc-927e-1add2c6821f0")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/29c57c9a-2116-4ecc-927e-1add2c6821f0")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -5806,6 +5853,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/FAN_PWM_PI")
+			(pintype "passive")
 			(uuid "d81a59f3-2149-4e74-a201-856b31bc6b02")
 		)
 		(pad "2" smd roundrect
@@ -5814,6 +5862,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/FAN_G")
+			(pintype "passive")
 			(uuid "91f9b7e8-c3fb-49e8-a6e4-4ad1d1a02bff")
 		)
 		(embedded_fonts no)
@@ -5848,7 +5897,7 @@
 			)
 		)
 		(property "Value" "470"
-			(at 0 -1.65 270)
+			(at 3.1 0 270)
 			(layer "B.Fab")
 			(uuid "fc43e477-b6c6-4497-be0e-e65c849b17f1")
 			(effects
@@ -5883,21 +5932,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 270)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "81de6818-78f4-44c0-90b4-47ad7462c07c")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/78466c58-1b43-493c-97fc-dcade68d10f5")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/78466c58-1b43-493c-97fc-dcade68d10f5")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -5960,6 +6004,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/LED_BT")
+			(pintype "passive")
 			(uuid "ca780603-b624-475b-8d62-918d05c8f321")
 		)
 		(pad "2" smd roundrect
@@ -5968,6 +6013,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/LED_BT_A")
+			(pintype "passive")
 			(uuid "5783a6f6-b8fc-48b4-9ad3-82b46ce3823c")
 		)
 		(embedded_fonts no)
@@ -6002,7 +6048,7 @@
 			)
 		)
 		(property "Value" "TPS54340DDA"
-			(at 0 -3.5 0)
+			(at -2.5 -8 90)
 			(layer "B.Fab")
 			(uuid "2267597c-fd42-492e-9113-99152d216820")
 			(effects
@@ -6049,12 +6095,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "TI*SO*PowerPAD*ThermalVias*")
 		(path "/9fc58a6b-28b0-471b-9a9d-f74a32af545d")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "2" "4" "3" "7" "9" "1" "8" "6" "5")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -6208,6 +6263,8 @@
 			(size 1.55 0.6)
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(net "/BOOT")
+			(pinfunction "BOOT_1")
+			(pintype "input")
 			(uuid "264a04b0-6b1d-400e-93a9-0ef5039580a4")
 		)
 		(pad "2" smd rect
@@ -6215,6 +6272,8 @@
 			(size 1.55 0.6)
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(net "/VIN")
+			(pinfunction "VIN_2")
+			(pintype "power_in")
 			(uuid "a827eb37-b3d8-485a-81c8-df5153c112df")
 		)
 		(pad "3" smd rect
@@ -6222,6 +6281,8 @@
 			(size 1.55 0.6)
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(net "/EN")
+			(pinfunction "EN_3")
+			(pintype "input")
 			(uuid "32cd71de-8b07-4eb6-9de7-45567cc10467")
 		)
 		(pad "4" smd rect
@@ -6229,6 +6290,8 @@
 			(size 1.55 0.6)
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(net "/RT")
+			(pinfunction "RT/CLK_4")
+			(pintype "input")
 			(uuid "85ac5b77-8615-486a-91a4-5b0bc821a365")
 		)
 		(pad "5" smd rect
@@ -6236,6 +6299,8 @@
 			(size 1.55 0.6)
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(net "/FB")
+			(pinfunction "FB_5")
+			(pintype "input")
 			(uuid "78b942ef-bd6d-4d40-8b81-726499a17268")
 		)
 		(pad "6" smd rect
@@ -6243,6 +6308,8 @@
 			(size 1.55 0.6)
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(net "/COMP")
+			(pinfunction "COMP_6")
+			(pintype "passive")
 			(uuid "dda44f10-2611-40e4-ae5a-8ac36b0ac267")
 		)
 		(pad "7" smd rect
@@ -6250,6 +6317,8 @@
 			(size 1.55 0.6)
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(net "GND")
+			(pinfunction "GND_7")
+			(pintype "power_in")
 			(uuid "6bc08c74-0cad-4c02-8d80-248bd9e4a71b")
 		)
 		(pad "8" smd rect
@@ -6257,6 +6326,8 @@
 			(size 1.55 0.6)
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(net "/SW")
+			(pinfunction "SW_8")
+			(pintype "output")
 			(uuid "36ec81e0-b62d-4d16-ae20-68e2e9c30f25")
 		)
 		(pad "9" thru_hole circle
@@ -6266,6 +6337,8 @@
 			(layers "*.Cu")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "GNDPAD_9")
+			(pintype "power_in")
 			(uuid "d09385ef-009d-44b8-8a38-c8ec0c5f6c79")
 		)
 		(pad "9" thru_hole circle
@@ -6275,6 +6348,8 @@
 			(layers "*.Cu")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "GNDPAD_9")
+			(pintype "power_in")
 			(uuid "4a311b85-9dce-4cb6-aebf-ad0129ba6949")
 		)
 		(pad "9" thru_hole circle
@@ -6284,6 +6359,8 @@
 			(layers "*.Cu")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "GNDPAD_9")
+			(pintype "power_in")
 			(uuid "9d471cea-5dcd-431c-a9bc-bd18050cf4ea")
 		)
 		(pad "9" thru_hole circle
@@ -6293,6 +6370,8 @@
 			(layers "*.Cu")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "GNDPAD_9")
+			(pintype "power_in")
 			(uuid "8f7e1f26-4a30-484f-8766-27ca2944fdcb")
 		)
 		(pad "9" smd rect
@@ -6300,6 +6379,8 @@
 			(size 2.95 4.9)
 			(layers "F.Cu")
 			(net "GND")
+			(pinfunction "GNDPAD_9")
+			(pintype "power_in")
 			(uuid "ff4394c0-22a0-4a94-9532-e70ba50754c0")
 		)
 		(pad "9" smd rect
@@ -6307,6 +6388,8 @@
 			(size 2.95 4.9)
 			(layers "B.Cu")
 			(net "GND")
+			(pinfunction "GNDPAD_9")
+			(pintype "power_in")
 			(uuid "c6697c25-a3bf-4d8a-ad4f-c39cbeff31c8")
 		)
 		(pad "9" thru_hole circle
@@ -6316,6 +6399,8 @@
 			(layers "*.Cu")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "GNDPAD_9")
+			(pintype "power_in")
 			(uuid "9c515ce5-876a-4d71-a249-1141c5a5d0a6")
 		)
 		(pad "9" thru_hole circle
@@ -6325,6 +6410,8 @@
 			(layers "*.Cu")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "GNDPAD_9")
+			(pintype "power_in")
 			(uuid "c19c3a33-87b7-4930-a9b1-9564427d87c2")
 		)
 		(pad "9" thru_hole circle
@@ -6334,6 +6421,8 @@
 			(layers "*.Cu")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "GNDPAD_9")
+			(pintype "power_in")
 			(uuid "81bb6eb3-1042-4dd4-bb08-23ccdc6d6f5b")
 		)
 		(pad "9" thru_hole circle
@@ -6343,6 +6432,8 @@
 			(layers "*.Cu")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "GNDPAD_9")
+			(pintype "power_in")
 			(uuid "bcd47120-44c3-45f6-8a3d-bb9fe2b2c271")
 		)
 		(embedded_fonts no)
@@ -6412,21 +6503,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "c79eccb3-0c21-4b33-b747-aaddecb78840")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "C_*")
+		(path "/38b024c9-dc6a-4340-99b5-15864d49919d")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/38b024c9-dc6a-4340-99b5-15864d49919d")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -6489,6 +6575,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/COMP")
+			(pintype "passive")
 			(uuid "4567d8e9-9063-47fa-8365-538a9a6538a2")
 		)
 		(pad "2" smd roundrect
@@ -6497,6 +6584,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "8d4f7cc2-544a-4d07-ad7b-db6244a7062b")
 		)
 		(embedded_fonts no)
@@ -6566,21 +6654,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 90)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "4cf165e1-a80e-4912-a95b-d1ef03328fad")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/c3eb367c-b765-4db5-a4f7-86cb22cbc136")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/c3eb367c-b765-4db5-a4f7-86cb22cbc136")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -6643,6 +6726,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/VIN")
+			(pintype "passive")
 			(uuid "32d0e643-702f-4eeb-a815-658dd1cc675b")
 		)
 		(pad "2" smd roundrect
@@ -6651,6 +6735,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/EN")
+			(pintype "passive")
 			(uuid "fe694c40-dcff-4e65-b719-ff6a443f2a9a")
 		)
 		(embedded_fonts no)
@@ -6684,7 +6769,7 @@
 			)
 		)
 		(property "Value" "groen BT"
-			(at 0 -2.2 0)
+			(at 0.02 -4.9 90)
 			(layer "B.Fab")
 			(uuid "15731762-1b7c-4d91-9fe0-b3f844d2d78e")
 			(effects
@@ -6719,8 +6804,16 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "LED* LED_SMD:* LED_THT:*")
 		(path "/c6ae59f5-cce1-4cbe-9b3f-b3ec4df7228c")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_rect
@@ -6761,6 +6854,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.15)
 			(net "GND")
+			(pinfunction "K_1")
+			(pintype "passive")
 			(uuid "1cd9a32a-f5d0-4a39-b70a-b14eb5fb2db4")
 		)
 		(pad "2" smd roundrect
@@ -6769,6 +6864,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.15)
 			(net "/LED_BT_A")
+			(pinfunction "A_2")
+			(pintype "passive")
 			(uuid "5023590b-3f6c-4f59-9d4f-6e6707b57376")
 		)
 		(embedded_fonts no)
@@ -6838,19 +6935,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "package/gullwing"
-			(at 0 0 180)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "74d98962-3f43-4f6b-ae20-b1d355e0f8b9")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "Diodes DMP3099L-7"
 			(at 0 0 180)
 			(layer "B.SilkS")
@@ -6859,12 +6943,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "SOT?23*")
 		(path "/0d7e0e98-772d-4bf9-b31a-749c0feff159")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "3" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -7139,6 +7232,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/GATE")
+			(pinfunction "G_1")
+			(pintype "input")
 			(uuid "1d70a6bc-09d0-41a5-9736-2592fe592d0f")
 		)
 		(pad "2" smd roundrect
@@ -7147,6 +7242,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/VIN_P")
+			(pinfunction "S_2")
+			(pintype "passive")
 			(uuid "e6409f38-095a-4ef2-89f2-54548ec67d15")
 		)
 		(pad "3" smd roundrect
@@ -7155,6 +7252,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/VIN_F")
+			(pinfunction "D_3")
+			(pintype "passive")
 			(uuid "80041156-7d45-498c-9354-1673f7afea6b")
 		)
 		(embedded_fonts no)
@@ -7189,7 +7288,7 @@
 			)
 		)
 		(property "Value" "DNP (Cff)"
-			(at 0 -1.68 0)
+			(at 2.04 -1.68 0)
 			(layer "B.Fab")
 			(uuid "e183e6a7-4cf6-4e1e-a0b9-25d1641ecc09")
 			(effects
@@ -7224,22 +7323,17 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "2ce81585-1cce-4c9c-a590-e0be18dcf06a")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "C_*")
+		(path "/200471c5-5ce2-49bd-987a-f2e4bef5c7ba")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/200471c5-5ce2-49bd-987a-f2e4bef5c7ba")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
-		(attr smd exclude_from_pos_files dnp)
+		(attr smd dnp)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
 			(start -0.261252 0.735)
@@ -7301,6 +7395,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "+5V")
+			(pintype "passive")
 			(uuid "92657b33-55c1-4898-be12-aef16fe926b6")
 		)
 		(pad "2" smd roundrect
@@ -7309,6 +7404,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/FB")
+			(pintype "passive")
 			(uuid "2c037ca7-78db-4f23-9fe6-09122895f8b7")
 		)
 		(embedded_fonts no)
@@ -7342,7 +7438,7 @@
 			)
 		)
 		(property "Value" "groen SCOPE"
-			(at 0 -2.2 0)
+			(at -1.4 3.1 90)
 			(layer "B.Fab")
 			(uuid "b0cbf4f9-6167-4e97-9d16-9d9dae7e7d62")
 			(effects
@@ -7377,8 +7473,16 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "LED* LED_SMD:* LED_THT:*")
 		(path "/409e4c1c-35f4-4bf1-a6a6-f298d08c1a99")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_rect
@@ -7419,6 +7523,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.15)
 			(net "GND")
+			(pinfunction "K_1")
+			(pintype "passive")
 			(uuid "6e02a81b-26a6-49d8-ac8d-76aadfb43d2b")
 		)
 		(pad "2" smd roundrect
@@ -7427,6 +7533,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.15)
 			(net "/LED_SCOPE_A")
+			(pinfunction "A_2")
+			(pintype "passive")
 			(uuid "172f9b8f-5726-4fd8-9c50-6e6645da61d8")
 		)
 		(embedded_fonts no)
@@ -7460,7 +7568,7 @@
 			)
 		)
 		(property "Value" "groen PWR"
-			(at 0 -2.2 0)
+			(at -2.36 -0.4 90)
 			(layer "B.Fab")
 			(uuid "0273561a-280b-49f1-b1df-2810d7e14cb2")
 			(effects
@@ -7495,8 +7603,16 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "LED* LED_SMD:* LED_THT:*")
 		(path "/7c85e00a-6334-4cec-872b-141818141e90")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_rect
@@ -7537,6 +7653,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.15)
 			(net "GND")
+			(pinfunction "K_1")
+			(pintype "passive")
 			(uuid "83eca626-35aa-450f-b800-3c8d23866265")
 		)
 		(pad "2" smd roundrect
@@ -7545,6 +7663,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.15)
 			(net "/LED_A")
+			(pinfunction "A_2")
+			(pintype "passive")
 			(uuid "e521abe1-920e-4dae-9c9c-0e3c38e002c8")
 		)
 		(embedded_fonts no)
@@ -7579,7 +7699,7 @@
 			)
 		)
 		(property "Value" "470"
-			(at 0 -1.65 0)
+			(at 0 1.5 0)
 			(layer "B.Fab")
 			(uuid "9a6f8f41-8414-4640-81e4-c5874d252441")
 			(effects
@@ -7614,21 +7734,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "294c959f-677f-42f4-953f-73323e1d2bb6")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/fe5591f7-445e-43ae-933e-1c630c0d1d82")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/fe5591f7-445e-43ae-933e-1c630c0d1d82")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -7691,6 +7806,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/DATA2_F")
+			(pintype "passive")
 			(uuid "b3d78040-74d9-4938-8cf1-fca31174eaee")
 		)
 		(pad "2" smd roundrect
@@ -7699,6 +7815,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/DATA2_PI")
+			(pintype "passive")
 			(uuid "7f960965-d220-49f5-93a2-d83f6049a34c")
 		)
 		(embedded_fonts no)
@@ -7733,7 +7850,7 @@
 			)
 		)
 		(property "Value" "470"
-			(at 0 -1.65 270)
+			(at 3.1 0 270)
 			(layer "B.Fab")
 			(uuid "7f35a7ae-7e95-4ec5-9ee7-7d59a4d42165")
 			(effects
@@ -7768,21 +7885,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 270)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "01612bdb-5ea1-437f-88c8-56fc9c2dad21")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/f94803e1-8dc5-4dee-b911-538add6a9b9d")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/f94803e1-8dc5-4dee-b911-538add6a9b9d")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -7845,6 +7957,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/LED_SCOPE")
+			(pintype "passive")
 			(uuid "1aefc4d3-fd23-4aa5-807b-e36171a868c9")
 		)
 		(pad "2" smd roundrect
@@ -7853,6 +7966,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/LED_SCOPE_A")
+			(pintype "passive")
 			(uuid "d94f853c-b852-4c7f-b2d5-b124e714887b")
 		)
 		(embedded_fonts no)
@@ -7887,7 +8001,7 @@
 			)
 		)
 		(property "Value" "470"
-			(at 0 -1.65 0)
+			(at 0 2 0)
 			(layer "B.Fab")
 			(uuid "7684e6b9-607c-4caf-84ef-43b7de8b6e00")
 			(effects
@@ -7922,21 +8036,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "500094a7-ab23-44ea-b47a-45920286a7f4")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/cccc4353-687e-4895-bdcd-799050ec0673")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/cccc4353-687e-4895-bdcd-799050ec0673")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -7999,6 +8108,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/CS_F")
+			(pintype "passive")
 			(uuid "d6081fd7-a47c-4865-9fcf-c33b715cfc68")
 		)
 		(pad "2" smd roundrect
@@ -8007,6 +8117,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/CS_PI")
+			(pintype "passive")
 			(uuid "9d7c29ec-6ab6-43b4-8937-87fc6621b309")
 		)
 		(embedded_fonts no)
@@ -8040,9 +8151,10 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "22u/10V X5R"
+		(property "Value" "22u/10V"
 			(at 0 -1.68 180)
 			(layer "B.Fab")
+			(hide yes)
 			(uuid "35606f13-e7cf-4245-b022-c8f5681bc58a")
 			(effects
 				(font
@@ -8076,19 +8188,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 180)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "da0dee29-d9d3-421e-8c66-af324123206b")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "Murata GRM21BR61A226ME44"
 			(at 0 0 180)
 			(layer "B.SilkS")
@@ -8097,12 +8196,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "C_*")
 		(path "/66e1439d-f69e-4290-aeaa-a928c1446dac")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -8165,6 +8273,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "+5V")
+			(pintype "passive")
 			(uuid "7ec8b2a2-058b-4bde-be8a-676d6e0f175d")
 		)
 		(pad "2" smd roundrect
@@ -8173,6 +8282,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "f351e55c-98e4-4ac7-94c3-0d5b284a6e05")
 		)
 		(embedded_fonts no)
@@ -8206,7 +8316,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "ferriet 0805"
+		(property "Value" "ferriet"
 			(at 0 -1.55 0)
 			(layer "B.Fab")
 			(uuid "c4d055c6-f33c-4d3d-8f75-dc75cad2e2ee")
@@ -8242,19 +8352,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "0ddea67d-b32b-4b90-98b5-7f41918c1e3f")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "0805 ferriet, bv. Murata BLM21BD102SN1 (1k@100MHz)"
 			(at 0 0 0)
 			(layer "B.SilkS")
@@ -8263,12 +8360,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "Inductor_* L_* *Ferrite*")
 		(path "/9c8b6259-ce00-4909-b6a2-85329812e06a")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -8331,6 +8437,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/ACC_CLK")
+			(pintype "passive")
 			(uuid "2ad28333-eb3d-480b-af4c-4cdec478d118")
 		)
 		(pad "2" smd roundrect
@@ -8339,6 +8446,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/CLK_F")
+			(pintype "passive")
 			(uuid "06b34005-51eb-4cc8-9b87-cfc8359fc5d5")
 		)
 		(embedded_fonts no)
@@ -8372,8 +8480,8 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "47p C0G"
-			(at 0 -1.68 90)
+		(property "Value" "47p"
+			(at -3.15 0 90)
 			(layer "B.Fab")
 			(uuid "072e2c44-3821-4f2e-b59e-53665de12a84")
 			(effects
@@ -8408,21 +8516,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 90)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "ed69edf2-a538-44a7-831f-23c5aa54b2cd")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "C_*")
+		(path "/d8e11ebc-0b69-4909-b2f3-91942f04ebe6")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/d8e11ebc-0b69-4909-b2f3-91942f04ebe6")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -8485,6 +8588,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/ACC_CLK")
+			(pintype "passive")
 			(uuid "493c717f-b8dd-4d76-93a9-39da35e99382")
 		)
 		(pad "2" smd roundrect
@@ -8493,6 +8597,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "77841a3d-e89a-4738-8cfc-430701bb499e")
 		)
 		(embedded_fonts no)
@@ -8563,19 +8668,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "connector/pin_header_socket"
-			(at 0 0 90)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "26a89a93-fd9d-4c35-a1b9-fc7a595dd4bd")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "Samtec SSW-120-01-T-D (of 2x20 female header 8.5 mm)"
 			(at 0 0 90)
 			(layer "B.SilkS")
@@ -8584,12 +8676,24 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "Connector*:*_2x??_*")
 		(path "/1676472b-b3b5-4068-8ff3-a0f842bdd886")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "3" "5" "7" "9" "11" "13" "15" "17" "19" "21" "23" "25" "27"
+					"29" "31" "33" "35" "37" "39" "2" "4" "6" "8" "10" "12" "14" "16" "18"
+					"20" "22" "24" "26" "28" "30" "32" "34" "36" "38" "40"
+				)
+			)
+		)
 		(attr through_hole)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -8781,6 +8885,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_1-Pad1)")
+			(pinfunction "Pin_1_1")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "d8c050c8-c0ca-4d42-8f28-ce10dcf42b76")
 		)
@@ -8791,6 +8897,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "+5V")
+			(pinfunction "Pin_2_2")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "4fecfa22-b3a2-4788-bfaf-b2fbfc757cb2")
 		)
@@ -8801,6 +8909,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_3-Pad3)")
+			(pinfunction "Pin_3_3")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "4444b1dc-a988-4e84-82ff-be311e403d87")
 		)
@@ -8811,6 +8921,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "+5V")
+			(pinfunction "Pin_4_4")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "77a4b017-080b-448f-9f54-aa4fe655021c")
 		)
@@ -8821,6 +8933,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_5-Pad5)")
+			(pinfunction "Pin_5_5")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "73f65b47-bfa8-4b0a-bb03-f3b71099e1dd")
 		)
@@ -8831,6 +8945,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "Pin_6_6")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "57200dd7-ccf5-4cab-97fb-8b8dcaf4cb58")
 		)
@@ -8841,6 +8957,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_7-Pad7)")
+			(pinfunction "Pin_7_7")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "d9a56388-6a30-42f5-aed4-feefc4ccc32a")
 		)
@@ -8851,6 +8969,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_8-Pad8)")
+			(pinfunction "Pin_8_8")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "3591622c-ee65-473b-a54b-26b41d1bfff1")
 		)
@@ -8861,6 +8981,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "Pin_9_9")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "dd821ce5-fbee-4334-9120-1eb67ce46912")
 		)
@@ -8871,6 +8993,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_10-Pad10)")
+			(pinfunction "Pin_10_10")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "b681b49f-b2e1-4b56-89b3-63b11f466d58")
 		)
@@ -8881,6 +9005,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/LED_BT")
+			(pinfunction "Pin_11_11")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "06a9b4ac-d651-4398-9343-29b2a49b1692")
 		)
@@ -8891,6 +9017,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/CLK_GPIO18")
+			(pinfunction "Pin_12_12")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "fa6315ca-70eb-4d4a-94ea-d4a290dec34e")
 		)
@@ -8901,6 +9029,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/LED_NET")
+			(pinfunction "Pin_13_13")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "95b7b1f2-0f4f-4611-b78f-a12ec6ecc688")
 		)
@@ -8911,6 +9041,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "Pin_14_14")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "75d9e0e2-9823-4399-b07f-8c700f537981")
 		)
@@ -8921,6 +9053,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/LED_SCOPE")
+			(pinfunction "Pin_15_15")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "8eec4860-568a-49fa-8d00-55e0ebeadf2d")
 		)
@@ -8931,6 +9065,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/DATA_GPIO23")
+			(pinfunction "Pin_16_16")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "dfe84b25-f248-4080-8873-fa762c4be1f9")
 		)
@@ -8941,6 +9077,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_17-Pad17)")
+			(pinfunction "Pin_17_17")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "31951813-953c-4797-b58a-869df34f4c1c")
 		)
@@ -8951,6 +9089,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/CS_GPIO24")
+			(pinfunction "Pin_18_18")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "60cc8f4a-8932-402d-afbc-e63ecdebdf6a")
 		)
@@ -8961,6 +9101,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_19-Pad19)")
+			(pinfunction "Pin_19_19")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "200b1717-3464-46c8-a060-16eef58a426d")
 		)
@@ -8971,6 +9113,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "Pin_20_20")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "735ad442-f1da-4995-86c0-97aa8194b3c5")
 		)
@@ -8981,6 +9125,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_21-Pad21)")
+			(pinfunction "Pin_21_21")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "3c875ad7-43dd-4a09-a214-12ccc4cb15b2")
 		)
@@ -8991,6 +9137,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/CLK_GPIO25")
+			(pinfunction "Pin_22_22")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "10ff585e-eeca-4690-872c-c7744278a71d")
 		)
@@ -9001,6 +9149,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_23-Pad23)")
+			(pinfunction "Pin_23_23")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "6d85eeb9-ec1b-4848-b679-00b825b854bf")
 		)
@@ -9011,6 +9161,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_24-Pad24)")
+			(pinfunction "Pin_24_24")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "4f2a7291-e091-4bfb-8b50-65da4161d1ce")
 		)
@@ -9021,6 +9173,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "Pin_25_25")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "162a1b2d-26b3-45c6-a5b2-15d0d6e0fcef")
 		)
@@ -9031,6 +9185,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_26-Pad26)")
+			(pinfunction "Pin_26_26")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "bfe82c81-d6c2-429c-9aec-1547e919c208")
 		)
@@ -9041,6 +9197,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_27-Pad27)")
+			(pinfunction "Pin_27_27")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "932dcb6e-59bb-4db0-9a58-99d1fa4f7861")
 		)
@@ -9051,6 +9209,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_28-Pad28)")
+			(pinfunction "Pin_28_28")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "70c8fd5e-1203-4341-a24a-03247d8173c3")
 		)
@@ -9061,6 +9221,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_29-Pad29)")
+			(pinfunction "Pin_29_29")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "4d603412-fa6d-4f09-9751-5a5e1f12bb48")
 		)
@@ -9071,6 +9233,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "Pin_30_30")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "919c2732-88e2-40cc-b74d-76d9a36deb9c")
 		)
@@ -9081,6 +9245,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/FAN_TACH_PI")
+			(pinfunction "Pin_31_31")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "d60741a5-7daf-4bc1-a8d5-bc0d26bc3c5d")
 		)
@@ -9091,6 +9257,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_32-Pad32)")
+			(pinfunction "Pin_32_32")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "141546f4-6029-4adc-a81a-74fc53d4fa5c")
 		)
@@ -9101,6 +9269,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/FAN_PWM_PI")
+			(pinfunction "Pin_33_33")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "25bdf604-fdd9-4586-a9b3-07625a03d878")
 		)
@@ -9111,6 +9281,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "Pin_34_34")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "7dd7c772-424b-4a31-8c17-8b4b87bbcda5")
 		)
@@ -9121,6 +9293,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_35-Pad35)")
+			(pinfunction "Pin_35_35")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "11dc736b-1999-406c-bdb9-013a8a677ab7")
 		)
@@ -9131,6 +9305,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_36-Pad36)")
+			(pinfunction "Pin_36_36")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "41ec1e1a-8e3d-4768-9180-2216055a2cea")
 		)
@@ -9141,6 +9317,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_37-Pad37)")
+			(pinfunction "Pin_37_37")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "23f992a9-9a47-441b-a556-318db96f7f4a")
 		)
@@ -9151,6 +9329,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/DATA_GPIO20")
+			(pinfunction "Pin_38_38")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "9d35fca5-95b7-4deb-8c38-97d871e6b751")
 		)
@@ -9161,6 +9341,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "Pin_39_39")
+			(pintype "passive")
 			(zone_connect 2)
 			(uuid "2ff4dfe0-12f4-4be6-9c55-61c32191ec55")
 		)
@@ -9171,6 +9353,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J1-Pin_40-Pad40)")
+			(pinfunction "Pin_40_40")
+			(pintype "passive+no_connect")
 			(zone_connect 2)
 			(uuid "14b02eac-4b8a-4dbf-9d55-33ae056262ba")
 		)
@@ -9206,7 +9390,7 @@
 			)
 		)
 		(property "Value" "PESD3V3L1BA"
-			(at 0.1 -1.9 90)
+			(at -0.05 -6.9 180)
 			(layer "B.Fab")
 			(uuid "983883e0-1e23-4953-97d5-7b39761d8459")
 			(effects
@@ -9253,12 +9437,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "TO-???* *_Diode_* *SingleDiode* D_*")
 		(path "/27a6b3df-45fb-450f-b092-fbaa564e3061")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -9449,6 +9642,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/ACC_DATA2")
+			(pinfunction "A1_1")
+			(pintype "passive")
 			(uuid "a3ff5216-148c-4a74-8b1c-7838d2e0007d")
 		)
 		(pad "2" smd roundrect
@@ -9457,6 +9652,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pinfunction "A2_2")
+			(pintype "passive")
 			(uuid "f93637da-3c8c-4eda-9869-bdad5d16e736")
 		)
 		(embedded_fonts no)
@@ -9490,8 +9687,8 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "2u2/50V X5R"
-			(at 0 -1.68 180)
+		(property "Value" "2u2"
+			(at 2.4 0.2 270)
 			(layer "B.Fab")
 			(uuid "8a79e83b-e558-4ff3-942a-e746777a5876")
 			(effects
@@ -9526,19 +9723,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 180)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "c6900ac2-db83-4e48-acca-575a9e068870")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "Murata GRM188R61H225KE11"
 			(at 0 0 180)
 			(layer "B.SilkS")
@@ -9547,12 +9731,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "C_*")
 		(path "/85a5d9f3-5249-4c52-ad66-e2875a0cf4a9")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -9615,6 +9808,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/VIN")
+			(pintype "passive")
 			(uuid "0d214a99-c6f6-4d90-ad51-272b870a3bcb")
 		)
 		(pad "2" smd roundrect
@@ -9623,6 +9817,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "8e3393ba-5665-420d-807d-6ba64fe0a134")
 		)
 		(embedded_fonts no)
@@ -9657,7 +9852,7 @@
 			)
 		)
 		(property "Value" "PESD3V3L1BA"
-			(at 0.1 -1.9 90)
+			(at 0.1 -7.4 180)
 			(layer "B.Fab")
 			(uuid "dbf93879-2a23-4547-8ff1-b82defaf117b")
 			(effects
@@ -9704,12 +9899,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "TO-???* *_Diode_* *SingleDiode* D_*")
 		(path "/447202f8-05b6-4c0e-bcd1-6126554c6a0b")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -9900,6 +10104,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/ACC_CLK")
+			(pinfunction "A1_1")
+			(pintype "passive")
 			(uuid "a560a0c9-6c15-4546-8191-a311e5851ede")
 		)
 		(pad "2" smd roundrect
@@ -9908,6 +10114,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pinfunction "A2_2")
+			(pintype "passive")
 			(uuid "ab522197-96c1-4f71-90da-21faef22991a")
 		)
 		(embedded_fonts no)
@@ -9941,7 +10149,7 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "13.8V DC in (5.5/2.1)"
+		(property "Value" "~"
 			(at -6.2 5.5 0)
 			(layer "B.Fab")
 			(uuid "e731c724-5979-427a-ba85-713e59ed2286")
@@ -9989,12 +10197,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "BarrelJack*")
 		(path "/92065d7c-b318-4106-9137-25f08539709b")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "3" "2")
+			)
+		)
 		(attr through_hole)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -10286,6 +10503,7 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/VIN_RAW")
+			(pintype "passive")
 			(uuid "2a12fa1e-2ec5-4da1-b0d3-8d4f3894cd88")
 		)
 		(pad "2" thru_hole roundrect
@@ -10296,6 +10514,7 @@
 			(remove_unused_layers no)
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "822e0e5d-a893-446d-9af6-6cadf14219a6")
 		)
 		(pad "3" thru_hole roundrect
@@ -10306,6 +10525,7 @@
 			(remove_unused_layers no)
 			(roundrect_rratio 0.25)
 			(net "unconnected-(J3-Pad3)")
+			(pintype "passive+no_connect")
 			(uuid "1d318502-a028-42d8-b05b-e6ba1d37e029")
 		)
 		(embedded_fonts no)
@@ -10375,21 +10595,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "c41a5b58-7da6-4be5-9492-c435e12f100a")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/30157c84-abb0-46c0-a033-b07a0e36472c")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/30157c84-abb0-46c0-a033-b07a0e36472c")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -10452,6 +10667,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "+5V")
+			(pintype "passive")
 			(uuid "b3703be7-cbdc-4705-affa-026accfe5f1c")
 		)
 		(pad "2" smd roundrect
@@ -10460,6 +10676,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/LED_A")
+			(pintype "passive")
 			(uuid "74dc731a-bdf9-4339-b31b-39dbbb9d1874")
 		)
 		(embedded_fonts no)
@@ -10493,7 +10710,7 @@
 			)
 		)
 		(property "Value" "groen LAN/WIFI"
-			(at 0 -2.2 0)
+			(at 0.06 -6.4 90)
 			(layer "B.Fab")
 			(uuid "9bbc8033-e1f2-4cab-b308-b7d55f11dc24")
 			(effects
@@ -10528,8 +10745,16 @@
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "LED* LED_SMD:* LED_THT:*")
 		(path "/f57fac3a-9d68-49d4-b1bf-28bf6e2b0c35")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_rect
@@ -10570,6 +10795,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.15)
 			(net "GND")
+			(pinfunction "K_1")
+			(pintype "passive")
 			(uuid "ea47dbd0-95eb-4f48-81e1-723f9cea5830")
 		)
 		(pad "2" smd roundrect
@@ -10578,6 +10805,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.15)
 			(net "/LED_NET_A")
+			(pinfunction "A_2")
+			(pintype "passive")
 			(uuid "035737bc-e5f8-4df3-bac2-cec14b6e5e6b")
 		)
 		(embedded_fonts no)
@@ -10612,7 +10841,7 @@
 			)
 		)
 		(property "Value" "22k"
-			(at 0 -1.65 180)
+			(at -3 0 180)
 			(layer "B.Fab")
 			(uuid "f85aafd1-af3d-40b9-984c-204dca3e899c")
 			(effects
@@ -10647,21 +10876,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 180)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "931d5e5d-e129-48a2-a6cb-054a4e8dbd4d")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/eea21bdb-f9d9-4db7-a8f5-a75923bbf36b")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/eea21bdb-f9d9-4db7-a8f5-a75923bbf36b")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -10724,6 +10948,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/FB")
+			(pintype "passive")
 			(uuid "90394c4c-df9f-45c4-90dc-5db4b5b64203")
 		)
 		(pad "2" smd roundrect
@@ -10732,6 +10957,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "GND")
+			(pintype "passive")
 			(uuid "761f34ea-01e5-4ce6-a74b-db77c6038d2c")
 		)
 		(embedded_fonts no)
@@ -10756,7 +10982,7 @@
 		(property "Reference" "D11"
 			(at -3.245 0 0)
 			(layer "B.SilkS")
-			(uuid "db06e1c8-9c26-4e7e-bc4b-d8e9861c2124")
+			(uuid "7b91f375-1e19-470f-9eb5-276a4e7258d5")
 			(effects
 				(font
 					(size 0.8 0.8)
@@ -10766,9 +10992,9 @@
 			)
 		)
 		(property "Value" "PESD3V3L1BA"
-			(at 0.1 -1.9 90)
+			(at -0.05 -6.9 180)
 			(layer "B.Fab")
-			(uuid "f6752844-615d-4006-8d32-25fb823a657c")
+			(uuid "5efe2365-9251-4ea2-bee6-ac06f72a33b7")
 			(effects
 				(font
 					(size 1 1)
@@ -10782,7 +11008,7 @@
 			(unlocked yes)
 			(layer "B.Fab")
 			(hide yes)
-			(uuid "326f6bda-ac19-4cb9-9505-215303e0d4d9")
+			(uuid "5c03bfda-ce3c-4cc5-a21d-31fc289636b8")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -10796,7 +11022,7 @@
 			(unlocked yes)
 			(layer "B.Fab")
 			(hide yes)
-			(uuid "e85bf9ac-90c2-4c09-afcc-7010f3184c5b")
+			(uuid "00868b6c-33d0-4439-84d1-5110dbf784d1")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -10813,12 +11039,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "TO-???* *_Diode_* *SingleDiode* D_*")
 		(path "/eaf198b0-b412-4575-bd65-f2c0d87198c8")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -11009,6 +11244,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/ACC_CS")
+			(pinfunction "A1_1")
+			(pintype "passive")
 			(uuid "29d4c372-9be7-44fc-b298-d2ebf15a2714")
 		)
 		(pad "2" smd roundrect
@@ -11017,6 +11254,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pinfunction "A2_2")
+			(pintype "passive")
 			(uuid "22472d77-4f52-46a9-a1d2-c39e8b31f1ac")
 		)
 		(embedded_fonts no)
@@ -11050,8 +11289,8 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "47u 35V"
-			(at 0 -4.35 270)
+		(property "Value" "47u"
+			(at 0 1.7 270)
 			(layer "B.Fab")
 			(uuid "a8a1916f-bfee-47ea-89cc-329b15daa8be")
 			(effects
@@ -11086,19 +11325,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "capacitor/SMD/elec_round_polarized"
-			(at 0 0 270)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "befaed4f-092a-460b-8725-092062e008e4")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "Panasonic EEE-FK1V470P"
 			(at 0 0 270)
 			(layer "B.SilkS")
@@ -11107,12 +11333,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "CP_*")
 		(path "/af50c8fb-3606-4260-8071-2720448dd32f")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -11464,6 +11699,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.15625)
 			(net "/VIN")
+			(pintype "passive")
 			(uuid "4a3f18bb-e7dd-4f71-81a3-a08433aa5b5e")
 		)
 		(pad "2" smd roundrect
@@ -11472,6 +11708,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.15625)
 			(net "GND")
+			(pintype "passive")
 			(uuid "3d4bbb59-d39b-4bed-8338-c7d9de1a5dd0")
 		)
 		(embedded_fonts no)
@@ -11506,7 +11743,7 @@
 			)
 		)
 		(property "Value" "33k"
-			(at 0 -1.65 180)
+			(at 3 -0.135 180)
 			(layer "B.Fab")
 			(uuid "e5902a81-49e2-4686-bb6a-7478d0ad934d")
 			(effects
@@ -11541,21 +11778,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 180)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "7a71ab9f-de97-4984-8c1d-6b8d2dbecc2e")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/97c96bac-dc15-45e3-a8ea-d852aa62396d")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/97c96bac-dc15-45e3-a8ea-d852aa62396d")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -11618,6 +11850,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/EN")
+			(pintype "passive")
 			(uuid "8aa86133-abd9-4852-8d18-e4e95c9bd54b")
 		)
 		(pad "2" smd roundrect
@@ -11626,6 +11859,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "GND")
+			(pintype "passive")
 			(uuid "fd055e0e-bb7a-4879-ad36-ba11d9a74ca5")
 		)
 		(embedded_fonts no)
@@ -11659,8 +11893,8 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "22u/10V X5R"
-			(at 0 -1.68 180)
+		(property "Value" "22u/10V"
+			(at -2.5 -4.9 270)
 			(layer "B.Fab")
 			(uuid "8353a6ff-2d25-43ef-9804-ac4c4c8dd2ea")
 			(effects
@@ -11695,19 +11929,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 180)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "03235263-2cb1-4a40-bb88-05d0ae5bda08")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "Murata GRM21BR61A226ME44"
 			(at 0 0 180)
 			(layer "B.SilkS")
@@ -11716,12 +11937,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "C_*")
 		(path "/9e3324b6-b41e-485d-8019-cb6bb150db5c")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -11784,6 +12014,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "+5V")
+			(pintype "passive")
 			(uuid "7124f4c3-8b2f-421c-b4c7-a82808f32b73")
 		)
 		(pad "2" smd roundrect
@@ -11792,6 +12023,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "93c6d3e5-0068-43f7-80aa-74e04f643742")
 		)
 		(embedded_fonts no)
@@ -11825,8 +12057,8 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "2u2/50V X5R"
-			(at 0 -1.68 180)
+		(property "Value" "2u2"
+			(at -2.1 0.2 270)
 			(layer "B.Fab")
 			(uuid "33f2356a-dac4-4502-87d5-acf02b338b99")
 			(effects
@@ -11861,19 +12093,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 180)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "310898e2-dc46-4d15-a653-3b4260db4703")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "Murata GRM188R61H225KE11"
 			(at 0 0 180)
 			(layer "B.SilkS")
@@ -11882,12 +12101,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "C_*")
 		(path "/37875099-e813-43cc-bda4-8acb6ccf52f9")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -11950,6 +12178,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/VIN")
+			(pintype "passive")
 			(uuid "982b7e94-f097-4ffd-bd74-09c8f9766dca")
 		)
 		(pad "2" smd roundrect
@@ -11958,6 +12187,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "91beafe5-daa2-4254-82d1-0c39ab465186")
 		)
 		(embedded_fonts no)
@@ -11992,7 +12222,7 @@
 			)
 		)
 		(property "Value" "ACC scope (Mini-DIN-6)"
-			(at 0 -8 270)
+			(at 0 3.95 270)
 			(layer "B.Fab")
 			(uuid "e495f2c0-1137-449f-926e-436f9cee4d68")
 			(effects
@@ -12035,12 +12265,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "MINI?DIN*")
 		(path "/a0b04c73-211d-409e-be25-f7e0b748a70e")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "6" "4" "2" "SH" "5" "3" "1")
+			)
+		)
 		(attr through_hole)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -12221,6 +12460,7 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "GND")
+			(pintype "passive")
 			(uuid "e4c11b01-5497-4f72-8630-0c63ea40e7f8")
 		)
 		(pad "2" thru_hole circle
@@ -12230,6 +12470,7 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/ACC_DATA2")
+			(pintype "passive")
 			(uuid "c6b475bf-a180-451d-8751-228d970fd6d4")
 		)
 		(pad "3" thru_hole circle
@@ -12239,6 +12480,7 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/ACC_CLK")
+			(pintype "passive")
 			(uuid "8c6ba05b-9474-4317-a0d9-93a0e9845e34")
 		)
 		(pad "4" thru_hole circle
@@ -12248,6 +12490,7 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "/ACC_CS")
+			(pintype "passive")
 			(uuid "6f6f6657-09e4-47e6-9481-172a4f5a2385")
 		)
 		(pad "5" thru_hole circle
@@ -12257,6 +12500,7 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J2-Pad5)")
+			(pintype "passive+no_connect")
 			(uuid "ba1a93bd-99f5-41fa-85c9-d49650fe6bc2")
 		)
 		(pad "6" thru_hole circle
@@ -12266,6 +12510,7 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "unconnected-(J2-Pad6)")
+			(pintype "passive+no_connect")
 			(uuid "679897fd-e9fd-4107-a2ad-3567fd6a8647")
 		)
 		(pad "SH" thru_hole oval
@@ -12275,6 +12520,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "SH_SH")
+			(pintype "passive")
 			(uuid "6a7ccc95-2573-4984-964c-89178fa869b0")
 		)
 		(pad "SH" thru_hole oval
@@ -12284,6 +12531,8 @@
 			(layers "*.Cu" "*.Mask")
 			(remove_unused_layers no)
 			(net "GND")
+			(pinfunction "SH_SH")
+			(pintype "passive")
 			(uuid "e13b4e1b-85ee-4c2f-8a14-57ad5208c698")
 		)
 		(embedded_fonts no)
@@ -12317,8 +12566,8 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "47p C0G"
-			(at 0 -1.68 90)
+		(property "Value" "47p"
+			(at -2.95 0 90)
 			(layer "B.Fab")
 			(uuid "1b7248f5-553c-4022-9e1d-e7d4a9b9a527")
 			(effects
@@ -12353,21 +12602,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 90)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "eae7d483-7030-49c2-a98b-4cf69b582de7")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "C_*")
+		(path "/9a0f6c5b-77ee-4850-8ab6-9ac4348a4c6c")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/9a0f6c5b-77ee-4850-8ab6-9ac4348a4c6c")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -12430,6 +12674,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/ACC_CS")
+			(pintype "passive")
 			(uuid "820aef86-3853-4185-a704-a5309cd11e18")
 		)
 		(pad "2" smd roundrect
@@ -12438,6 +12683,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "8d0c7560-d910-49bd-abee-4474d5bcdd49")
 		)
 		(embedded_fonts no)
@@ -12472,7 +12718,7 @@
 			)
 		)
 		(property "Value" "100k"
-			(at 0 -1.65 180)
+			(at 3.4 -0.1 180)
 			(layer "B.Fab")
 			(uuid "87337ec6-dcc2-4d9e-af8f-6b5391a786e3")
 			(effects
@@ -12507,21 +12753,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 180)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "c02bbc13-e1aa-4b68-b046-39e77f2972d1")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/b9c552a4-6075-412e-9b46-68c48c10d0f6")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/b9c552a4-6075-412e-9b46-68c48c10d0f6")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -12584,6 +12825,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/GATE")
+			(pintype "passive")
 			(uuid "10d7d2f5-0ff4-40e4-9233-229e0d20d841")
 		)
 		(pad "2" smd roundrect
@@ -12592,6 +12834,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "GND")
+			(pintype "passive")
 			(uuid "d941c180-41d2-49e7-9d0f-a272e5a685b1")
 		)
 		(embedded_fonts no)
@@ -12626,7 +12869,7 @@
 			)
 		)
 		(property "Value" "120k"
-			(at 0 -1.65 0)
+			(at 3.5 -0.05 0)
 			(layer "B.Fab")
 			(uuid "bd22fe47-cde7-47fb-9e77-c5e411f792a0")
 			(effects
@@ -12661,21 +12904,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "43c9e438-3cfc-4099-9556-94cf94ebe5f8")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/d98df40b-7c89-48ef-939f-2df2f53c5c3c")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/d98df40b-7c89-48ef-939f-2df2f53c5c3c")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -12738,6 +12976,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "+5V")
+			(pintype "passive")
 			(uuid "9de3e869-71c8-4b40-9075-d6fb4cbc1e95")
 		)
 		(pad "2" smd roundrect
@@ -12746,6 +12985,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/FB")
+			(pintype "passive")
 			(uuid "19b519aa-0af1-43bd-b763-59bb35527cd0")
 		)
 		(embedded_fonts no)
@@ -12815,21 +13055,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "d0084c3d-4005-4318-bd0f-fb16195754ba")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "C_*")
+		(path "/4a0fad11-74a3-4b24-b9fa-64bf1d201116")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/4a0fad11-74a3-4b24-b9fa-64bf1d201116")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -12892,6 +13127,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/COMP_RC")
+			(pintype "passive")
 			(uuid "4a91d326-194f-452a-9720-3d2d4b1de7dc")
 		)
 		(pad "2" smd roundrect
@@ -12900,6 +13136,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "b41a8003-6026-450c-85ca-e804478ff161")
 		)
 		(embedded_fonts no)
@@ -12923,7 +13160,7 @@
 		(property "Reference" "FB1"
 			(at 7.695 0 0)
 			(layer "B.SilkS")
-			(uuid "f313a031-7887-4137-864f-6bb9d779596c")
+			(uuid "940e9b18-f235-4f55-afe9-971bea230c3d")
 			(effects
 				(font
 					(size 0.8 0.8)
@@ -12932,10 +13169,10 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "Fair-Rite 2744555577"
-			(at 0 -3.7 0)
+		(property "Value" "Fair-Rite"
+			(at 0 -2 0)
 			(layer "B.Fab")
-			(uuid "52be6ff8-8e66-4d47-98f5-174a5607852f")
+			(uuid "a345122a-49fe-48e2-b4ab-67a122bf5843")
 			(effects
 				(font
 					(size 1 1)
@@ -12948,7 +13185,7 @@
 			(at 0 0 0)
 			(layer "B.Fab")
 			(hide yes)
-			(uuid "eababeec-e253-4f9b-b238-97c8d821d6cc")
+			(uuid "6acd9a4e-1c1e-4029-8e14-edc21f966b1c")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -12960,7 +13197,7 @@
 			(at 0 0 0)
 			(layer "B.Fab")
 			(hide yes)
-			(uuid "2a0dbb74-a73b-4f4f-a069-6fbe1e5f181c")
+			(uuid "82408406-e863-4a78-a3be-7129fa5ee3a8")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -12976,12 +13213,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "Inductor_* L_* *Ferrite*")
 		(path "/f19e1d7c-0fd2-47b2-af82-7b7373381304")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -13044,6 +13290,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.1)
 			(net "/VIN_P")
+			(pintype "passive")
 			(uuid "a74824f3-f0aa-4622-944a-1803544f5400")
 		)
 		(pad "2" smd roundrect
@@ -13052,6 +13299,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.1)
 			(net "/VIN")
+			(pintype "passive")
 			(uuid "94a9195d-9059-4c8e-93e8-2b05020d04ae")
 		)
 		(embedded_fonts no)
@@ -13086,7 +13334,7 @@
 			)
 		)
 		(property "Value" "100k"
-			(at 0 -1.65 180)
+			(at 3.34 -0.16 180)
 			(layer "B.Fab")
 			(uuid "28dbc716-9789-48c8-ba8f-2e7c260acbc2")
 			(effects
@@ -13121,21 +13369,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 180)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "241e2985-a784-461b-8d55-4d6fdcef7d3c")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/57425257-8b8c-4f97-88e1-c658a6f8af08")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/57425257-8b8c-4f97-88e1-c658a6f8af08")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -13198,6 +13441,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/FAN_G")
+			(pintype "passive")
 			(uuid "a0a08145-ed4e-47ac-8204-c5b8bf657fd6")
 		)
 		(pad "2" smd roundrect
@@ -13206,6 +13450,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "GND")
+			(pintype "passive")
 			(uuid "9186a61c-dce2-4a59-9816-39a71246d243")
 		)
 		(embedded_fonts no)
@@ -13240,7 +13485,7 @@
 			)
 		)
 		(property "Value" "12k"
-			(at 0 -1.65 0)
+			(at 0 1.4 0)
 			(layer "B.Fab")
 			(uuid "0e68ad22-3eb8-4914-968c-564d8bb51289")
 			(effects
@@ -13275,21 +13520,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "bae54312-3955-4c12-8c29-1101f952f046")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "R_*")
+		(path "/c341f3cd-024f-43b0-9a2f-a969d069771a")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/c341f3cd-024f-43b0-9a2f-a969d069771a")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -13352,6 +13592,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/COMP")
+			(pintype "passive")
 			(uuid "bb6199e7-eaad-4307-9773-7041b0650d04")
 		)
 		(pad "2" smd roundrect
@@ -13360,6 +13601,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.243902)
 			(net "/COMP_RC")
+			(pintype "passive")
 			(uuid "693b5679-3bce-45e2-ba75-caede98fc901")
 		)
 		(embedded_fonts no)
@@ -13393,9 +13635,10 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "22u/10V X5R"
+		(property "Value" "22u/10V"
 			(at 0 -1.68 180)
 			(layer "B.Fab")
+			(hide yes)
 			(uuid "d8d6735d-a4ec-45e6-9c20-e92f9f71e67a")
 			(effects
 				(font
@@ -13429,19 +13672,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 180)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "0a778ce5-415f-48a7-8ad7-292dc3dba3cf")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "Murata GRM21BR61A226ME44"
 			(at 0 0 180)
 			(layer "B.SilkS")
@@ -13450,12 +13680,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "C_*")
 		(path "/c3fbc5ed-4184-46c4-a3c5-b61d38c74a07")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -13518,6 +13757,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "+5V")
+			(pintype "passive")
 			(uuid "efd65751-3baa-4148-a57c-aa446114b1bd")
 		)
 		(pad "2" smd roundrect
@@ -13526,6 +13766,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "082681e7-458d-4e57-aaee-2ca90ca71561")
 		)
 		(embedded_fonts no)
@@ -13559,8 +13800,8 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "100n/50V"
-			(at 0 -1.68 180)
+		(property "Value" "100n"
+			(at 0 1.635 180)
 			(layer "B.Fab")
 			(uuid "245f3ae5-4411-4d95-8a82-4b312cf61991")
 			(effects
@@ -13595,21 +13836,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 180)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "41357256-4822-4722-8e43-00d31d98fcb0")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "C_*")
+		(path "/fea43e52-2e87-45bc-8d23-5ea4056a3cc6")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/fea43e52-2e87-45bc-8d23-5ea4056a3cc6")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -13672,6 +13908,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/VIN")
+			(pintype "passive")
 			(uuid "22f67400-eda0-4cac-b537-10bb4e8a8b8a")
 		)
 		(pad "2" smd roundrect
@@ -13680,6 +13917,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "024b9573-d616-4d11-80d6-c88f8f5ee380")
 		)
 		(embedded_fonts no)
@@ -13713,8 +13951,8 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "MBRS340 (B34)"
-			(at 0 -4.2 0)
+		(property "Value" "MBRS340"
+			(at 0 4.095 180)
 			(layer "B.Fab")
 			(uuid "3e08d221-ca6a-4d5b-a4d2-32318b3c3789")
 			(effects
@@ -13761,12 +13999,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "TO-???* *_Diode_* *SingleDiode* D_*")
 		(path "/c6e314ca-cdaa-44d2-a342-94aaff2e2bac")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -13957,6 +14204,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.1)
 			(net "/SW")
+			(pinfunction "K_1")
+			(pintype "passive")
 			(uuid "fa5c9a91-acd7-45c8-9922-51f91a94ce04")
 		)
 		(pad "2" smd roundrect
@@ -13965,6 +14214,8 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.1)
 			(net "GND")
+			(pinfunction "A_2")
+			(pintype "passive")
 			(uuid "5329654a-1c2d-4aa1-884f-0798b073f325")
 		)
 		(embedded_fonts no)
@@ -13999,7 +14250,7 @@
 			)
 		)
 		(property "Value" "100n"
-			(at 0 -1.68 0)
+			(at 0 2 0)
 			(layer "B.Fab")
 			(uuid "a41a789d-c70e-45b6-bfcf-8fd5575432e3")
 			(effects
@@ -14034,21 +14285,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 0)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "5ff87e91-3525-475c-a2a7-d0e8355ea654")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "C_*")
+		(path "/2d1d405f-dfac-4929-ba24-445f53166836")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/2d1d405f-dfac-4929-ba24-445f53166836")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -14111,6 +14357,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/BOOT")
+			(pintype "passive")
 			(uuid "9288d6ea-d718-4fa6-9401-faca2ca36f9e")
 		)
 		(pad "2" smd roundrect
@@ -14119,6 +14366,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/SW")
+			(pintype "passive")
 			(uuid "4687627f-6d51-4f71-8289-607b04a48266")
 		)
 		(embedded_fonts no)
@@ -14152,9 +14400,10 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "22u/10V X5R"
+		(property "Value" "22u/10V"
 			(at 0 -1.68 180)
 			(layer "B.Fab")
+			(hide yes)
 			(uuid "369c0d8a-b5a4-45c6-821f-410d4c76a787")
 			(effects
 				(font
@@ -14188,19 +14437,6 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 180)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "c3ea381e-cc81-4504-88a1-9dd5084b4dd9")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
-			)
-		)
 		(property "MPN" "Murata GRM21BR61A226ME44"
 			(at 0 0 180)
 			(layer "B.SilkS")
@@ -14209,12 +14445,21 @@
 			(effects
 				(font
 					(size 1.27 1.27)
+					(thickness 0.15)
 				)
 				(justify mirror)
 			)
 		)
+		(property ki_fp_filters "C_*")
 		(path "/f85ba948-245f-48b1-8683-0d9603f9b6ef")
+		(sheetname "/")
 		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
+			)
+		)
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -14277,6 +14522,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "+5V")
+			(pintype "passive")
 			(uuid "b8569d37-03ff-43a1-b922-a9a387d1a174")
 		)
 		(pad "2" smd roundrect
@@ -14285,6 +14531,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "f2b6b0c8-35d9-4be8-8b54-97bc1154b346")
 		)
 		(embedded_fonts no)
@@ -14318,8 +14565,8 @@
 				(justify mirror)
 			)
 		)
-		(property "Value" "33p C0G"
-			(at 0 -1.68 90)
+		(property "Value" "33p"
+			(at 0.05 1.7 90)
 			(layer "B.Fab")
 			(uuid "c5c3f595-5e75-46ad-af79-a32bd6dda886")
 			(effects
@@ -14354,21 +14601,16 @@
 				(justify mirror)
 			)
 		)
-		(property "KiLib_Generator" "SMD_2terminal_chip_molded"
-			(at 0 0 90)
-			(layer "B.SilkS")
-			(hide yes)
-			(uuid "7d0b6d0d-411c-4828-957c-c774c0f0be0f")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-				(justify mirror)
+		(property ki_fp_filters "C_*")
+		(path "/dfb5630d-ab7a-472f-a94f-778e51d2ab4f")
+		(sheetname "/")
+		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2")
 			)
 		)
-		(path "/dfb5630d-ab7a-472f-a94f-778e51d2ab4f")
-		(sheetfile "PiSCU-LAN-HAT.kicad_sch")
 		(attr smd)
 		(duplicate_pad_numbers_are_jumpers no)
 		(fp_line
@@ -14431,6 +14673,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "/DATA2_PI")
+			(pintype "passive")
 			(uuid "5f1db6af-d14b-4508-8ac9-73816cf79932")
 		)
 		(pad "2" smd roundrect
@@ -14439,6 +14682,7 @@
 			(layers "B.Cu" "B.Mask" "B.Paste")
 			(roundrect_rratio 0.25)
 			(net "GND")
+			(pintype "passive")
 			(uuid "5444b9ac-d8c1-417d-bd16-b13fb4eab337")
 		)
 		(embedded_fonts no)
