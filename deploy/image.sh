@@ -137,6 +137,7 @@ try() {
         pi systemctl is-active --quiet "$i"
     done
     pi test -x /opt/piscu-lan/bin/piscu-acc-pio
+    pi test -x /opt/piscu-lan/bin/piscu-voacap
     pi ldd /opt/piscu-lan/bin/piscu-acc-pio
     pi test -e /usr/share/zoneinfo/iso3166.tab
     echo "== FT8 decoder"

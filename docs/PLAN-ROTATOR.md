@@ -1,6 +1,6 @@
 # Plan: plugin Rotator control, met VOACAP-kaart
 
-Status: plan van 2 januari 2027. **Fase 1 en 2 zijn gebouwd** en alleen getest met een nagemaakte interface, nog niet met een echte rotor. Gelezen: PathFinder (firmware 1.4, Linux-server, Windows- en Android-app) en ShackAssistant (`PLAN-VOACAP.md`
+Status: plan van 2 januari 2027. **Fase 1, 2 en 3 zijn gebouwd.** De rotor is alleen getest met een nagemaakte interface, nog niet met een echte; VOACAP alleen op de pc, nog niet op een Pi, en er is nog niets van te zien op de kaart. Gelezen: PathFinder (firmware 1.4, Linux-server, Windows- en Android-app) en ShackAssistant (`PLAN-VOACAP.md`
 en `Helpers/Voacap`). Er is niets uitgevoerd en geen rotor aangestuurd. Wat een schatting is, staat erbij.
 
 ## 1. Kort
@@ -63,8 +63,8 @@ Die hoeft dus niet opnieuw uitgezocht te worden, alleen omgezet.
 
 - **Een eigen programma in C**, `piscu-voacap`, dat de installer op de Pi bouwt. `gcc` staat er al voor de scope. Geen Fortran nodig, niets van buiten te installeren.
 - **Apart proces, laagste voorrang**, op hooguit de helft van de kernen, en er draait er nooit meer dan een. Geluid, scope en PTT gaan altijd voor.
-- **Eerst een grove kaart (10 graden), dan de fijne (2 graden).** Een nieuwe vraag breekt de oude af. Antwoorden blijven bewaard, dus terug naar een vorige band is direct.
-- **Snelheid is nog niet bekend.** Op de pc kost de fijne kaart in C# ongeveer 2 s op een kern. Schatting voor de Pi 5: enkele seconden; voor een Pi 3 of
+- **Eerst een grove kaart (10 graden), dan de fijne (2 graden).** Een nieuwe vraag van dezelfde pagina breekt de oude af; die van een andere pagina wacht op zijn beurt. Antwoorden blijven bewaard, dus terug naar een vorige band is direct.
+- **Snelheid op een Pi is nog niet gemeten.** Op de pc kost de fijne kaart in C ongeveer 2 s op een kern. Schatting voor de Pi 5: enkele seconden; voor een Pi 3 of
   Zero 2 W: tientallen seconden. Blijkt dat te traag, dan krijgen die een grovere kaart.
 - **Server:** de webpagina vraagt de kaart op bij de Pi. Andere programma's op het netwerk (zoals HamClock) kunnen later ook, maar dat staat dan standaard uit en
   het formaat moet eerst uitgezocht worden.
@@ -124,5 +124,5 @@ Elke fase krijgt zijn eigen tests, handleiding en commit.
 
 - Een echte Yaesu GS-232A/B is niet getest. `C2`, `M`, `W`, `A`, `E`, `S` en de antwoorden van de **A** kloppen met de
   [handleiding van de GS-232A](https://www.qsl.net/on7eq/pdf/GS232A.pdf). De vorm van de **B** komt uit PathFinder; de handleiding daarvan was niet te openen.
-- De rekentijden op de Pi zijn schattingen tot fase 3 gemeten is.
+- De rekentijden op de Pi zijn schattingen: fase 3 is gebouwd, maar daar nog niet gemeten, ook niet terwijl het geluid loopt.
 - Sommige interfaces op basis van een Arduino herstarten als de poort opengaat. De plugin wacht daarop en houdt de poort open.

@@ -52,6 +52,7 @@ from .servers import KINDS, Servers
 from .shackassistant import SECRETS
 from .upload import SECRETS as UPLOAD_SECRETS
 from .upload import Uploads
+from .voacap import Voacap, VoacapError
 from .rig import RigLink
 
 log = logging.getLogger(__name__)
@@ -230,6 +231,7 @@ class WebApp:
         self.digi = Digi(lambda: self.server, hub=self.audio, rig=self._dial, log_=self.logbook, kept=folder / "digi.json", look_up=self.qrz.look_up)
         self.rig.on_yield = self.digi.give_way
         self.plugins = Plugins(folder / "plugins.json", PLUGINS, self.rig.on_air, self.rig.frequency, lambda: self.config.radio.port)
+        self.voacap = Voacap()
         self.rotator = Rotator(folder / "rotator.json", self.rig.on_air, lambda: self.config.radio.port, lambda: (self.logbook.current or {}).get("locator") or "")
 
     @property
@@ -325,6 +327,7 @@ class WebApp:
             await ws.close(1001)
         await self.digi.close()
         await self.rotator.stop()
+        await self.voacap.stop()
         await self.plugins.stop()
         await asyncio.to_thread(self.logbook.close)
         await self._stop_server()
@@ -1017,6 +1020,17 @@ class WebApp:
         form = request.json()
         return Response.json(await self._plugin(self.plugins.write(form.get("plugin"), form.get("part"), form.get("values"), form.get("confirm"))))
 
+    async def voacap_map(self, request: Request) -> Response:
+        """A map of the chances, or what there is of it: see web/voacap.py."""
+        form = request.json()
+        question = form.get("question")
+        if not isinstance(question, dict) or not isinstance(form.get("page"), str) or not 0 < len(form["page"]) <= 40:
+            raise HttpError(400, "bad request")
+        try:
+            return Response.json(self.voacap.ask(form["page"], question, form.get("have")))
+        except VoacapError as exc:
+            raise HttpError(400, str(exc)) from None
+
     async def rotator_panel(self, request: Request) -> Response:
         return Response.json(self.rotator.panel(request.json().get("after")))
 
@@ -1364,6 +1378,7 @@ class WebApp:
         ("POST", "/api/plugins/config"): ("plugin_config", False),
         ("POST", "/api/plugins/options"): ("plugin_options", False),
         ("POST", "/api/plugins/write"): ("plugin_write", False),
+        ("POST", "/api/voacap"): ("voacap_map", False),
         ("POST", "/api/rotator"): ("rotator_panel", False),
         ("POST", "/api/rotator/do"): ("rotator_act", False),
         ("GET", "/api/network"): ("get_network", False),

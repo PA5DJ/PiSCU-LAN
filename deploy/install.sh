@@ -171,6 +171,11 @@ main() {
     step 70 "Scope reader"
     gcc -O2 -Wall -I/usr/include/piolib -o "$WORK/piscu-acc-pio" "$src/native/piscu-acc-pio.c" -lpio
     install -m 755 "$WORK/piscu-acc-pio" "$APP/bin/"
+    step 72 "Propagation"
+    # Without fused sums: its numbers are those of VOACAP.
+    gcc -O2 -ffp-contract=off -o "$WORK/piscu-voacap" "$src/native/piscu-voacap.c" -lm
+    install -m 755 "$WORK/piscu-voacap" "$APP/bin/"
+    install -m 644 "$src/native/piscu-voacap.bin" "$APP/bin/"
     scope_overlay "$src" "$scope"
     fan_overlay
     step 75 "FT8 decoder"

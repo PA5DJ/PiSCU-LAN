@@ -509,6 +509,20 @@ on the page Plugins is shared. `gs232.py` is the protocol, and knows nothing of 
 - `.gitattributes` has `*.bin binary`: as text, Git took 27 bytes out of `worldmap.bin`.
 - Tested against `tests/fake_rotor.py`, which behaves as PathFinder's firmware. Not yet with a real interface or rotator.
 
+#### VOACAP
+
+The chance to be heard, for the whole world at once, worked out on the Pi without internet. Only the server is there: nothing on a page shows it yet (see [PLAN-ROTATOR.md](PLAN-ROTATOR.md)).
+
+- `native/piscu-voacap.c` is VOACAP's method 30, translated from the C# of ShackAssistant, with its monthly maps in `piscu-voacap.bin`. Where it comes from and the notices: `native/NOTICE-VOACAP.txt`.
+  It is built with `-ffp-contract=off`: an ARM otherwise joins a multiplication and an addition, which rounds differently from the program that it is checked against.
+- It prints a row of the map when that is ready: the row's number, then a byte for each point, 0 to 255 for a chance of 0 to 1. `part` and `parts` share the rows between processes.
+- `web/voacap.py` starts one process for every two cores. Each asks for the lowest priority (`SCHED_IDLE`), so sound, scope and PTT go first. First a map with points 10 degrees apart, then 2. If that
+  would take over 45 s, going by the first one, it is 5 degrees.
+- `POST /api/voacap` with `page`, `question` and `have` gives what there is, at once; the page asks again until `whole`. Another question from a page ends its one before, and a page that has not asked for 8 s
+  is gone. Pages do not end each other's. The last 60 maps are kept.
+- The sunspot numbers are NOAA's predictions up to December 2030, in `web/voacap.py`.
+- Checked against more than 4000 values printed by VOACAP itself (within 1 of the last digit), and against the C# for 14,400 random paths. The tests need a C compiler.
+
 ### Not built
 
 - Read-only SD card. The overlay file system of `raspi-config` would also throw away the settings

@@ -2375,7 +2375,7 @@ onSubmit($("user-add"), async () => {
 });
 
 const UPDATE_STEPS = { Start: "Starting", Packages: "Installing system packages", "Download from GitHub": "Downloading PiSCU-LAN",
-  Program: "Installing PiSCU-LAN", "Scope reader": "Building the scope reader",
+  Program: "Installing PiSCU-LAN", "Scope reader": "Building the scope reader", Propagation: "Building the propagation forecast",
   "FT8 decoder": "Fetching the FT8 decoder", Configuration: "Saving the configuration",
   Restart: "Restarting PiSCU-LAN" };
 

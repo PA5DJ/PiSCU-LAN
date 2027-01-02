@@ -459,4 +459,4 @@ Pi or other equipment, for example from wrong wiring or from transmitting. See a
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE).
+GPL-3.0, see [LICENSE](LICENSE). The propagation forecast is VOACAP, by NTIA/ITS: see [its notices](native/NOTICE-VOACAP.txt).

@@ -72,6 +72,17 @@ jobs:
           grep -q '"running": true' status.json
           /opt/piscu-lan/bin/piscu-client 127.0.0.1 "ID;" --user oper --password only-a-test | tee id.txt
           grep -q 'ID0761;' id.txt
+      - name: A propagation map, by the service
+        run: |
+          ask() { curl -fsS -b jar -H 'Content-Type: application/json' -d '{"page": "test", "question": {"lat": 52, "lon": 5, "mhz": 14.1, "snr": 31}}' http://127.0.0.1/api/voacap; }
+          time for i in $(seq 120); do
+            ask > map.json
+            grep -q '"whole": true' map.json && break
+            sleep 0.5
+          done
+          grep -q '"step": 2, "whole": true' map.json
+          # One process, one core: for the time it takes on an ARM.
+          time /opt/piscu-lan/bin/piscu-voacap /opt/piscu-lan/bin/piscu-voacap.bin step=2 lat=52 lon=5 | wc -c
       - name: Bluetooth, on a computer without it
         run: |
           set -x
